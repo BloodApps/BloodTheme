@@ -1,0 +1,8 @@
+/// Shared colour themes for apps. The themes themselves are planned, see issue #2.
+namespace theme
+
+/// The colour `rgb` (`0xRRGGBB`) as CSS writes it: `#rrggbb`, in lower case.
+pub fn hex(rgb: u32) -> str requires rgb <= 0xffffff {
+    let bytes: [u8; 3] = [((rgb >> 16) & 0xff).to_u8(), ((rgb >> 8) & 0xff).to_u8(), (rgb & 0xff).to_u8()]
+    "#${std.enc.hex_str(bytes)}"
+}

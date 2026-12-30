@@ -1,0 +1,9 @@
+namespace theme
+
+test "writes a colour as CSS hex" {
+    assert hex(0xe01e37) == "#e01e37"
+}
+
+test "keeps leading zeros" {
+    assert hex(0x00000a) == "#00000a"
+}

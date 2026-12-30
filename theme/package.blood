@@ -1,0 +1,5 @@
+Package {
+    name: "theme"
+    // No access rights and no dependencies: every app must be able to load this package.
+    caps: []
+}
