@@ -1,0 +1,32 @@
+/// How an app turns a theme into styles of Blood's window library `ui`.
+///
+/// In a `draw` function: `v.style(example.button(palette))`.
+namespace example
+
+/// A theme colour (`0xRRGGBB`) as an opaque `ui.Color`.
+pub fn color(rgb: u32) -> ui.Color { ui.Color.from_rgb(rgb, 1.0) }
+
+/// The main button: filled with the accent.
+pub fn button(p: theme.Palette) -> ui.Style {
+    ui.Style {
+        bg: .Some(color(p.accent)),
+        color: .Some(color(p.on_accent)),
+        radius: p.radius.to_f32(),
+        pad: ui.Insets.xy(16.0, 8.0),
+    }
+}
+
+/// A panel or card with a thin border.
+pub fn panel(p: theme.Palette) -> ui.Style {
+    ui.Style {
+        bg: .Some(color(p.panel)),
+        color: .Some(color(p.text)),
+        border: .Some(color(p.line)),
+        border_w: 1.0,
+        radius: p.radius.to_f32(),
+        pad: ui.Insets.all(16.0),
+    }
+}
+
+/// Normal text.
+pub fn label(p: theme.Palette) -> ui.Style { ui.Style { color: .Some(color(p.text)) } }

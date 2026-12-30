@@ -1,0 +1,8 @@
+Package {
+    name: "stylesheet"
+    entry: "stylesheet.main"
+    // Writes the CSS file. Only the test may read files.
+    caps: [.Stdio]
+    test_caps: [.Fs]
+    deps: [Dep { name: "theme" }]
+}

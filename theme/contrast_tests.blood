@@ -1,0 +1,49 @@
+namespace theme
+
+// Contrast as WCAG 2.2 defines it, from sRGB colours written as 0xRRGGBB.
+priv fn channel(value: u32) -> f64 {
+    let c = value.to_f64() / 255.0
+    if c <= 0.04045 { c / 12.92 } else { std.f64.pow((c + 0.055) / 1.055, 2.4) }
+}
+
+priv fn luminance(rgb: u32) -> f64 {
+    0.2126 * channel((rgb >> 16) & 0xff) + 0.7152 * channel((rgb >> 8) & 0xff) + 0.0722 * channel(rgb & 0xff)
+}
+
+priv fn contrast(a: u32, b: u32) -> f64 {
+    let x = luminance(a)
+    let y = luminance(b)
+    if x > y { (x + 0.05) / (y + 0.05) } else { (y + 0.05) / (x + 0.05) }
+}
+
+// Reports every pair below `min`, so that one run shows all weak colours.
+priv fn weak_pairs(label: str, p: Palette, min: f64) -> Vec<str> {
+    let surfaces: [(str, u32); 3] = [("bg", p.bg), ("panel", p.panel), ("raised", p.raised)]
+    let inks: [(str, u32); 6] = [("text", p.text), ("quiet", p.quiet), ("accentText", p.accent_text), ("ok", p.ok), ("warn", p.warn), ("bad", p.bad)]
+    let weak: Vec<str> = []
+    for s in surfaces {
+        for i in inks {
+            if contrast(i.1, s.1) < min { weak.push("$label ${i.0} on ${s.0}") }
+        }
+    }
+    if contrast(p.on_accent, p.accent) < min { weak.push("$label onAccent on accent") }
+    if contrast(p.side_text, p.side) < min { weak.push("$label sideText on side") }
+    if contrast(p.side_quiet, p.side) < min { weak.push("$label sideQuiet on side") }
+    weak
+}
+
+test "computes the known contrast of black and white" {
+    assert contrast(0x000000, 0xffffff) > 20.99
+    assert contrast(0x000000, 0xffffff) < 21.01
+    assert contrast(0x777777, 0x777777) < 1.01
+}
+
+test "keeps every theme readable" {
+    let weak: Vec<str> = []
+    for t in all() {
+        let min = if t.id == "xray" { 7.0 } else { 4.5 }
+        for w in move weak_pairs("${t.id} dark", t.dark, min) { weak.push(move w) }
+        for w in move weak_pairs("${t.id} light", t.light, min) { weak.push(move w) }
+    }
+    assert std.text.join(weak, "; ") == ""
+}

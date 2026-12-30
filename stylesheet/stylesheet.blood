@@ -1,0 +1,55 @@
+/// Turns the themes into CSS custom properties, for apps and websites without Blood.
+///
+/// `blood run stylesheet.main > stylesheet/themes.css` rewrites the file in this folder.
+/// A page picks a theme with `data-theme="<id>"` and a mode with `data-mode="dark"` or
+/// `"light"` on its root element. Without them it gets Vein in light mode.
+namespace stylesheet
+
+priv fn color(mut out: str, name: str, rgb: u32) requires rgb <= 0xffffff {
+    out.push("  --$name: ${theme.hex(rgb)};\n")
+}
+
+// One rule with all values of a theme in one mode.
+priv fn rule(mut out: str, selector: str, mode: str, p: theme.Palette) {
+    out.push("\n$selector {\n")
+    color(mut out, "bg", p.bg)
+    color(mut out, "side", p.side)
+    color(mut out, "side-text", p.side_text)
+    color(mut out, "side-quiet", p.side_quiet)
+    color(mut out, "panel", p.panel)
+    color(mut out, "raised", p.raised)
+    color(mut out, "line", p.line)
+    color(mut out, "text", p.text)
+    color(mut out, "quiet", p.quiet)
+    color(mut out, "accent", p.accent)
+    color(mut out, "on-accent", p.on_accent)
+    color(mut out, "accent-text", p.accent_text)
+    color(mut out, "ok", p.ok)
+    color(mut out, "warn", p.warn)
+    color(mut out, "bad", p.bad)
+    out.push("  --radius: ${p.radius}px;\n  color-scheme: $mode;\n}\n")
+}
+
+/// The whole style sheet, light rules first and then the dark ones.
+pub fn css() -> str {
+    let out: str = "/* Generated from the Blood package `theme`. Do not edit by hand. */\n"
+    let themes = theme.all()
+    // `:root` makes Vein the look of a page that asks for nothing.
+    for t in themes {
+        let selector = if t.id == "vein" { ":root,\n[data-theme=\"vein\"]" } else { "[data-theme=\"${t.id}\"]" }
+        rule(mut out, selector, "light", t.light)
+    }
+    for t in themes {
+        let selector = if t.id == "vein" {
+            ":root[data-mode=\"dark\"],\n[data-theme=\"vein\"][data-mode=\"dark\"]"
+        } else {
+            "[data-theme=\"${t.id}\"][data-mode=\"dark\"]"
+        }
+        rule(mut out, selector, "dark", t.dark)
+    }
+    out
+}
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } { std.sys.Stdio.write_out(std.bytes.of_str(css()).view_of())? }
+}

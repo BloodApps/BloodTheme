@@ -1,0 +1,30 @@
+namespace stylesheet
+
+test "gives Vein light without any attribute, and dark by mode" {
+    let text = css()
+    assert text.contains(":root,\n[data-theme=\"vein\"] {\n  --bg: #ffffff;")
+    assert text.contains(":root[data-mode=\"dark\"],\n[data-theme=\"vein\"][data-mode=\"dark\"] {\n  --bg: #141413;")
+}
+
+test "writes every theme in both modes" {
+    let text = css()
+    for t in theme.all() {
+        let selector = "[data-theme=\"${t.id}\"]"
+        assert text.contains("$selector {") || text.contains("$selector,")
+        assert text.contains("$selector[data-mode=\"dark\"]")
+    }
+}
+
+test "writes every colour and the radius" {
+    let text = css()
+    assert text.contains("  --side-text: #ecebe8;\n  --side-quiet: #a3a19a;")
+    assert text.contains("  --on-accent: #ffffff;\n  --accent-text: #ff6b78;")
+    assert text.contains("  --radius: 12px;\n  color-scheme: dark;")
+}
+
+test "themes.css is up to date" {
+    provide { std.sys.Host } {
+        // After changing a theme, run: blood run stylesheet.main > stylesheet/themes.css
+        assert std.sys.Fs.read_text("stylesheet/themes.css")? == css()
+    }
+}

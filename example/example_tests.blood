@@ -1,0 +1,21 @@
+namespace example
+
+test "fills a button with the accent and writes on it in onAccent" {
+    let p = theme.find("rescue").dark
+    let s = button(p)
+    assert s.bg == Option.Some(color(0xfca311))
+    assert s.color == Option.Some(color(0x000000))
+    assert s.radius == 8.0
+}
+
+test "gives a panel its surface and a border" {
+    let p = theme.find("vein").light
+    let s = panel(p)
+    assert s.bg == Option.Some(color(0xffffff))
+    assert s.border == Option.Some(color(0xd6d6d6))
+    assert s.border_w == 1.0
+}
+
+test "writes text in the text colour" {
+    assert label(theme.find("monitor").dark).color == Option.Some(color(0xd6ffe4))
+}
