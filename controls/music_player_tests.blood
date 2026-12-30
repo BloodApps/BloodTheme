@@ -8,10 +8,11 @@ priv struct Desk {
     m: controls.MusicPlayer
     look: controls.Look = controls.Look.of(theme.find("vein"), false)
     got: Vec<controls.PlayerAction> = []
+    wide: f32 = 900.0
 }
 
 priv fn draw(s: Desk, mut v: ui.View<Msg>) {
-    controls.music_player(mut v, "player", s.m, controls.PlayerWords {}, s.look, 900.0) { action => .Do { action } }
+    controls.music_player(mut v, "player", s.m, controls.PlayerWords {}, s.look, s.wide) { action => .Do { action } }
 }
 
 priv fn on(mut s: Desk, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
@@ -25,7 +26,7 @@ priv struct Screen {
 }
 
 priv fn show(s: Desk) -> Screen {
-    let c = Screen { w: ui.Scene.open<Msg>(256, 900.0, 100.0), sh: ui.FakeShell {} }
+    let c = Screen { w: ui.Scene.open<Msg>(256, s.wide, 100.0), sh: ui.FakeShell {} }
     c.turn(s)
     c
 }
@@ -184,5 +185,153 @@ test "in every theme the button, the edges and the texts can be seen on the bar"
             assert contrast(l.p.side_text, l.p.side) >= 3.0
             assert contrast(problem_colour(l.p), l.p.side) >= 4.5
         }
+    }
+}
+
+test "Enter and Space work on the button and on the progress" {
+    let cases: [(controls.Playback, controls.PlayerAction); 4] = [
+        (.Paused, .Play), (.Playing, .Pause), (.Waiting, .Pause), (.Ended, .Play),
+    ]
+    for (state, wanted) in cases {
+        let s = song(state)
+        let c = show(s)
+        for _part in 0..2u64 {
+            let _ = c.tab(mut s)
+            c.key(mut s, .Enter)
+            c.key(mut s, .Space)
+        }
+        assert s.got.len() == 4
+        for a in s.got { assert a == wanted }
+    }
+}
+
+/// What a screen reader says on the part that has the keyboard.
+priv fn Screen.said(c: Screen) -> str { c.w.a11y.speak(c.w.focused()) }
+
+/// Whether a screen reader is given `text` anywhere on the bar.
+priv fn Screen.tells(c: Screen, text: str) -> bool {
+    let all = std.text.from_utf8_lossy(c.w.a11y.curr.name_bytes())
+    all.contains(text)
+}
+
+test "a screen reader hears the button, and the progress with its time" {
+    let s = song(.Paused)
+    let c = show(s)
+    let _ = c.tab(mut s)
+    assert c.said() == "Play, button"
+    let _ = c.tab(mut s)
+    assert c.said() == "Position, button, 0:20 of 1:40"
+}
+
+test "a screen reader gets the whole of a text that is cut" {
+    let s = song(.Playing)
+    s.m.title = "Paper Boats over the Quiet Harbour, the Long Version with Everyone"
+    s.m.subtitle = "The Example Band and Its Many Friends from Across the Water"
+    let c = show(s)
+    assert c.tells(s.m.title)
+    assert c.tells(s.m.subtitle)
+}
+
+test "a song of unknown length shows where it is, and no end" {
+    let (now, at, end) = times(83_000, 0)
+    assert now == 83_000 && at == "1:23" && end == "-:--"
+    let (past, shown, whole) = times(120_000, 100_000)
+    assert past == 100_000 && shown == "1:40" && whole == "1:40"
+}
+
+test "something that cannot be played cannot be moved in either" {
+    let s = song(.Paused)
+    s.m.can_play = false
+    assert parts(move s) == 0
+}
+
+/// A song with long words everywhere, on a bar `wide` points wide.
+priv fn crowded(theme_id: str, state: controls.Playback, wide: f32) -> Desk {
+    let s = song(state)
+    s.look = controls.Look.of(theme.find(theme_id), false)
+    s.wide = wide
+    s.m.title = "Paper Boats over the Quiet Harbour"
+    s.m.subtitle = "The Example Band"
+    s.m.problem = "The file cannot be read because the disk that it is on was taken out."
+    s.m.position_ms = 3_600_000
+    s.m.length_ms = 3_723_000
+    s
+}
+
+test "from the smallest width on, everything stays inside the bar" {
+    let states: [controls.Playback; 4] = [.Idle, .Playing, .Waiting, .Failed]
+    let widths: [f32; 5] = [controls.PLAYER_MIN_WIDTH, 360.0, 420.0, 520.0, 900.0]
+    for t in theme.all() {
+        for wide in widths {
+            for state in states {
+                let s = crowded(t.id, state, wide)
+                let c = show(s)
+                let found = ui.lint_layout(c.w, ui.LayoutLintConfig {})
+                let report = ""
+                for f in found { report.push("${t.id} $wide $state ${f.rule.slug()}: ${f.detail}; ") }
+                assert report == ""
+                if state is .Playing || state is .Waiting {
+                    let _ = c.tab(mut s)
+                    let progress = c.tab(mut s)
+                    assert progress.w >= 80.0 && progress.x + progress.w <= wide
+                }
+            }
+        }
+    }
+}
+
+test "a narrow bar still says that it is loading" {
+    let s = crowded("vein", .Waiting, controls.PLAYER_MIN_WIDTH)
+    let c = show(s)
+    assert c.tells("Loading")
+}
+
+/// The line of a heart monitor up to `x` is the start of the line up to `further`.
+test "the heart monitor line keeps its shape as the song moves" {
+    let widths: [f32; 4] = [80.0, 300.0, 900.0, 1500.0]
+    for wide in widths {
+        let further = ecg_points(wide, wide, 16.0)
+        for part in 1..20u64 {
+            let x = wide * part.to_f32() / 20.0
+            let so_far = ecg_points(x, wide, 16.0)
+            // All but its last corner, which is where it ends.
+            for i in 0..so_far.len() - 1 {
+                assert i < further.len()
+                assert so_far[i].x == further[i].x && so_far[i].y == further[i].y
+            }
+            assert so_far[so_far.len() - 1].x == x
+        }
+    }
+}
+
+test "every heartbeat of the line reaches its full height" {
+    let widths: [f32; 4] = [300.0, 900.0, 1500.0, 4000.0]
+    for wide in widths {
+        let points = ecg_points(wide, wide, 16.0)
+        let beats: u64 = 0
+        let in_beat = false
+        for p in points {
+            // The top is at about 1.8 of 16 points.
+            let top = p.y < 2.2
+            if top && !in_beat { beats += 1 }
+            in_beat = top
+        }
+        let period = std.f32.max(90.0, wide / 10.0)
+        assert beats == std.f32.floor(wide / period + 0.55).to_u64()
+        // One canvas takes 256 lines; the grid needs up to 81 of them.
+        assert points.len() <= 170
+    }
+}
+
+test "the stripes stay where they are as the song moves" {
+    let widths: [f32; 3] = [300.0, 1500.0, 4000.0]
+    for wide in widths {
+        let further = stripe_starts(wide, wide, 16.0, 3.0)
+        for part in 1..20u64 {
+            let so_far = stripe_starts(wide * part.to_f32() / 20.0, wide, 16.0, 3.0)
+            for i in 0..so_far.len() { assert so_far[i] == further[i] }
+        }
+        // Two triangles each, and one canvas takes 128.
+        assert further.len() <= 60
     }
 }

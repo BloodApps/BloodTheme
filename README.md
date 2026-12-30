@@ -90,10 +90,12 @@ controls.music_player(mut v, "player", song, controls.PlayerWords {}, look, widt
 | `controls.PlayerAction` | what the user wants: `.Play`, `.Pause` or `.Seek { ms }` |
 | `controls.PlayerWords` | the words of the bar, in English unless you set them |
 | `controls.Look` | the theme in one mode, the face slots of the loaded fonts, and `less_motion` |
-| `controls.PLAYER_HEIGHT` | the bar is 72 points high, and as wide as you say |
+| `controls.PLAYER_HEIGHT`, `controls.PLAYER_MIN_WIDTH` | the bar is 72 points high. It is as wide as you say, from 320 points on |
 | `controls.icon` | the play, pause and play again signs |
 
-The button and the progress work with the mouse and the keyboard. On the progress, Left and Right go 5 seconds back and on, Home and End to the start and the end. A key that plays or pauses from anywhere, such as Space, belongs to your app. The waves move when you give the bar a new `position_ms`, so they stand still while nothing plays.
+On a narrow bar "Loading" moves under the title and the two times are left out. A long title or problem is cut with "…".
+
+The button and the progress work with the mouse and the keyboard. A screen reader hears the whole of a cut text, and the time on the progress. On the progress, Left and Right go 5 seconds back and on, Home and End to the start and the end. A key that plays or pauses from anywhere, such as Space, belongs to your app. The waves move when you give the bar a new `position_ms`, so they stand still while nothing plays.
 
 ## With Blood's window library
 

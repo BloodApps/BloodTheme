@@ -32,7 +32,7 @@ fn draw_progress(mut c: ui.canvas.Ctx, look: controls.Look, x: f32, wide: f32, h
         .CalmLiquid | .PulsingLiquid | .ThickLiquid | .ThinLiquid => liquid(mut c, look, x, high, t),
         .EcgLine => ecg_line(mut c, look, x, wide, high, t),
         .MarkedFill => marked(mut c, look.p, x, wide, high),
-        .Stripes => stripes(mut c, look.p, x, high, t),
+        .Stripes => stripes(mut c, look.p, x, wide, high, t),
     }
 }
 
@@ -82,8 +82,32 @@ priv fn ecg(x: f32) -> f32 {
     bump(s, 0.20, 0.03, 0.14) - bump(s, 0.36, 0.012, 0.16) + bump(s, 0.40, 0.014, 1.0) - bump(s, 0.44, 0.014, 0.3) + bump(s, 0.66, 0.05, 0.24)
 }
 
-// Where the line is at `x` points from the start.
-priv fn ecg_y(x: f32, high: f32) -> f32 { high * 0.72 - ecg(x / 90.0) * high * 0.62 }
+// The corners of one beat, as parts of it: the ends of the flat stretches and the tips of the waves.
+priv const BEAT: [f32; 14] = [0.0, 0.17, 0.20, 0.23, 0.34, 0.36, 0.38, 0.40, 0.42, 0.44, 0.47, 0.61, 0.66, 0.71]
+
+// The height of the line at this part of a beat.
+priv fn ecg_y(part: f32, high: f32) -> f32 { high * 0.72 - ecg(part) * high * 0.62 }
+
+// The corners of the line up to `x`. They stay where they are, so the line keeps its shape while the
+// song moves, and every beat has its full height. The last corner is where the line ends.
+priv fn ecg_points(x: f32, wide: f32, high: f32) -> Vec<ui.canvas.Pt> {
+    // 90 points for a beat, and longer beats on a very wide bar, so that one canvas takes the line.
+    let period = std.f32.max(90.0, wide / 10.0)
+    let points: Vec<ui.canvas.Pt> = [pt(0.0, ecg_y(0.0, high))]
+    let corner: u64 = 1
+    loop {
+        let (beats, part) = (corner / BEAT.len(), BEAT[corner % BEAT.len()])
+        let at = (beats.to_f32() + part) * period
+        let y = ecg_y(part, high)
+        if at >= x {
+            let last = points[points.len() - 1]
+            points.push(pt(x, last.y + (y - last.y) * (x - last.x) / (at - last.x)))
+            return points
+        }
+        points.push(pt(at, y))
+        corner += 1
+    }
+}
 
 // Paper with a grid, and the line as far as the song has come, with a dot at its end.
 priv fn ecg_line(mut c: ui.canvas.Ctx, look: controls.Look, x: f32, wide: f32, high: f32, t: f32) {
@@ -96,17 +120,11 @@ priv fn ecg_line(mut c: ui.canvas.Ctx, look: controls.Look, x: f32, wide: f32, h
     }
     c.line(pt(0.0, high / 2.0), pt(wide, high / 2.0), grid)
     if x <= 0.0 { return }
+    let points = ecg_points(x, wide, high)
     let pen = ui.canvas.StrokeStyle { width: 1.5, ink: ink(look.p.accent_text) }
-    // Every second point at most, and no more lines than one canvas takes.
-    let across = std.f32.max(2.0, x / 140.0)
-    let from: f32 = 0.0
-    while from < x {
-        let to = std.f32.min(from + across, x)
-        c.line(pt(from, ecg_y(from, high)), pt(to, ecg_y(to, high)), pen)
-        from = to
-    }
+    for i in 1..points.len() { c.line(points[i - 1], points[i], pen) }
     let r = 2.0 + beat(t)
-    c.arc(pt(x, ecg_y(x, high)), r / 2.0, 0.0, std.f32.PI * 2.0, ui.canvas.StrokeStyle { width: r, ink: ink(look.p.accent_text) })
+    c.arc(points[points.len() - 1], r / 2.0, 0.0, std.f32.PI * 2.0, ui.canvas.StrokeStyle { width: r, ink: ink(look.p.accent_text) })
 }
 
 // A full fill with a mark at every tenth.
@@ -120,22 +138,35 @@ priv fn marked(mut c: ui.canvas.Ctx, p: theme.Palette, x: f32, wide: f32, high: 
     end_of_fill(mut c, p, x, high)
 }
 
+// How far one stripe is from the next: at most 50 stripes, so that they fit into the triangles of one
+// canvas.
+priv fn stripe_apart(wide: f32) -> f32 { std.f32.max(20.0, wide / 50.0) }
+
+// Where the stripes of a fill up to `x` begin.
+priv fn stripe_starts(x: f32, wide: f32, high: f32, t: f32) -> Vec<f32> {
+    let apart = stripe_apart(wide)
+    let shift = t * 22.0 - std.f32.floor(t * 22.0 / apart) * apart
+    let starts: Vec<f32> = []
+    let from = shift - apart
+    while from < x + high {
+        starts.push(from)
+        from += apart
+    }
+    starts
+}
+
 // Warning stripes that run towards the front.
-priv fn stripes(mut c: ui.canvas.Ctx, p: theme.Palette, x: f32, high: f32, t: f32) {
+priv fn stripes(mut c: ui.canvas.Ctx, p: theme.Palette, x: f32, wide: f32, high: f32, t: f32) {
     if x <= 0.0 { return }
     fill(mut c, 0.0, 0.0, x, high, ink(p.accent))
     // Lighter stripes on a dark accent, dark ones on a light accent.
     let colour = if contrast(p.accent, 0xffffff) >= 3.0 { mix(p.accent, 0xffffff, 0.25) } else { ink(p.on_accent) }
-    // At most 50 stripes, so that they fit into the triangles of one canvas.
-    let apart = std.f32.max(20.0, x / 50.0)
-    let shift = t * 22.0 - std.f32.floor(t * 22.0 / apart) * apart
+    let apart = stripe_apart(wide)
     c.set_clip(ui.Rect.new(0.0, 0.0, x, high))
-    let from = shift - apart
-    while from < x + high {
-        let half = apart / 2.0
+    let half = apart / 2.0
+    for from in stripe_starts(x, wide, high, t) {
         c.tri_solid(pt(from, high), pt(from + half, high), pt(from + half + high, 0.0), colour, 0u32)
         c.tri_solid(pt(from, high), pt(from + half + high, 0.0), pt(from + high, 0.0), colour, 0u32)
-        from += apart
     }
     c.clear_clip()
     end_of_fill(mut c, p, x, high)

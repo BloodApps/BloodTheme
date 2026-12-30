@@ -21,6 +21,6 @@ fi
 blood check
 blood lint
 blood test
-# An app outside this repository gets the window library with ui.sh and opens an empty window.
+# An app outside this repository gets the window library with ui.sh and opens a window with the player bar.
 window-test/run.sh
 echo "All checks passed"

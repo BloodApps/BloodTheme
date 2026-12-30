@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Opens an empty window in an app outside this repository that gets `ui` and `theme` the way a real app
-# does: app/get-library.sh fetches a commit of this repository and runs ui.sh. check.sh calls this.
+# Opens a window with the player bar in an app outside this repository that gets `ui`, `theme` and
+# `controls` the way a real app does: app/get-library.sh fetches a commit of this repository and runs ui.sh. check.sh calls this.
 # Needs `blood` on the PATH.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)

@@ -51,25 +51,30 @@ pub struct MusicPlayer {
     pub length_ms: u64 = 0
     /// Why it failed, as one short sentence.
     pub problem: str = ""
-    /// `false` shows no button, for something that cannot be played at all.
+    /// `false` shows no button and no way to change the position, for something that cannot be played
+    /// at all.
     pub can_play: bool = true
     /// `false` shows the position, but it cannot be changed.
     pub can_seek: bool = true
 }
 
 /// The words of the bar, for an app in another language. A screen reader says `play`, `pause`,
-/// `again` and `position`.
+/// `again` and `position`, and `of` between the two times.
 pub struct PlayerWords {
     pub idle: str = "Nothing is playing."
     pub play: str = "Play"
     pub pause: str = "Pause"
     pub again: str = "Play again"
     pub position: str = "Position"
+    pub of: str = "of"
     pub loading: str = "Loading"
 }
 
 /// Height of the bar in points.
 pub const PLAYER_HEIGHT: f32 = 72.0
+/// The narrowest width the bar is made for. On a narrow bar "Loading" moves to the second line, and
+/// the two times are left out. A progress that can be moved still tells a screen reader both.
+pub const PLAYER_MIN_WIDTH: f32 = 320.0
 // Padding left and right, width of the title, height of the progress and of the part around it that
 // takes the mouse, and how far the arrow keys go.
 priv const PAD: f32 = 24.0
@@ -77,8 +82,10 @@ priv const TITLE_WIDE: f32 = 220.0
 priv const TRACK_HIGH: f32 = 16.0
 priv const TRACK_AREA: f32 = 28.0
 priv const JUMP_MS: u64 = 5000
+// The shortest progress that can still be aimed at.
+priv const MIN_TRACK: f32 = 80.0
 
-/// The player bar, `width` points wide and `PLAYER_HEIGHT` high, on the side bar colours of the theme.
+/// The player bar, `width` points wide, at least `PLAYER_MIN_WIDTH`, and `PLAYER_HEIGHT` high, on the side bar colours of the theme.
 /// `send` turns what the user wants into a message of the app.
 ///
 /// With the keyboard on the progress, Left and Right go 5 seconds back and on, Home and End to the
@@ -96,26 +103,44 @@ pub fn music_player<Msg: std.Clone>(
     v.col(key, ui.Box { w: .Fixed(width), h: .Fixed(PLAYER_HEIGHT), style: v.style(ui.Style { bg: .Some(ink(p.side)) }) }) { mut v =>
         v.row("line", ui.Box { h: .Fixed(look.d.line_width.to_f32()), style: v.style(ui.Style { bg: .Some(ink(p.line)) }) }) { mut _v => }
         v.row("in", ui.Box { h: .Fill, align: .Center, gap: look.d.space.m.to_f32(), pad: ui.Insets.xy(PAD, 0.0) }) { mut v =>
+            let small = look.d.text_size.small
             if m.state is .Idle {
-                write(mut v, "idle", words.idle, look.text, look.d.text_size.body, p.side_quiet)
+                write_cut(mut v, "idle", words.idle, font(look.text, look.d.text_size.body, 1.3), p.side_quiet, width - PAD * 2.0)
                 return
             }
             if m.can_play { play_button(mut v, m.state, words, look, send) }
+            let gap = look.d.space.m.to_f32()
             let title_wide = std.f32.max(std.f32.min(TITLE_WIDE, width * 0.24), 80.0)
+            // What is left right of the title.
+            let room = std.f32.floor(width - PAD * 2.0 - title_wide - gap - (if m.can_play { look.d.control_height.to_f32() + gap } else { 0.0 }))
+            // On a narrow bar "Loading" moves under the title first, then the times are left out.
+            let (_, at, end) = times(m.position_ms, m.length_ms)
+            let code = font(look.code, small, 1.3)
+            let times_wide = v.measure_text(at, code) + v.measure_text(end, code) + gap * 2.0
+            let with_times = room - times_wide >= MIN_TRACK
+            let loading_wide = v.measure_text(words.loading, font(look.text, small, 1.3)) + gap
+            let loading_beside = m.state is .Waiting && with_times && room - times_wide - loading_wide >= MIN_TRACK
             v.col("what", ui.Box { w: .Fixed(title_wide) }) { mut v =>
                 write_cut(mut v, "title", m.title, font(look.strong, look.d.text_size.body, 1.3), p.side_text, title_wide)
-                write_cut(mut v, "subtitle", m.subtitle, font(look.text, look.d.text_size.small, 1.3), p.side_quiet, title_wide)
+                if m.state is .Waiting && !loading_beside {
+                    write_cut(mut v, "loading", words.loading, font(look.text, small, 1.3), p.side_quiet, title_wide)
+                    v.describe_live_polite()
+                } else {
+                    write_cut(mut v, "subtitle", m.subtitle, font(look.text, small, 1.3), p.side_quiet, title_wide)
+                }
             }
             if m.state is .Failed {
-                write(mut v, "problem", m.problem, look.text, look.d.text_size.small, problem_colour(p))
+                write_cut(mut v, "problem", m.problem, font(look.text, small, 1.3), problem_colour(p), room)
                 v.describe_live_polite()
                 return
             }
-            if m.state is .Waiting {
-                write(mut v, "loading", words.loading, look.text, look.d.text_size.small, p.side_quiet)
+            let wide = room - (if with_times { times_wide } else { 0.0 })
+                - (if loading_beside { loading_wide } else { 0.0 })
+            if loading_beside {
+                write(mut v, "loading", words.loading, look.text, small, p.side_quiet)
                 v.describe_live_polite()
             }
-            position(mut v, m, words, look, width, title_wide, send)
+            position(mut v, m, words, look, std.f32.floor(wide), with_times, send)
         }
     }
 }
@@ -158,27 +183,21 @@ priv fn play_button<Msg: std.Clone>(mut v: ui.View<Msg>, state: controls.Playbac
     }
 }
 
-// The time, the progress and the length.
+// The progress, `wide` points wide, with the time and the length beside it where there is room.
 priv fn position<Msg: std.Clone>(
     mut v: ui.View<Msg>,
     m: controls.MusicPlayer,
     words: controls.PlayerWords,
     look: controls.Look,
-    width: f32,
-    title_wide: f32,
+    wide: f32,
+    with_times: bool,
     send: |controls.PlayerAction| -> Msg,
 ) {
     let p = look.p
-    let small = look.d.text_size.small
-    let time = font(look.code, small, 1.3)
-    let now = std.num.min(m.position_ms, m.length_ms)
-    let (at, end) = (clock_text(now), clock_text(m.length_ms))
-    let gap = look.d.space.m.to_f32()
-    let used = PAD * 2.0 + title_wide + v.measure_text(at, time) + v.measure_text(end, time) + gap * 3.0
-        + (if m.can_play { look.d.control_height.to_f32() + gap } else { 0.0 })
-        + (if m.state is .Waiting { v.measure_text(words.loading, font(look.text, small, 1.3)) + gap } else { 0.0 })
-    let wide = std.f32.max(std.f32.floor(width - used), 40.0)
-    v.text("at", at, v.style(ui.Style { font: time, color: .Some(ink(p.side_text)) }))
+    let time = font(look.code, look.d.text_size.small, 1.3)
+    let (now, at, end) = times(m.position_ms, m.length_ms)
+    let said = "$at ${words.of} $end"
+    if with_times { v.text("at", at, v.style(ui.Style { font: time, color: .Some(ink(p.side_text)) })) }
     v.stack("progress", ui.Box { w: .Fixed(wide), h: .Fixed(TRACK_AREA) }) { mut v =>
         v.col("middle", ui.Box { h: .Fill, justify: .Center }) { mut v =>
             v.decorative()
@@ -199,9 +218,12 @@ priv fn position<Msg: std.Clone>(
                 }
             }
         }
-        if m.can_seek && m.length_ms > 0 { seek(mut v, m.state, now, m.length_ms, words, look, send) }
+        if m.can_play && m.can_seek && m.length_ms > 0 {
+            seek(mut v, m.state, now, m.length_ms, words, look, send)
+            v.describe(0u8, said)
+        }
     }
-    v.text("end", end, v.style(ui.Style { font: time, color: .Some(ink(p.side_text)) }))
+    if with_times { v.text("end", end, v.style(ui.Style { font: time, color: .Some(ink(p.side_text)) })) }
 }
 
 // A part without a look over the progress, which takes the mouse and the keyboard.
@@ -246,11 +268,13 @@ priv fn write<Msg>(mut v: ui.View<Msg>, key: str, text: str, face: u8, size: u32
     v.text(key, text, v.style(ui.Style { font: font(face, size, 1.3), color: .Some(ink(colour)) }))
 }
 
-// One line, cut with "…" where it gets wider than `width`.
+// One line, cut with "…" where it gets wider than `width`. A screen reader still gets all of it.
 priv fn write_cut<Msg>(mut v: ui.View<Msg>, key: str, text: str, f: ui.Font, colour: u32, width: f32) {
     let line = text.replace("\n", " ")
-    let shown = if v.measure_text(line, f) <= width { move line } else { cut(mut v, line, f, width) }
+    let fits = v.measure_text(line, f) <= width
+    let shown = if fits { line.clone() } else { cut(mut v, line, f, width) }
     v.text(key, shown, v.style(ui.Style { font: f, color: .Some(ink(colour)) }))
+    if !fits { v.describe_label(line) }
 }
 
 // The longest start of `text` that fits with "…" behind it.
@@ -266,6 +290,13 @@ priv fn cut<Msg>(mut v: ui.View<Msg>, text: str, f: ui.Font, width: f32) -> str 
 }
 
 priv fn two_digits(n: u64) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+// Where the song is, and the two times beside the progress.
+priv fn times(position_ms: u64, length_ms: u64) -> (u64, str, str) {
+    if length_ms == 0 { return (position_ms, clock_text(position_ms), "-:--") }
+    let now = std.num.min(position_ms, length_ms)
+    (now, clock_text(now), clock_text(length_ms))
+}
 
 /// Milliseconds as minutes and seconds, with hours when there are any.
 fn clock_text(ms: u64) -> str {
