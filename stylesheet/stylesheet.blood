@@ -93,6 +93,7 @@ priv fn design(d: theme.Design) -> str {
     px(mut out, "radius-s", d.corners.small)
     px(mut out, "radius-m", d.corners.medium)
     px(mut out, "radius-l", d.corners.large)
+    px(mut out, "radius-round", d.corners.round)
     px(mut out, "line-width", d.line_width)
     px(mut out, "card-line-width", if d.card_line { d.line_width } else { 0 })
     px(mut out, "control-height", d.control_height)
