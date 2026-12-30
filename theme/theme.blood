@@ -3,7 +3,8 @@
 /// Every theme has a dark and a light `theme.Palette`. Colours are written as `0xRRGGBB`,
 /// which `theme.hex` turns into CSS. Some accents, such as the orange of Rescue, are too pale
 /// to stand alone on light surfaces. So in every theme, draw an edge in `accent_text` around
-/// switches that are on, progress bars, focus rings and the frame of a selected item.
+/// switches that are on, progress bars, focus rings and the frame of a selected item. On the
+/// side bar, draw that edge in `side_text` instead: there `accent_text` can be invisible.
 namespace theme
 
 /// The colours and the corner radius of a theme in one mode (dark or light).

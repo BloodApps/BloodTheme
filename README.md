@@ -39,7 +39,7 @@ A `theme.Theme` has `id`, `name`, `about`, `dark` and `light`. `dark` and `light
 
 ### Edges in `accent_text`
 
-Some accents, such as the orange of Rescue, are too pale to stand alone on a light surface. So **in every theme**, draw an edge in `accent_text` around switches that are on, progress bars, focus rings and the frame of a selected item.
+Some accents, such as the orange of Rescue, are too pale to stand alone on a light surface. So **in every theme**, draw an edge in `accent_text` around switches that are on, progress bars, focus rings and the frame of a selected item. On the side bar, draw that edge in `side_text` instead: there `accent_text` can be invisible.
 
 ## With Blood's window library
 

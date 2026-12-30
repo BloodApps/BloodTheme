@@ -36,7 +36,7 @@ A new Blood version needs a new `toolchain` in `workspace.blood` and new checksu
 - `blood lint` reports a warning
 - a test fails
 
-Change `stylesheet/themes.css` only with the command above. A test fails when it is out of date. `example/` uses Blood's `ui` library, which is pinned in `package.lock`; run `blood pkg lock` after a new Blood version.
+Change `stylesheet/themes.css` only with the command under "Add a theme". A test fails when it is out of date. `example/` uses Blood's `ui` library, which is pinned in `package.lock`; run `blood pkg lock` after a new Blood version.
 
 The package in `theme/` keeps `caps: []`, no dependencies and no use of `ui`, so that every app can load it. Add a test for what you add or fix.
 
