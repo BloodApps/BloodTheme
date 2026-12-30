@@ -4,19 +4,59 @@ Shared colour themes for apps, as a package for the [Blood language](https://blo
 
 It is for people who write apps in Blood, such as the BloodApps programs, and want them to look alike without keeping their own list of colours. The package needs no access rights (`caps: []`), has no dependencies and does not depend on `ui`.
 
-## Status
+## Themes
 
-**The themes do not exist yet.** The package is a skeleton with one function:
+Every theme has a dark and a light version, each with 15 colours and a corner radius. The tests keep all text at a contrast of at least 4.5:1 (WCAG 2.2), and 7:1 for X-ray.
+
+| Id | Name | Look |
+|---|---|---|
+| `vein` | Vein | Anthracite and blood red, the look of BloodRunner. **The default.** |
+| `arterial` | Arterial | Strong red on every surface |
+| `plasma` | Plasma | Warm honey yellow with round corners |
+| `oxygen` | Oxygen | Cool blue, no red |
+| `monitor` | Monitor | A heart monitor: green on black, or pink ECG paper |
+| `xray` | X-ray | Highest contrast, black and white |
+| `rescue` | Rescue | Black, Prussian blue, orange and light grey |
 
 | Function | Result |
 |---|---|
+| `theme.all()` | every theme, the default first, for a list in the settings |
+| `theme.find(id)` | the theme with this `id`, or Vein if there is none |
 | `theme.hex(rgb)` | the colour `0xRRGGBB` as the text `#rrggbb` |
 
-Planned in [issue #2](https://github.com/BloodApps/BloodTheme/issues/2):
+A `theme.Theme` has `id`, `name`, `about`, `dark` and `light`. `dark` and `light` are a `theme.Palette`:
 
-- a selection of themes, each in dark and light, with colours and a corner radius
-- a list that an app can show in its settings, so that its users choose a theme
-- the same values as a CSS file for apps and websites without Blood
+| Field | Use |
+|---|---|
+| `radius` | corner radius in pixels |
+| `bg`, `panel`, `raised` | window, panels and cards, a marked or hovered area |
+| `side`, `side_text`, `side_quiet` | the side bar and its texts |
+| `line` | borders and dividers |
+| `text`, `quiet` | normal and less important text |
+| `accent`, `on_accent` | the fill of the main button and the text on it |
+| `accent_text` | the accent as text or edge on a surface |
+| `ok`, `warn`, `bad` | status colours |
+
+### Edges in `accent_text`
+
+Some accents, such as the orange of Rescue, are too pale to stand alone on a light surface. So **in every theme**, draw an edge in `accent_text` around switches that are on, progress bars, focus rings and the frame of a selected item.
+
+## With Blood's window library
+
+The package holds only values and does not depend on `ui`. [`example/`](example/example.blood) shows how to turn a palette into a `ui.Style` for a button, a panel and a text:
+
+```blood
+let p = theme.find(settings.theme).dark
+ui.Style { bg: .Some(ui.Color.from_rgb(p.accent, 1.0)), color: .Some(ui.Color.from_rgb(p.on_accent, 1.0)), radius: p.radius.to_f32() }
+```
+
+## Without Blood
+
+[`stylesheet/themes.css`](stylesheet/themes.css) has the same values as CSS custom properties, such as `--bg` and `--accent-text`. Set `data-theme="<id>"` and `data-mode="dark"` or `"light"` on the root element. Without them a page gets Vein in light mode.
+
+```css
+body { background: var(--bg); color: var(--text); }
+```
 
 ## Add it to an app
 
@@ -29,7 +69,9 @@ blood pkg add https://github.com/BloodApps/BloodTheme.git --rev <full commit SHA
 `--path theme` is required, because the package is in that folder. The command adds the dependency to `package.blood` and pins it in `package.lock`. No `Grant` is needed. `git ls-remote https://github.com/BloodApps/BloodTheme.git main` prints the newest commit. Then call it:
 
 ```blood
-let accent = theme.hex(0xe01e37) // "#e01e37"
+let themes = theme.all()                 // for the settings
+let palette = theme.find("oxygen").light // the chosen one
+let accent = theme.hex(palette.accent)   // "#0b62a8"
 ```
 
 ## Work on it
