@@ -55,6 +55,12 @@ A `theme.Theme` has `id`, `name`, `about`, `dark`, `light`, `dark_shadows`, `lig
 
 `dark_shadows` and `light_shadows` hold the shadow of a `card` and of a `window` (dialogs, menus, messages). A shadow with `alpha` 0 means none.
 
+### Fonts
+
+`design.fonts` has `text`, `code`, `heading`, `small_heading` and `spare`, each a `theme.Font` with `family`, `weight`, `file` and `system`. The files are in [`theme/fonts/`](theme/fonts), one weight per file, all under the SIL Open Font License; ship their `-OFL.txt` files with your app. Ship the files next to your program, because a Blood program cannot carry them inside. With [`ui.sh`](ui.sh) they arrive in `build/deps/theme/fonts/`. With `blood pkg add` they are only in Blood's package cache, so copy them from `theme/fonts/` of the same commit. [`example.load_fonts`](example/example.blood) loads them into a window and uses the `system` font when a file is missing.
+
+Choose the font of a heading with `theme.heading_font(design.fonts, text)` or `theme.small_heading_font`. Plasma's Fredoka lacks letters such as č, ő or ş, and then the whole heading gets Nunito. In CSS, `themes.css` does this for pages in Czech, Croatian, Hungarian, Latvian, Lithuanian, Polish, Romanian, Slovak, Slovenian and Turkish (`lang` attribute). Mark a single heading with `data-font="spare"`.
+
 To change single values, copy the rest:
 
 ```blood
@@ -77,10 +83,11 @@ ui.Style { bg: .Some(ui.Color.from_rgb(p.accent, 1.0)), color: .Some(ui.Color.fr
 
 ## Without Blood
 
-[`stylesheet/themes.css`](stylesheet/themes.css) has the same values as CSS custom properties, such as `--bg` and `--accent-text`. Set `data-theme="<id>"` and `data-mode="dark"` or `"light"` on the root element. Without them a page gets Vein in light mode.
+[`stylesheet/themes.css`](stylesheet/themes.css) has the same values as CSS custom properties, such as `--bg` and `--accent-text`. Copy it together with `theme/fonts/` and keep the two folders where they are next to each other, because the file loads its fonts from `../theme/fonts/`. Set `data-theme="<id>"` and `data-mode="dark"` or `"light"` on the root element. Without them a page gets Vein in light mode.
 
 ```css
-body { background: var(--bg); color: var(--text); }
+body { background: var(--bg); color: var(--text); font: var(--text-body)/var(--line-height) var(--font-text); }
+h1 { font: var(--heading-weight) var(--text-h1) var(--font-heading); }
 ```
 
 ## Add it to an app
@@ -113,4 +120,4 @@ This installs the pinned Blood compiler into `build/` and runs all checks. [CONT
 
 ## License
 
-[MIT](LICENSE). `ui.sh`, `ui-patch/` and parts of `window-test/` come from BloodRunner, and parts of the patch from `ui`; the notices are in [`ui-patch/`](ui-patch).
+[MIT](LICENSE). The fonts in `theme/fonts/` are not: each has its own SIL Open Font License next to it. `ui.sh`, `ui-patch/` and parts of `window-test/` come from BloodRunner, and parts of the patch from `ui`; the notices are in [`ui-patch/`](ui-patch).

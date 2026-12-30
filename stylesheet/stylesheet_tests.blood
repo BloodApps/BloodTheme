@@ -39,3 +39,24 @@ test "writes sizes, movement and shadows" {
     assert text.contains("  --shadow-card: none;")
     assert text.contains("  --card-line-width: 0px;")
 }
+
+test "names the fonts and finds every font file and its licence" {
+    let text = css()
+    assert text.contains("  --font-text: \"Archivo\", system-ui, sans-serif;")
+    assert text.contains("  --font-code: \"JetBrains Mono\", ui-monospace, monospace;")
+    assert text.contains("[data-theme=\"plasma\"]:lang(cs)")
+    assert text.contains("[data-theme=\"plasma\"] [data-font=\"spare\"] {\n  font-family: \"Nunito\"")
+    provide { std.sys.Host } {
+        for t in theme.all() {
+            let f = t.design.fonts.clone()
+            let fonts: Vec<theme.Font> = [f.text.clone(), f.code.clone(), f.heading.clone(), f.small_heading.clone()]
+            if f.spare is .Some(spare) { fonts.push(spare.clone()) }
+            for font in fonts {
+                assert std.sys.Fs.read("theme/fonts/${font.file}")?.len() > 10000
+                let licence = std.text.split(font.file, "-")[0].clone()
+                assert std.sys.Fs.read_text("theme/fonts/$licence-OFL.txt")?.contains("SIL OPEN FONT LICENSE")
+                assert text.contains("url(\"../theme/fonts/${font.file}\")")
+            }
+        }
+    }
+}

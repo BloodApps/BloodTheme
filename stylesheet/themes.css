@@ -1,5 +1,145 @@
 /* Generated from the Blood package `theme`. Do not edit by hand. */
 
+@font-face {
+  font-family: "Archivo";
+  font-weight: 400;
+  font-display: swap;
+  src: url("../theme/fonts/Archivo-Regular.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 400;
+  font-display: swap;
+  src: url("../theme/fonts/JetBrainsMono-Regular.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Archivo";
+  font-weight: 700;
+  font-display: swap;
+  src: url("../theme/fonts/Archivo-Bold.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Barlow";
+  font-weight: 400;
+  font-display: swap;
+  src: url("../theme/fonts/Barlow-Regular.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Anybody";
+  font-weight: 800;
+  font-display: swap;
+  src: url("../theme/fonts/Anybody-ExtraBold.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Nunito";
+  font-weight: 400;
+  font-display: swap;
+  src: url("../theme/fonts/Nunito-Regular.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "DM Mono";
+  font-weight: 400;
+  font-display: swap;
+  src: url("../theme/fonts/DMMono-Regular.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Fredoka";
+  font-weight: 600;
+  font-display: swap;
+  src: url("../theme/fonts/Fredoka-SemiBold.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Nunito";
+  font-weight: 700;
+  font-display: swap;
+  src: url("../theme/fonts/Nunito-Bold.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Figtree";
+  font-weight: 400;
+  font-display: swap;
+  src: url("../theme/fonts/Figtree-Regular.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Outfit";
+  font-weight: 300;
+  font-display: swap;
+  src: url("../theme/fonts/Outfit-Light.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Outfit";
+  font-weight: 500;
+  font-display: swap;
+  src: url("../theme/fonts/Outfit-Medium.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-weight: 400;
+  font-display: swap;
+  src: url("../theme/fonts/IBMPlexMono-Regular.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-weight: 600;
+  font-display: swap;
+  src: url("../theme/fonts/IBMPlexMono-SemiBold.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  font-weight: 400;
+  font-display: swap;
+  src: url("../theme/fonts/AtkinsonHyperlegibleNext-Regular.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Mono";
+  font-weight: 400;
+  font-display: swap;
+  src: url("../theme/fonts/AtkinsonHyperlegibleMono-Regular.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  font-weight: 700;
+  font-display: swap;
+  src: url("../theme/fonts/AtkinsonHyperlegibleNext-Bold.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Overpass";
+  font-weight: 400;
+  font-display: swap;
+  src: url("../theme/fonts/Overpass-Regular.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Overpass Mono";
+  font-weight: 400;
+  font-display: swap;
+  src: url("../theme/fonts/OverpassMono-Regular.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Overpass";
+  font-weight: 800;
+  font-display: swap;
+  src: url("../theme/fonts/Overpass-ExtraBold.ttf") format("truetype");
+}
+
 :root,
 [data-theme="vein"] {
   --bg: #ffffff;
@@ -19,6 +159,9 @@
   --bad: #a8430c;
   --shadow-card: 0 2px 8px rgb(0 0 0 / 10%);
   --shadow-window: 0 16px 40px rgb(0 0 0 / 20%);
+  --font-text: "Archivo", system-ui, sans-serif;
+  --font-heading: "Archivo", system-ui, sans-serif;
+  --font-code: "JetBrains Mono", ui-monospace, monospace;
   --text-small: 13px;
   --text-body: 15px;
   --text-large: 17px;
@@ -68,6 +211,9 @@
   --bad: #943400;
   --shadow-card: 0 2px 4px rgb(0 0 0 / 22%);
   --shadow-window: 0 10px 24px rgb(0 0 0 / 30%);
+  --font-text: "Barlow", system-ui, sans-serif;
+  --font-heading: "Anybody", system-ui, sans-serif;
+  --font-code: "JetBrains Mono", ui-monospace, monospace;
   --text-small: 13px;
   --text-body: 16px;
   --text-large: 19px;
@@ -117,6 +263,9 @@
   --bad: #943000;
   --shadow-card: 0 4px 14px rgb(0 0 0 / 13%);
   --shadow-window: 0 20px 50px rgb(0 0 0 / 24%);
+  --font-text: "Nunito", system-ui, sans-serif;
+  --font-heading: "Fredoka", system-ui, sans-serif;
+  --font-code: "DM Mono", ui-monospace, monospace;
   --text-small: 14px;
   --text-body: 16px;
   --text-large: 18px;
@@ -166,6 +315,9 @@
   --bad: #a5301f;
   --shadow-card: 0 8px 24px rgb(0 0 0 / 9%);
   --shadow-window: 0 28px 70px rgb(0 0 0 / 18%);
+  --font-text: "Figtree", system-ui, sans-serif;
+  --font-heading: "Outfit", system-ui, sans-serif;
+  --font-code: "DM Mono", ui-monospace, monospace;
   --text-small: 13px;
   --text-body: 16px;
   --text-large: 19px;
@@ -215,6 +367,9 @@
   --bad: #a32a10;
   --shadow-card: none;
   --shadow-window: none;
+  --font-text: "IBM Plex Mono", ui-monospace, monospace;
+  --font-heading: "IBM Plex Mono", ui-monospace, monospace;
+  --font-code: "IBM Plex Mono", ui-monospace, monospace;
   --text-small: 13px;
   --text-body: 14px;
   --text-large: 15px;
@@ -264,6 +419,9 @@
   --bad: #8f0000;
   --shadow-card: none;
   --shadow-window: none;
+  --font-text: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --font-heading: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --font-code: "Atkinson Hyperlegible Mono", ui-monospace, monospace;
   --text-small: 16px;
   --text-body: 18px;
   --text-large: 21px;
@@ -313,6 +471,9 @@
   --bad: #951f12;
   --shadow-card: none;
   --shadow-window: 0 16px 40px rgb(0 0 0 / 25%);
+  --font-text: "Overpass", system-ui, sans-serif;
+  --font-heading: "Overpass", system-ui, sans-serif;
+  --font-code: "Overpass Mono", ui-monospace, monospace;
   --text-small: 14px;
   --text-body: 16px;
   --text-large: 19px;
@@ -497,4 +658,24 @@
   --shadow-window: 0 16px 40px rgb(0 0 0 / 50%);
   --radius: 8px;
   color-scheme: dark;
+}
+
+[data-theme="plasma"]:lang(cs),
+[data-theme="plasma"]:lang(hr),
+[data-theme="plasma"]:lang(hu),
+[data-theme="plasma"]:lang(lt),
+[data-theme="plasma"]:lang(lv),
+[data-theme="plasma"]:lang(pl),
+[data-theme="plasma"]:lang(ro),
+[data-theme="plasma"]:lang(sk),
+[data-theme="plasma"]:lang(sl),
+[data-theme="plasma"]:lang(tr) {
+  --font-heading: "Nunito", system-ui, sans-serif;
+  --heading-weight: 700;
+  --small-heading-weight: 700;
+}
+
+[data-theme="plasma"] [data-font="spare"] {
+  font-family: "Nunito", system-ui, sans-serif;
+  font-weight: 700;
 }

@@ -149,6 +149,31 @@ namespace theme
     TurningBeacons,
 }
 
+/// One font file of a theme, in `theme/fonts/`.
+@derive(Eq, Show) pub struct Font {
+    /// Family name, as CSS writes it.
+    family: str,
+    weight: u32,
+    /// File name in `theme/fonts/`. It holds this one weight.
+    file: str,
+    /// `"sans-serif"` or `"monospace"`: the system font to use when the file cannot be loaded.
+    system: str,
+}
+
+/// The fonts of a theme.
+@derive(Eq, Show) pub struct Fonts {
+    /// Normal text.
+    text: theme.Font,
+    /// Code and numbers that must line up.
+    code: theme.Font,
+    /// Large headings. Choose it for a text with `theme.heading_font`.
+    heading: theme.Font,
+    /// Small headings. Choose it for a text with `theme.small_heading_font`.
+    small_heading: theme.Font,
+    /// For headings with letters that the heading font does not have, if it lacks common ones.
+    spare: Option<theme.Font>,
+}
+
 /// Everything about a theme besides its colours, the same in dark and light.
 @derive(Eq, Show) pub struct Design {
     text_size: theme.Sizes,
@@ -168,6 +193,7 @@ namespace theme
     motion: theme.Motion,
     progress: theme.Progress,
     loading: theme.Loading,
+    fonts: theme.Fonts,
 }
 
 /// A theme that a user can choose.
@@ -202,6 +228,41 @@ pub fn find(id: str) -> Theme {
 pub fn hex(rgb: u32) -> str requires rgb <= 0xffffff {
     let bytes: [u8; 3] = [((rgb >> 16) & 0xff).to_u8(), ((rgb >> 8) & 0xff).to_u8(), (rgb & 0xff).to_u8()]
     "#${std.enc.hex_str(bytes)}"
+}
+
+/// The font for a large heading with this text: a heading is never drawn in two fonts.
+///
+/// Only Plasma has a heading font with gaps, such as č, ő or ş. Then the whole heading gets `spare`.
+pub fn heading_font(fonts: theme.Fonts, text: str) -> theme.Font {
+    if fonts.spare is .Some(spare) && !fredoka_draws(text) { spare.clone() } else { fonts.heading.clone() }
+}
+
+/// Like `heading_font`, for a small heading.
+pub fn small_heading_font(fonts: theme.Fonts, text: str) -> theme.Font {
+    if fonts.spare is .Some(spare) && !fredoka_draws(text) { spare.clone() } else { fonts.small_heading.clone() }
+}
+
+// The letters and signs of Fredoka, the only heading font with a spare, taken from its file.
+priv fn fredoka_draws(text: str) -> bool {
+    for c in text.chars() {
+        let ok = match c {
+            0x131 | 0x141 | 0x142 | 0x152 | 0x153 | 0x160 | 0x161 | 0x178 | 0x17d | 0x17e => true,
+            0x2013 | 0x2014 | 0x2018 | 0x2019 | 0x201a | 0x201c | 0x201d | 0x201e => true,
+            0x2022 | 0x2026 | 0x2039 | 0x203a | 0x20ac | 0x2122 | 0x2212 => true,
+            // Latin with German and French letters, and Hebrew.
+            n => n <= 0xff || (n >= 0x5d0 && n <= 0x5ea),
+        }
+        if !ok { return false }
+    }
+    true
+}
+
+priv fn sans(move family: str, weight: u32, move file: str) -> theme.Font {
+    theme.Font { family, weight, file, system: "sans-serif" }
+}
+
+priv fn mono(move family: str, weight: u32, move file: str) -> theme.Font {
+    theme.Font { family, weight, file, system: "monospace" }
 }
 
 priv fn vein() -> Theme {
@@ -274,6 +335,13 @@ priv fn vein() -> Theme {
             },
             progress: .CalmLiquid,
             loading: .SwayingGlass,
+            fonts: theme.Fonts {
+                text: sans("Archivo", 400, "Archivo-Regular.ttf"),
+                code: mono("JetBrains Mono", 400, "JetBrainsMono-Regular.ttf"),
+                heading: sans("Archivo", 700, "Archivo-Bold.ttf"),
+                small_heading: sans("Archivo", 700, "Archivo-Bold.ttf"),
+                spare: .None,
+            },
         },
     }
 }
@@ -348,6 +416,13 @@ priv fn arterial() -> Theme {
             },
             progress: .PulsingLiquid,
             loading: .BeatingDrop,
+            fonts: theme.Fonts {
+                text: sans("Barlow", 400, "Barlow-Regular.ttf"),
+                code: mono("JetBrains Mono", 400, "JetBrainsMono-Regular.ttf"),
+                heading: sans("Anybody", 800, "Anybody-ExtraBold.ttf"),
+                small_heading: sans("Anybody", 800, "Anybody-ExtraBold.ttf"),
+                spare: .None,
+            },
         },
     }
 }
@@ -422,6 +497,13 @@ priv fn plasma() -> Theme {
             },
             progress: .ThickLiquid,
             loading: .StretchingDrops,
+            fonts: theme.Fonts {
+                text: sans("Nunito", 400, "Nunito-Regular.ttf"),
+                code: mono("DM Mono", 400, "DMMono-Regular.ttf"),
+                heading: sans("Fredoka", 600, "Fredoka-SemiBold.ttf"),
+                small_heading: sans("Fredoka", 600, "Fredoka-SemiBold.ttf"),
+                spare: .Some(sans("Nunito", 700, "Nunito-Bold.ttf")),
+            },
         },
     }
 }
@@ -496,6 +578,13 @@ priv fn oxygen() -> Theme {
             },
             progress: .ThinLiquid,
             loading: .RisingRings,
+            fonts: theme.Fonts {
+                text: sans("Figtree", 400, "Figtree-Regular.ttf"),
+                code: mono("DM Mono", 400, "DMMono-Regular.ttf"),
+                heading: sans("Outfit", 300, "Outfit-Light.ttf"),
+                small_heading: sans("Outfit", 500, "Outfit-Medium.ttf"),
+                spare: .None,
+            },
         },
     }
 }
@@ -570,6 +659,13 @@ priv fn monitor() -> Theme {
             },
             progress: .EcgLine,
             loading: .RunningEcg,
+            fonts: theme.Fonts {
+                text: mono("IBM Plex Mono", 400, "IBMPlexMono-Regular.ttf"),
+                code: mono("IBM Plex Mono", 400, "IBMPlexMono-Regular.ttf"),
+                heading: mono("IBM Plex Mono", 600, "IBMPlexMono-SemiBold.ttf"),
+                small_heading: mono("IBM Plex Mono", 600, "IBMPlexMono-SemiBold.ttf"),
+                spare: .None,
+            },
         },
     }
 }
@@ -644,6 +740,13 @@ priv fn xray() -> Theme {
             },
             progress: .MarkedFill,
             loading: .CountingFields,
+            fonts: theme.Fonts {
+                text: sans("Atkinson Hyperlegible Next", 400, "AtkinsonHyperlegibleNext-Regular.ttf"),
+                code: mono("Atkinson Hyperlegible Mono", 400, "AtkinsonHyperlegibleMono-Regular.ttf"),
+                heading: sans("Atkinson Hyperlegible Next", 700, "AtkinsonHyperlegibleNext-Bold.ttf"),
+                small_heading: sans("Atkinson Hyperlegible Next", 700, "AtkinsonHyperlegibleNext-Bold.ttf"),
+                spare: .None,
+            },
         },
     }
 }
@@ -718,6 +821,13 @@ priv fn rescue() -> Theme {
             },
             progress: .Stripes,
             loading: .TurningBeacons,
+            fonts: theme.Fonts {
+                text: sans("Overpass", 400, "Overpass-Regular.ttf"),
+                code: mono("Overpass Mono", 400, "OverpassMono-Regular.ttf"),
+                heading: sans("Overpass", 800, "Overpass-ExtraBold.ttf"),
+                small_heading: sans("Overpass", 800, "Overpass-ExtraBold.ttf"),
+                spare: .None,
+            },
         },
     }
 }

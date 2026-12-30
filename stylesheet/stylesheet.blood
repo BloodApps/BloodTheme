@@ -33,9 +33,50 @@ priv fn curve(c: theme.Curve) -> str {
     }
 }
 
+// A family with the system fonts to use when it cannot be loaded.
+priv fn family(f: theme.Font) -> str {
+    let system = if f.system == "monospace" { "ui-monospace, monospace" } else { "system-ui, sans-serif" }
+    "\"${f.family}\", $system"
+}
+
+// One `@font-face` rule for each font file of the themes, each file once.
+priv fn faces(mut out: str) {
+    let seen: Vec<str> = []
+    for t in theme.all() {
+        let f = t.design.fonts.clone()
+        let fonts: Vec<theme.Font> = [f.text.clone(), f.code.clone(), f.heading.clone(), f.small_heading.clone()]
+        if f.spare is .Some(spare) { fonts.push(spare.clone()) }
+        for font in fonts {
+            if seen.contains(font.file) { continue }
+            seen.push(font.file.clone())
+            out.push("\n@font-face {\n  font-family: \"${font.family}\";\n  font-weight: ${font.weight};\n")
+            out.push("  font-display: swap;\n  src: url(\"../theme/fonts/${font.file}\") format(\"truetype\");\n}\n")
+        }
+    }
+}
+
+// A browser fills gaps of a font letter by letter. So pages in a language that needs such letters, and
+// elements marked with `data-font="spare"`, get the spare font for the whole heading.
+priv fn spares(mut out: str) {
+    let languages = ["cs", "hr", "hu", "lt", "lv", "pl", "ro", "sk", "sl", "tr"]
+    for t in theme.all() {
+        if t.design.fonts.spare is .Some(spare) {
+            let theme_of = "[data-theme=\"${t.id}\"]"
+            let selectors: Vec<str> = []
+            for l in languages { selectors.push("$theme_of:lang($l)") }
+            out.push("\n${std.text.join(selectors, ",\n")} {\n")
+            out.push("  --font-heading: ${family(spare)};\n  --heading-weight: ${spare.weight};\n  --small-heading-weight: ${spare.weight};\n}\n")
+            out.push("\n$theme_of [data-font=\"spare\"] {\n  font-family: ${family(spare)};\n  font-weight: ${spare.weight};\n}\n")
+        }
+    }
+}
+
 // The values that are the same in dark and light. They go into the light rule, which the dark one builds on.
 priv fn design(d: theme.Design) -> str {
     let out: str = ""
+    out.push("  --font-text: ${family(d.fonts.text)};\n")
+    out.push("  --font-heading: ${family(d.fonts.heading)};\n")
+    out.push("  --font-code: ${family(d.fonts.code)};\n")
     px(mut out, "text-small", d.text_size.small)
     px(mut out, "text-body", d.text_size.body)
     px(mut out, "text-large", d.text_size.large)
@@ -91,6 +132,7 @@ priv fn rule(mut out: str, selector: str, mode: str, p: theme.Palette, shadows: 
 /// The whole style sheet, light rules first and then the dark ones.
 pub fn css() -> str {
     let out: str = "/* Generated from the Blood package `theme`. Do not edit by hand. */\n"
+    faces(mut out)
     let themes = theme.all()
     // `:root` makes Vein the look of a page that asks for nothing.
     for t in themes {
@@ -105,6 +147,7 @@ pub fn css() -> str {
         }
         rule(mut out, selector, "dark", t.dark, t.dark_shadows, "")
     }
+    spares(mut out)
     out
 }
 

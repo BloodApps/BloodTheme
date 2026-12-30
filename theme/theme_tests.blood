@@ -92,3 +92,23 @@ test "replaces single values and keeps the rest" {
     assert d.control_height == 56
     assert d.line_width == 1
 }
+
+test "draws a Plasma heading with a letter Fredoka lacks in one other font" {
+    let fonts = find("plasma").design.fonts.clone()
+    assert heading_font(fonts, "Über 5 Liter Blut – süß").file == "Fredoka-SemiBold.ttf"
+    for text in ["Dvořák", "Erdős", "Ayşe", "Łódź", "Привет"] {
+        assert heading_font(fonts, text).file == "Nunito-Bold.ttf"
+        assert small_heading_font(fonts, text).file == "Nunito-Bold.ttf"
+    }
+}
+
+test "keeps the heading font of the other themes for every text" {
+    assert heading_font(find("vein").design.fonts, "Dvořák").file == "Archivo-Bold.ttf"
+    assert small_heading_font(find("oxygen").design.fonts, "Dvořák").file == "Outfit-Medium.ttf"
+}
+
+test "gives code a monospace font and a monospace spare from the system" {
+    for t in all() {
+        assert t.design.fonts.code.system == "monospace"
+    }
+}
