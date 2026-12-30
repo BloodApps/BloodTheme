@@ -1,16 +1,27 @@
 #!/usr/bin/env bash
-# Puts Blood's window library `ui` into build/deps, with our patch for text and input methods on
-# Linux, and on Linux also wgpu-native, which `ui` draws with. setup.sh calls this.
+# Usage: ui.sh <app folder>
+# Puts into build/deps of the app: Blood's window library `ui`, with our patch for text and input methods
+# on Linux, and the packages of this repository. On Linux it also installs wgpu-native, which `ui` draws
+# with, and writes build/cc/clang. docs/window.md says what an app has to do.
+# From BloodRunner, see ui-patch/LICENSE-bloodrunner.
 set -euo pipefail
-cd "$(dirname "$0")"
+here=$(cd "$(dirname "$0")" && pwd)
+[ $# = 1 ] && [ -f "$1/workspace.blood" ] || { echo "Usage: ui.sh <folder of the app, with its workspace.blood>" >&2; exit 1; }
+cd "$1"
 
-# The commit of the Blood release in workspace.blood. Change both together.
+# The packages of this repository that go to the app. Their version is the commit of this checkout.
+packages_here="theme"
+# The Blood release that `ui` belongs to, and its commit. Change both together.
+version=0.0.26
 commit=5e39bf1df33b6f948a10ad29dc8060682bf0233d
 wgpu=29.0.1.1
 wgpu_sha256=95a4d90c071005a98d03eab348beaa6b07e16eb00d1dcdb9f8348f75eb97ec5a
 
+toolchain=$(sed -n 's/^ *toolchain: *"\([^"]*\)".*/\1/p' workspace.blood)
+[ "$toolchain" = "$version" ] || { echo "ui.sh brings the \`ui\` of Blood $version, but workspace.blood in $PWD has toolchain \"$toolchain\". Use a commit of BloodTheme for your Blood version, or change the toolchain." >&2; exit 1; }
+
 hash() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
-want="$commit $(cat ui.sh ui-patch/ui.patch $(find ui-patch/files -type f | LC_ALL=C sort) | hash)"
+want="$commit $(cd "$here" && cat ui.sh ui-patch/ui.patch $(find ui-patch/files -type f | LC_ALL=C sort) | hash)"
 if [ "$(cat build/deps/.installed 2>/dev/null)" != "$want" ]; then
   echo "Installing the Blood package ui" >&2
   rm -rf build/deps build/ui-src
@@ -40,15 +51,22 @@ END
     git config http.lowSpeedTime 60
     git fetch -q --depth 1 --filter=blob:none https://github.com/anomalyco/blood "$commit"
     git -c advice.detachedHead=false checkout -q "$commit"
-    git apply --directory=pkg/ui ../../ui-patch/ui.patch || { echo "blood/ui-patch/ui.patch does not fit this version of ui" >&2; exit 1; }
+    git apply --directory=pkg/ui "$here/ui-patch/ui.patch" || { echo "ui-patch/ui.patch does not fit this version of ui" >&2; exit 1; }
   )
-  cp -R ui-patch/files/. build/ui-src/pkg/ui/
+  cp -R "$here/ui-patch/files/." build/ui-src/pkg/ui/
   mv build/ui-src/LICENSE build/ui-src/pkg/
   mv build/ui-src/pkg build/deps
   rm -rf build/ui-src
   echo "$want" > build/deps/.installed
 fi
-# compare.sh needs `ui` in place, because workspace.blood lists it, but no window.
+# Copied on every run, so that a new checkout of this repository arrives in the app.
+for package in $packages_here; do
+  rm -rf "build/deps/$package"
+  cp -R "$here/$package" "build/deps/$package"
+  find "build/deps/$package" -name '*_tests.blood' -exec rm {} +
+  cp "$here/LICENSE" "build/deps/$package/"
+done
+# BLOOD_NO_WINDOW=1 is for checks that need the packages, because workspace.blood lists them, but no window.
 [ "$(uname -s)" = Linux ] && [ -z "${BLOOD_NO_WINDOW:-}" ] || exit 0
 
 packages="libwayland-dev libxcb1-dev libxcb-randr0-dev libxcb-imdkit-dev libxkbcommon-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev libfribidi-dev"
@@ -76,7 +94,7 @@ if [ ! -f "build/wgpu-$wgpu/.installed" ]; then
   tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
   curl -fsSL --retry 3 --speed-limit 1000 --speed-time 60 -o "$tmp/w.zip" "https://github.com/gfx-rs/wgpu-native/releases/download/v$wgpu/wgpu-linux-x86_64-release.zip"
   sum=$(hash < "$tmp/w.zip")
-  [ "${sum%% *}" = "$wgpu_sha256" ] || { echo "wgpu-native does not match its checksum in blood/ui.sh" >&2; exit 1; }
+  [ "${sum%% *}" = "$wgpu_sha256" ] || { echo "wgpu-native does not match its checksum in ui.sh" >&2; exit 1; }
   rm -rf build/wgpu-*; mkdir -p "build/wgpu-$wgpu"
   unzip -q "$tmp/w.zip" -d "build/wgpu-$wgpu"
   # Only the static library stays, so the program needs no extra file.
