@@ -40,6 +40,7 @@ fn run(frames: u64) -> u8 needs { ui.WindowHost, std.sys.Stdio } {
             sh.poll_inputs_with(if frames > 0 { 0u64 } else { 16u64 }, mut into, mut w, mut state, ui.OutlineText {}, line, on)
         }
     }
+    if drawn < frames { std.sys.Stdio.eprintln("FAIL: the window closed after ${drawn} of ${frames} frames"); return 1 }
     if shown < frames / 2 { std.sys.Stdio.eprintln("FAIL: only ${shown} of ${frames} frames reached the window"); return 1 }
     0
 }

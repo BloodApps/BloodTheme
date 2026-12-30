@@ -7,7 +7,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 repo=$(dirname "$here")
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+# Out of the folder first: Windows cannot delete the current one, and that must not fail a passed run.
+trap 'cd /; rm -rf "$tmp" || true' EXIT
 app="$tmp/app"
 cp -R "$here/app" "$app"
 
@@ -65,7 +66,8 @@ on_both_desktops() {
   local run="$tmp/desktop" code=0
   mkdir -m 700 "$run"
   echo "X11:"
-  XDG_RUNTIME_DIR="$run" WAYLAND_DISPLAY= limited xvfb-run -a -s "-screen 0 1280x800x24" "$1" --check
+  # xvfb-run breaks on a TMPDIR with spaces.
+  XDG_RUNTIME_DIR="$run" WAYLAND_DISPLAY= TMPDIR=/tmp limited xvfb-run -a -s "-screen 0 1280x800x24" "$1" --check
   echo "Wayland:"
   XDG_RUNTIME_DIR="$run" weston --backend=headless --socket=bloodtheme --idle-time=0 >"$run/log" 2>&1 & local weston=$!
   for _ in $(seq 50); do [ -S "$run/bloodtheme" ] && break; sleep 0.1; done
