@@ -76,7 +76,7 @@ Some accents, such as the orange of Rescue, are too pale to stand alone on a lig
 
 The package [`controls/`](controls) has ready controls for Blood's window library in the look of the chosen theme, with `caps: []`. An app gets it with [`ui.sh`](ui.sh), together with `ui` and `theme` ([the guide](docs/window.md)). `blood pkg add` does not work for it.
 
-So far it has the music player bar and the rows of a list of songs. They only draw and say what the user wants. Playing and downloading stay in the app.
+So far it has the music player bar, the rows of a list of songs and a filter bar. They only draw and say what the user wants. Playing and downloading stay in the app.
 
 ### Music player bar
 
@@ -121,13 +121,41 @@ Every row needs a key of its own that stays with its song. Two rows with the sam
 | `controls.RowAction` | what the user wants: `.Play`, `.Pause`, `.Download` or `.Open` (the link). `.Wait` is a press on a running download: there is nothing to do |
 | `controls.RowWords` | the words of the rows and the column heads, in English unless you set them |
 | `controls.media_head` | the names of the columns |
+| `controls.media_sound_id`, `controls.media_link_id` | the `ui` ids of the two buttons of a row, for an app that moves the keyboard itself |
 | `controls.MEDIA_ROW_HEIGHT`, `controls.MEDIA_ROW_WIDE`, `controls.MEDIA_ROW_MIN_WIDTH` | a row is 56 points high and at least 520 wide. Below 860 it shows only the sign of the source and leaves out the size |
 
 The download button is there only while the sound is missing, or to try again after a download failed. A screen reader hears what each button does with the title, the name of the source also where only its sign shows, the length and size by name, and how far a download is. A button with the keyboard gets the focus ring of `ui`, so give `ui` the same mode, dark or light, as the rows. Put the rows into a list of `ui` to scroll them.
 
+### Filter bar
+
+A search field, menus that each filter by one thing, and switches, for above a list.
+
+```blood
+controls.filter_bar(mut v, "filters", filters, words, look, width) { move action => .Filter { action } }
+// In the v.stack that holds the whole window, after everything else:
+controls.filter_menu(mut v, "menu", filters, words, look, at, window, { move action => .Filter { action } })
+```
+
+The bar only draws and says what the user wants. The app keeps the search, what is chosen and which menu is open, filters its list, and draws the open menu over its window.
+
+An app needs a window loop of its own with a `ui.Scene` for the menu:
+
+- **Its place.** `at` is `ui.Scene.rect_of` of `controls.filter_menu_id`, taken after the picture. While it has no width, the menu is not drawn.
+- **The keyboard.** The app moves it. Give it to a line (`controls.filter_item_id`) when the menu opens, and back to the button when it closes. Up, Down, Tab and Shift+Tab send `.Step` with the direction, and `ui.Scene.focused` says which line has the keyboard.
+- **Long menus.** A menu with more lines than the window has room for scrolls with the mouse wheel. Before the keyboard can get to a line out of sight, the app has to scroll `controls.filter_list_id`, with `scroll_range_of` of the scene and `scroll_by` of its `eph`.
+
+| Part | What it does |
+|---|---|
+| `controls.Filters` | the search text, the `menus` (`controls.FilterMenu`: a label, options and the chosen one), the `toggles` (`controls.FilterToggle`) and which menu is `open` |
+| `controls.FilterAction` | what the user wants: `.Search`, `.Open`, `.Close`, `.Pick`, `.Toggle`, and `.Step` to move the keyboard in an open menu |
+| `controls.FilterWords` | the text of the empty search field and the word for "All" |
+| `controls.filter_search_id`, `controls.filter_menu_id`, `controls.filter_toggle_id`, `controls.filter_item_id`, `controls.filter_list_id` | the `ui` ids of the parts |
+
+A menu that filters is filled with the accent and shows what is chosen. A switch that is on is filled too, and a screen reader hears it as checked. The bar is one line where everything fits, otherwise the search field stands above the chips. The chips stay in one line and cut their texts where the bar is too narrow: with four menus and a switch, give it 520 points or more. The menu opens below its button, or above it where there is more room, and a press beside it or Escape closes it.
+
 ### Signs
 
-`controls.icon` draws the signs of the controls: play, pause, play again, download, link, and the three sources `.Generated` (a spark), `.Sequencer` (a grid of steps) and `.File` (a sheet with a note).
+`controls.icon` draws the signs of the controls: play, pause, play again, download, link, a menu that opens, a chosen line, and the three sources `.Generated` (a spark), `.Sequencer` (a grid of steps) and `.File` (a sheet with a note).
 
 ## With Blood's window library
 
