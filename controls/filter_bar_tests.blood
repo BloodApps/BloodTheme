@@ -1,0 +1,255 @@
+/// The filter bar as it is used, without a window: keys, typing and a mouse from the test.
+namespace controls
+
+priv enum SiftMsg { Sift { action: controls.FilterAction } }
+
+/// What an app does with the bar: it keeps the search, what is chosen and which menu is open.
+priv struct Sifter {
+    f: controls.Filters
+    look: controls.Look = controls.Look.of(theme.find("vein"), false)
+    words: controls.FilterWords = controls.FilterWords {}
+    got: Vec<controls.FilterAction> = []
+    /// Where the button of the open menu is.
+    at: ui.Rect = ui.Rect.zero()
+    wide: f32 = 900.0
+    high: f32 = 500.0
+}
+
+// An app's window: a stack that holds the page and, over it, the open menu.
+priv fn draw_sifter(s: Sifter, mut v: ui.View<SiftMsg>) {
+    v.stack("root", ui.Box { h: .Fill }) { mut v =>
+        v.col("page", ui.Box { h: .Fill }) { mut v =>
+            controls.filter_bar(mut v, "filters", s.f, s.words, s.look, s.wide) { move action => .Sift { action } }
+        }
+        controls.filter_menu(mut v, "menu", s.f, s.words, s.look, s.at, ui.Size { w: s.wide, h: s.high }) { move action => .Sift { action } }
+    }
+}
+
+priv fn on_sifter(mut s: Sifter, move msg: SiftMsg, move cmds: ui.Cmds<SiftMsg>) -> ui.Cmds<SiftMsg> {
+    match move msg {
+        .Sift { action } => {
+            match action {
+                .Search { text } => s.f.search = text.clone(),
+                .Open { menu } => s.f.open = if s.f.open == .Some(menu) { .None } else { .Some(menu) },
+                .Close => s.f.open = .None,
+                .Pick { menu, option } => {
+                    s.f.menus[menu].chosen = option
+                    s.f.open = .None
+                }
+                .Toggle { toggle } => s.f.toggles[toggle].on = !s.f.toggles[toggle].on,
+                .Step { .. } => {}
+            }
+            s.got.push(action)
+        }
+    }
+    move cmds
+}
+
+priv struct Window {
+    w: ui.Scene<SiftMsg>
+    sh: ui.FakeShell
+}
+
+priv fn sifter() -> Sifter {
+    Sifter { f: controls.Filters {
+        menus: [
+            controls.FilterMenu { label: "Source", options: ["Generator", "Sequencer", "File"] },
+            controls.FilterMenu { label: "Format", options: ["WAV", "MP3"] },
+        ],
+        toggles: [controls.FilterToggle { label: "Sound missing" }],
+    } }
+}
+
+priv fn open_window(mut s: Sifter) -> Window {
+    let c = Window { w: ui.Scene.open<SiftMsg>(256, s.wide, s.high), sh: ui.FakeShell {} }
+    c.turn(mut s)
+    c
+}
+
+priv fn Window.turn(mut c: Window, mut s: Sifter) {
+    for _i in 0..3u64 {
+        c.w.invalidate()
+        let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, draw_sifter)
+        // The app notes where the button of the open menu is.
+        if s.f.open is .Some(ix) {
+            if c.w.rect_of(controls.filter_menu_id(page(), "filters", ix)) is .Some(r) { s.at = r }
+        }
+    }
+}
+
+priv fn Window.send(mut c: Window, mut s: Sifter, move ev: ui.Input) {
+    c.w.input_with(mut s, ev, draw_sifter, on_sifter)
+    c.turn(mut s)
+}
+
+priv fn Window.key(mut c: Window, mut s: Sifter, move key: ui.KeyIn) { c.send(mut s, .Key { key }) }
+
+priv fn Window.rect(c: Window, id: ui.Id) -> ui.Rect {
+    let .Some(r) = c.w.rect_of(id) else { assert false; return ui.Rect.zero() }
+    r
+}
+
+priv fn Window.press(mut c: Window, mut s: Sifter, x: f32, y: f32) {
+    c.send(mut s, .Move { x, y })
+    c.send(mut s, .Down { x, y })
+    c.send(mut s, .Up { x, y })
+}
+
+priv fn Window.click(mut c: Window, mut s: Sifter, id: ui.Id) {
+    let r = c.rect(id)
+    c.press(mut s, r.x + r.w / 2.0, r.y + r.h / 2.0)
+}
+
+priv fn Window.heard(c: Window, id: ui.Id) -> str { c.w.a11y.speak(id) }
+
+priv fn page() -> ui.Id { ui.Id.root().child("root").child("page") }
+
+priv fn find() -> ui.Id { controls.filter_search_id(page(), "filters") }
+
+priv fn chip(ix: u64) -> ui.Id { controls.filter_menu_id(page(), "filters", ix) }
+
+priv fn switch() -> ui.Id { controls.filter_toggle_id(page(), "filters", 0) }
+
+priv fn line(ix: u64) -> ui.Id { controls.filter_item_id(ui.Id.root().child("root"), "menu", ix) }
+
+test "typing in the search field says what it now holds" {
+    let s = sifter()
+    let c = open_window(mut s)
+    c.click(mut s, find())
+    c.send(mut s, .Commit { text: "pa" })
+    c.send(mut s, .Commit { text: "per" })
+    assert s.f.search == "paper"
+    assert c.heard(find()).contains("paper")
+}
+
+test "a menu opens below its button, and choosing from it closes it" {
+    let s = sifter()
+    let c = open_window(mut s)
+    assert c.w.rect_of(line(0)) is .None
+    c.click(mut s, chip(0))
+    assert s.f.open == .Some(0)
+    let button = c.rect(chip(0))
+    let first = c.rect(line(0))
+    assert first.y >= button.y + button.h
+    assert first.x >= button.x - 8.0 && first.x <= button.x + 24.0
+    assert c.heard(line(0)).contains("All")
+    assert c.heard(line(2)).contains("Sequencer")
+    c.click(mut s, line(2))
+    assert s.f.open == .None
+    assert s.f.menus[0].chosen == .Some(1)
+    assert c.heard(chip(0)).contains("Source: Sequencer")
+    assert c.w.rect_of(line(0)) is .None
+}
+
+test "All takes the choice back" {
+    let s = sifter()
+    s.f.menus[1].chosen = .Some(1)
+    let c = open_window(mut s)
+    assert c.heard(chip(1)).contains("Format: MP3")
+    c.click(mut s, chip(1))
+    c.click(mut s, line(0))
+    assert s.f.menus[1].chosen == .None
+    assert c.heard(chip(1)).contains("Format: All")
+}
+
+test "Escape and a press beside the menu close it and choose nothing" {
+    let s = sifter()
+    let c = open_window(mut s)
+    c.click(mut s, chip(0))
+    c.key(mut s, .Escape)
+    assert s.f.open == .None
+    c.click(mut s, chip(0))
+    c.press(mut s, s.wide - 20.0, s.high - 20.0)
+    assert s.f.open == .None
+    assert s.f.menus[0].chosen == .None
+}
+
+test "while a menu is open, a press does not reach what is behind it" {
+    let s = sifter()
+    let c = open_window(mut s)
+    c.click(mut s, chip(0))
+    c.click(mut s, switch())
+    assert !s.f.toggles[0].on
+    assert s.f.open == .None
+}
+
+test "Up and Down ask the app to move in the open menu" {
+    let s = sifter()
+    let c = open_window(mut s)
+    c.click(mut s, chip(0))
+    c.key(mut s, .Down)
+    c.key(mut s, .Up)
+    let steps: Vec<bool> = []
+    for a in s.got { if a is .Step { down } { steps.push(down) } }
+    assert steps.len() == 2 && steps[0] && !steps[1]
+}
+
+test "the switch turns on and off, and says which it is" {
+    let s = sifter()
+    let c = open_window(mut s)
+    c.click(mut s, switch())
+    assert s.f.toggles[0].on
+    assert c.heard(switch()).contains("checked")
+    c.click(mut s, switch())
+    assert !s.f.toggles[0].on
+}
+
+test "the keyboard reaches the field, every menu and every switch, and shows where it is" {
+    let s = sifter()
+    let c = open_window(mut s)
+    let wanted = [find(), chip(0), chip(1), switch()]
+    for id in wanted {
+        c.key(mut s, .Tab)
+        assert c.w.focused() == id
+        assert c.w.slab.shown.focus_anchor != ui.NO_NODE
+    }
+}
+
+test "the bar stays inside its width, in one line or two, in every theme" {
+    for t in theme.all() {
+        for wide in [420.0f32, 560.0, 700.0, 900.0, 1400.0] {
+            let s = sifter()
+            s.look = controls.Look.of(t, false)
+            s.wide = wide
+            s.f.menus[0].chosen = .Some(1)
+            s.f.menus[1].label = "Ein sehr langer Name eines Filters, der nicht hineinpasst"
+            let c = open_window(mut s)
+            for id in [find(), chip(0), chip(1), switch()] {
+                let r = c.rect(id)
+                assert r.x >= 0.0 && r.x + r.w <= wide + 0.5
+                assert r.w > 0.0
+            }
+            let found = ui.lint_layout(c.w, ui.LayoutLintConfig {})
+            let report = ""
+            for f in found { report.push("${t.id} $wide ${f.rule.slug()}: ${f.detail}; ") }
+            assert report == ""
+        }
+    }
+}
+
+test "where the chips would not fit, they get narrower before a text is cut" {
+    let s = sifter()
+    s.wide = 1400.0
+    let c = open_window(mut s)
+    let free = c.rect(chip(0)).w + c.rect(chip(1)).w + c.rect(switch()).w
+    // A little less than the three of them want.
+    s.wide = free
+    c.turn(mut s)
+    let gap = s.look.d.space.s.to_f32()
+    let after = c.rect(chip(0)).w + c.rect(chip(1)).w + c.rect(switch()).w
+    assert after < free && after + gap * 2.0 <= free + 0.5
+    let less = (s.look.d.space.m.to_f32() - gap) * 2.0
+    assert free - after <= less * 3.0 + 3.0
+}
+
+test "an open menu stays inside the window, also near its edges" {
+    let s = sifter()
+    s.high = 200.0
+    s.wide = 420.0
+    let c = open_window(mut s)
+    c.click(mut s, chip(1))
+    for ix in 0..3u64 {
+        let r = c.rect(line(ix))
+        assert r.x >= 0.0 && r.x + r.w <= s.wide
+    }
+}

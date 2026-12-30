@@ -121,13 +121,35 @@ Every row needs a key of its own that stays with its song. Two rows with the sam
 | `controls.RowAction` | what the user wants: `.Play`, `.Pause`, `.Download` or `.Open` (the link). `.Wait` is a press on a running download: there is nothing to do |
 | `controls.RowWords` | the words of the rows and the column heads, in English unless you set them |
 | `controls.media_head` | the names of the columns |
+| `controls.media_sound_id`, `controls.media_link_id` | the `ui` ids of the two buttons of a row, for an app that moves the keyboard itself |
 | `controls.MEDIA_ROW_HEIGHT`, `controls.MEDIA_ROW_WIDE`, `controls.MEDIA_ROW_MIN_WIDTH` | a row is 56 points high and at least 520 wide. Below 860 it shows only the sign of the source and leaves out the size |
 
 The download button is there only while the sound is missing, or to try again after a download failed. A screen reader hears what each button does with the title, the name of the source also where only its sign shows, the length and size by name, and how far a download is. A button with the keyboard gets the focus ring of `ui`, so give `ui` the same mode, dark or light, as the rows. Put the rows into a list of `ui` to scroll them.
 
+### Filter bar
+
+A search field, menus that each filter by one thing, and switches, for above a list.
+
+```blood
+controls.filter_bar(mut v, "filters", filters, words, look, width) { move action => .Filter { action } }
+// In the v.stack that holds the whole window, after everything else:
+controls.filter_menu(mut v, "menu", filters, words, look, at, window, { move action => .Filter { action } })
+```
+
+The bar only draws and says what the user wants. The app keeps the search, what is chosen and which menu is open, filters its list, and draws the open menu over its window. `at` is where the button of the open menu is: `controls.filter_menu_id` gives its id and `ui.Scene.rect_of` its place.
+
+| Part | What it does |
+|---|---|
+| `controls.Filters` | the search text, the `menus` (`controls.FilterMenu`: a label, options and the chosen one), the `toggles` (`controls.FilterToggle`) and which menu is `open` |
+| `controls.FilterAction` | what the user wants: `.Search`, `.Open`, `.Close`, `.Pick`, `.Toggle`, and `.Step` for Up and Down in an open menu |
+| `controls.FilterWords` | the text of the empty search field and the word for "All" |
+| `controls.filter_search_id`, `controls.filter_menu_id`, `controls.filter_toggle_id`, `controls.filter_item_id` | the `ui` ids of the parts, for an app that moves the keyboard itself |
+
+A menu that filters is filled with the accent and shows what is chosen. A switch that is on is filled too, and a screen reader hears it as checked. The bar is one line where everything fits, otherwise the search field stands above the chips. The menu opens below its button, or above it where there is more room, and a press beside it or Escape closes it.
+
 ### Signs
 
-`controls.icon` draws the signs of the controls: play, pause, play again, download, link, and the three sources `.Generated` (a spark), `.Sequencer` (a grid of steps) and `.File` (a sheet with a note).
+`controls.icon` draws the signs of the controls: play, pause, play again, download, link, a menu that opens, a chosen line, and the three sources `.Generated` (a spark), `.Sequencer` (a grid of steps) and `.File` (a sheet with a note).
 
 ## With Blood's window library
 
