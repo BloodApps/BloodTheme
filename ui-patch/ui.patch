@@ -1,0 +1,552 @@
+diff --git a/linux/shaders.wgsl.inc b/linux/shaders.wgsl.inc
+index e3183d5..35131cd 100644
+--- a/linux/shaders.wgsl.inc
++++ b/linux/shaders.wgsl.inc
+@@ -446,6 +446,8 @@ struct GlyphVOut {
+     // How far right of and below the pixel grid the glyph sits, 0..1 pixels: zero for text at rest.
+     @location(5) @interpolate(flat) frac: vec2<f32>,
+     @location(6) @interpolate(flat) size: vec2<f32>,
++    // Texture width of one of the four planes of a colour glyph.
++    @location(7) @interpolate(flat) plane: f32,
+ }
+ 
+ // Corner vid of the two triangles (0,0) (1,0) (0,1) and (1,0) (1,1) (0,1) covering a unit square.
+@@ -474,6 +476,7 @@ fn glyph_vs(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32)
+     out.clip_ix = g.clip_ix;
+     out.frac = frac;
+     out.size = sz;
++    out.plane = uvs.x;
+     return out;
+ }
+ 
+@@ -523,6 +526,17 @@ fn glyph_fs(in: GlyphVOut) -> @location(0) vec4<f32> {
+             coverage_scale = coverage_scale * clamp(edge * (64.0 / f32(feather)), 0.0, 1.0);
+         }
+     }
++    if (pol == 3u) {
++        // A colour glyph: red, green, blue and alpha lie side by side in the grey atlas.
++        let px = vec2<f32>(in.plane, 0.0);
++        let a = textureSampleLevel(atlas, atlas_samp, in.uv + 3.0 * px, 0.0).r;
++        if (a <= 0.002) { discard; }
++        let r = textureSampleLevel(atlas, atlas_samp, in.uv, 0.0).r / a;
++        let g = textureSampleLevel(atlas, atlas_samp, in.uv + px, 0.0).r / a;
++        let b = textureSampleLevel(atlas, atlas_samp, in.uv + 2.0 * px, 0.0).r / a;
++        let ink = vec3<f32>(txb_srgb_decode(min(r, 1.0)), txb_srgb_decode(min(g, 1.0)), txb_srgb_decode(min(b, 1.0)));
++        return vec4<f32>(ink, 1.0) * (a * coverage_scale * in.color.a);
++    }
+     var cov = textureSampleLevel(atlas, atlas_samp, in.uv, 0.0).r;
+     if (in.frac.x > 0.0 || in.frac.y > 0.0) {
+         // The glyph is frac of a pixel right of and below this pixel grid, so each pixel takes its
+diff --git a/linux/shell_linux.c b/linux/shell_linux.c
+index cc4cc5b..fe4fbdb 100644
+--- a/linux/shell_linux.c
++++ b/linux/shell_linux.c
+@@ -2681,6 +2681,7 @@ uint64_t blood_ui_set_ime_cursor(uint64_t host, const UiImeCursor *cursor, uint6
+         pthread_mutex_unlock(&s->mu);
+     }
+     if (s->kind == UI_SURFACE_WAYLAND) return wayland_sync_ime_cursor(s, next);
++    if (s->kind == UI_SURFACE_XCB) return br_xim_cursor(s, next);
+     return 0u;
+ #endif
+ #if !UI_LINUX_HAS_TEXT_INPUT
+diff --git a/linux/shell_linux.h b/linux/shell_linux.h
+index 9d5ceaf..65e38b2 100644
+--- a/linux/shell_linux.h
++++ b/linux/shell_linux.h
+@@ -167,6 +167,10 @@ typedef struct LinuxShell {
+     bool                              ti_pending_preedit;
+     bool                              ti_pending_commit;
+     bool                              ti_commit_failed;
++    UiImeCursor                       ti_cursor;   // what the app last asked for; under mu
++    bool                              ti_entered;  // the compositor gave us text focus
++    bool                              ti_enabled;
++    struct BrXim                     *xim;         // the input method on X11 (br_xim.h)
+     UiImeBuf                          ti_preedit_pend;
+     int32_t                           ti_preedit_pend_begin;
+     int32_t                           ti_preedit_pend_end;
+@@ -345,6 +349,7 @@ UI_LINUX_INTERNAL uint64_t wayland_set_cursor(LinuxShell *s, uint32_t kind);
+ UI_LINUX_INTERNAL uint64_t fill_wayland_display(const LinuxShell *s, UiDisplayMetrics *out);
+ #if UI_LINUX_HAS_TEXT_INPUT
+ UI_LINUX_INTERNAL uint64_t wayland_sync_ime_cursor(LinuxShell *s, UiImeCursor next);
++UI_LINUX_INTERNAL uint64_t br_xim_cursor(LinuxShell *s, UiImeCursor next);
+ #endif
+ 
+ // X11/XCB backend (x11_linux.c).
+diff --git a/linux/text_linux.c b/linux/text_linux.c
+index 24f5fe3..d46d68d 100644
+--- a/linux/text_linux.c
++++ b/linux/text_linux.c
+@@ -24,6 +24,7 @@ UI_LINUX_DEP_LIB("freetype");
+ #include <hb.h>
+ #include <hb-ft.h>
+ #include "hb_linux.h"
++#include "br_shape.h"
+ 
+ #define FONT_CACHE   96u
+ // The glyph map is open-addressed; GLYPH_BITS sizes it, a power of two.
+@@ -33,8 +34,9 @@ UI_LINUX_DEP_LIB("freetype");
+ #define SHAPE_CACHE_SETS       128u
+ #define SHAPE_CACHE_WAYS       4u
+ #define SHAPE_CACHE_CAP        (SHAPE_CACHE_SETS * SHAPE_CACHE_WAYS)
+-#define SHAPE_CACHE_MAX_BYTES  512u
+-#define SHAPE_CACHE_MAX_GLYPHS 256u
++// Long paragraphs too: shaping them again for each frame takes milliseconds.
++#define SHAPE_CACHE_MAX_BYTES  2048u
++#define SHAPE_CACHE_MAX_GLYPHS 2048u
+ _Static_assert((SHAPE_CACHE_SETS & (SHAPE_CACHE_SETS - 1u)) == 0u, "SHAPE_CACHE_SETS must be power of two");
+ _Static_assert(SHAPE_CACHE_MAX_GLYPHS <= SHAPE_INIT_CAP, "SHAPE_CACHE_MAX_GLYPHS must fit SHAPE_INIT_CAP");
+ #define PATH_CAP     1024u
+@@ -45,6 +47,7 @@ _Static_assert(SHAPE_CACHE_MAX_GLYPHS <= SHAPE_INIT_CAP, "SHAPE_CACHE_MAX_GLYPHS
+ #define GLYPH_SINGLE_BIN_PX 128u
+ // The fallback face takes the slot after the last registrable one.
+ #define FALLBACK_SLOT UI_FACE_SLOTS
++#define BR_SLOT (UI_FACE_SLOTS + 1u)
+ 
+ // Where a face slot's glyphs come from: a font file and the face inside it.
+ typedef struct {
+@@ -62,6 +65,7 @@ typedef struct {
+     float      descent_px;
+     float      line_px;
+     float      cap_px;
++    float      zoom;
+     uint64_t   last_use;
+     bool       used;
+ } SizedFont;
+@@ -70,17 +74,11 @@ typedef struct {
+     uint64_t key;
+     uint16_t x, y, w, h;
+     int16_t  bx, by;
+-    bool     used;
++    bool     used, color;
+ } GlyphEntry;
+ 
+ // One shaped glyph: its id in its face (the fallback face when fb), its advance and offsets in pixels.
+-typedef struct {
+-    uint32_t gid;
+-    uint32_t cluster;
+-    float    adv, dx, dy;
+-    bool     fb;
+-    bool     blank;
+-} Shaped;
++typedef BrGlyph Shaped;
+ 
+ // One cached shaped run: keyed by (font_key, fb_key, byte_len, bytes[0..byte_len]).
+ // `buf` holds a single allocation: `glyph_count` `Shaped` records followed by `byte_len` UTF-8 bytes.
+@@ -121,6 +119,8 @@ struct UiText {
+     Shaped      *shaped;
+     uint32_t     shaped_cap;
+     ShapeEntry   shapes[SHAPE_CACHE_CAP];
++    BrText       br;
++    uint32_t    *ord; uint32_t ord_cap;
+ };
+ 
+ static float srgb_to_lin(uint8_t c) {
+@@ -199,6 +199,8 @@ void ui_text_destroy(UiText *t) {
+     if (t->ft) FT_Done_FreeType(t->ft);
+     free(t->shaped);
+     free(t->atlas);
++    free(t->ord);
++    br_free(&t->br);
+     forget_shapes(t);
+     free(t);
+ }
+@@ -253,20 +255,20 @@ bool ui_text_register_face(UiText *t, uint32_t face, const uint8_t *spec, uint64
+ 
+ // Slot 'slot' at 'size_milli', made on first use and kept in a small LRU; a slot nobody filled
+ // is the regular sans.
+-static SizedFont *get_font(UiText *t, uint32_t slot, uint16_t size_milli) {
+-    // A zero size is the invalid/non-positive sentinel: draw nothing, never clamp up to 6 pt.
+-    if (!t || size_milli == 0u) return NULL;
++static SizedFont *get_font_px(UiText *t, uint32_t slot, uint32_t px_q4) {
+     const FaceFile *ff;
+-    if (slot == FALLBACK_SLOT) {
++    FaceFile br;
++    if (slot >= BR_SLOT) {
++        const BrFile *bf = &t->br.files[slot - BR_SLOT];
++        snprintf(br.path, sizeof(br.path), "%s", bf->path);
++        br.index = bf->index; br.set = true;
++        ff = &br;
++    } else if (slot == FALLBACK_SLOT) {
+         ff = &t->fallback;
+     } else {
+         if (slot >= UI_FACE_SLOTS || !t->faces[slot].set) slot = 0;
+         ff = &t->faces[slot];
+     }
+-    float pt = (float)size_milli / 64.0f;
+-    if (pt < 6.0f) pt = 6.0f;
+-    float q4 = roundf(pt * t->scale * 4.0f);
+-    uint32_t px_q4 = q4 < 24.0f ? 24u : (q4 > 65535.0f ? 65535u : (uint32_t)q4);
+     uint32_t key = (slot << 16) | px_q4;
+     uint32_t free_ix = FONT_CACHE, cold = FONT_CACHE;
+     for (uint32_t i = 0; i < FONT_CACHE; i++) {
+@@ -287,7 +289,8 @@ static SizedFont *get_font(UiText *t, uint32_t slot, uint16_t size_milli) {
+     if (f->used) drop_font(f);
+     FT_Face face = NULL;
+     if (FT_New_Face(t->ft, ff->path, ff->index, &face) != 0) return NULL;
+-    if (FT_Set_Char_Size(face, 0, (FT_F26Dot6)(px_q4 * 16u), 72, 72) != 0) {
++    f->zoom = br_size_face(face, px_q4);
++    if (!(f->zoom > 0.0f)) {
+         FT_Done_Face(face);
+         return NULL;
+     }
+@@ -323,6 +326,15 @@ static SizedFont *get_font(UiText *t, uint32_t slot, uint16_t size_milli) {
+     return f;
+ }
+ 
++static SizedFont *get_font(UiText *t, uint32_t slot, uint16_t size_milli) {
++    // A zero size is the invalid/non-positive sentinel: draw nothing, never clamp up to 6 pt.
++    if (!t || size_milli == 0u) return NULL;
++    float pt = (float)size_milli / 64.0f;
++    if (pt < 6.0f) pt = 6.0f;
++    float q4 = roundf(pt * t->scale * 4.0f);
++    return get_font_px(t, slot, q4 < 24.0f ? 24u : (q4 > 65535.0f ? 65535u : (uint32_t)q4));
++}
++
+ static const GlyphEntry *raster(UiText *t, SizedFont *f, uint32_t gid, uint32_t subbin) {
+     // slot and size 25 bits | glyph 24 | subpixel bin 2.
+     uint64_t key = ((uint64_t)f->key << 26) | ((uint64_t)(gid & 0xFFFFFFu) << 2) | (uint64_t)(subbin & 3u);
+@@ -339,20 +351,45 @@ static const GlyphEntry *raster(UiText *t, SizedFont *f, uint32_t gid, uint32_t
+ 
+     FT_Vector delta = { (FT_Pos)(subbin * 16u), 0 };
+     FT_Set_Transform(f->ft, NULL, &delta);
+-    FT_Error err = FT_Load_Glyph(f->ft, gid, FT_LOAD_DEFAULT | FT_LOAD_TARGET_LIGHT);
++    FT_Error err = FT_Load_Glyph(f->ft, gid, FT_LOAD_DEFAULT | FT_LOAD_TARGET_LIGHT | FT_LOAD_COLOR);
+     if (!err) err = FT_Render_Glyph(f->ft->glyph, FT_RENDER_MODE_NORMAL);
+     FT_Set_Transform(f->ft, NULL, NULL);
+     const FT_Bitmap *bm = &f->ft->glyph->bitmap;
++    FT_Bitmap planes = {0};
++    int32_t cl = 0, ct = 0;
++    if (!err && bm->pixel_mode == FT_PIXEL_MODE_BGRA && bm->width > 0u && bm->rows > 0u && bm->pitch > 0) {
++        // Shrinks the picture and stores it as four grey planes side by side: red, green, blue, alpha.
++        uint32_t cw = (uint32_t)ceilf((float)bm->width * f->zoom), chh = (uint32_t)ceilf((float)bm->rows * f->zoom);
++        if (cw == 0u) cw = 1u;
++        if (chh == 0u) chh = 1u;
++        uint8_t *px = calloc((size_t)cw * 4u, chh);
++        if (px) {
++            for (uint32_t y = 0; y < chh; y++) for (uint32_t x = 0; x < cw; x++) {
++                uint32_t x0 = x * bm->width / cw, x1 = (x + 1u) * bm->width / cw, y0 = y * bm->rows / chh, y1 = (y + 1u) * bm->rows / chh;
++                if (x1 <= x0) x1 = x0 + 1u;
++                if (y1 <= y0) y1 = y0 + 1u;
++                uint32_t sum[4] = {0}, cnt = (x1 - x0) * (y1 - y0);
++                for (uint32_t v = y0; v < y1; v++) for (uint32_t h = x0; h < x1; h++) for (uint32_t c = 0; c < 4u; c++) sum[c] += bm->buffer[(size_t)v * (size_t)bm->pitch + h * 4u + c];
++                size_t row = (size_t)y * cw * 4u;
++                px[row + x] = (uint8_t)(sum[2] / cnt); px[row + cw + x] = (uint8_t)(sum[1] / cnt);
++                px[row + cw * 2u + x] = (uint8_t)(sum[0] / cnt); px[row + cw * 3u + x] = (uint8_t)(sum[3] / cnt);
++            }
++            planes = (FT_Bitmap){ .rows = chh, .width = cw * 4u, .pitch = (int)(cw * 4u), .buffer = px, .pixel_mode = FT_PIXEL_MODE_GRAY };
++            cl = (int32_t)lrintf((float)f->ft->glyph->bitmap_left * f->zoom); ct = (int32_t)lrintf((float)f->ft->glyph->bitmap_top * f->zoom);
++            bm = &planes;
++        }
++    }
+     uint32_t gw = err ? 0u : bm->width;
+     uint32_t gh = err ? 0u : bm->rows;
+     size_t stride = bm->pitch >= 0 ? (size_t)bm->pitch : (size_t)(-(ptrdiff_t)bm->pitch);
+-    FT_Int bl = err ? 0 : f->ft->glyph->bitmap_left;
+-    FT_Int bt = err ? 0 : f->ft->glyph->bitmap_top;
++    FT_Int bl = err ? 0 : (planes.buffer ? cl : f->ft->glyph->bitmap_left);
++    FT_Int bt = err ? 0 : (planes.buffer ? ct : f->ft->glyph->bitmap_top);
+     if (gw == 0 || gh == 0 || gw > GLYPH_MAX_PX || gh > GLYPH_MAX_PX ||
+         bl < INT16_MIN || bl > INT16_MAX || bt < INT16_MIN || bt > INT16_MAX ||
+         !bm->buffer || stride < gw || bm->pixel_mode != FT_PIXEL_MODE_GRAY) {
+         // Nothing to draw (a space, a colour bitmap, or larger than the atlas): remember that, so it is not loaded again.
+         *e = (GlyphEntry){ .key = key, .used = true };
++        free(planes.buffer);
+         return e;
+     }
+     uint32_t ax = t->shelf_x, ay = t->shelf_y, sh = t->shelf_h;
+@@ -364,6 +401,7 @@ static const GlyphEntry *raster(UiText *t, SizedFont *f, uint32_t gid, uint32_t
+     if (ay + gh + 1u >= UI_ATLAS_DIM) {
+         // Never wipe here: glyphs this frame already placed name these texels.
+         t->atlas_full = true;
++        free(planes.buffer);
+         return NULL;
+     }
+     for (uint32_t r = 0; r < gh; r++) {
+@@ -381,8 +419,9 @@ static const GlyphEntry *raster(UiText *t, SizedFont *f, uint32_t gid, uint32_t
+         .key = key,
+         .x = (uint16_t)ax, .y = (uint16_t)ay, .w = (uint16_t)gw, .h = (uint16_t)gh,
+         .bx = (int16_t)bl, .by = (int16_t)bt,
+-        .used = true,
++        .used = true, .color = planes.buffer != NULL,
+     };
++    if (planes.buffer) { e->w = (uint16_t)(gw / 4u); free(planes.buffer); }
+     return e;
+ }
+ 
+@@ -452,42 +491,9 @@ static uint32_t shape(UiText *t, SizedFont *f, SizedFont *fb, const uint8_t *s,
+             }
+         }
+     }
+-    ui_hb_shape_utf8(f->hb, f->ft, t->buf, s, len);
+-    unsigned int count = 0;
+-    const hb_glyph_info_t *info = hb_buffer_get_glyph_infos(t->buf, &count);
+-    const hb_glyph_position_t *pos = hb_buffer_get_glyph_positions(t->buf, &count);
+-    uint32_t n = ensure_shaped(t, (uint32_t)count);
+     float w = 0.0f;
+-    for (uint32_t i = 0; i < n; i++) {
+-        Shaped g = {
+-            .gid = info[i].codepoint, .cluster = info[i].cluster,
+-            .adv = (float)pos[i].x_advance / 64.0f,
+-            .dx = (float)pos[i].x_offset / 64.0f, .dy = (float)pos[i].y_offset / 64.0f,
+-            .fb = false,
+-        };
+-        uint8_t ch = g.cluster < len ? s[g.cluster] : 0u;
+-        if (ch == '\t' || ch == '\r' || ch == '\n') {
+-            // Render tabs as a single blank space and suppress CR/LF so they never draw .notdef.
+-            float adv = 0.0f;
+-            if (ch == '\t') {
+-                hb_font_t *shb = f->hb;
+-                hb_codepoint_t sg = 0;
+-                if (!hb_font_get_nominal_glyph(shb, ' ', &sg) && fb) {
+-                    shb = fb->hb;
+-                    if (!hb_font_get_nominal_glyph(shb, ' ', &sg)) sg = 0;
+-                }
+-                if (sg != 0) adv = (float)hb_font_get_glyph_h_advance(shb, sg) / 64.0f;
+-            }
+-            g = (Shaped){ .cluster = g.cluster, .adv = adv, .blank = true };
+-        } else if (g.gid == 0 && fb) {
+-            FT_UInt fg = FT_Get_Char_Index(fb->ft, ui_utf8_scalar_at(s, len, g.cluster));
+-            if (fg && FT_Load_Glyph(fb->ft, fg, FT_LOAD_DEFAULT | FT_LOAD_TARGET_LIGHT) == 0) {
+-                g = (Shaped){ .gid = fg, .cluster = g.cluster, .adv = (float)fb->ft->glyph->advance.x / 64.0f, .fb = true };
+-            }
+-        }
+-        t->shaped[i] = g;
+-        w += g.adv;
+-    }
++    uint32_t count = br_shape(&t->br, f->ft, f->hb, f->key & 0xFFFFu, s, len, &w), n = ensure_shaped(t, count);
++    if (n > 0u) memcpy(t->shaped, t->br.out, n * sizeof(Shaped));
+     *width_px = w;
+     if (cacheable && victim && count <= SHAPE_CACHE_MAX_GLYPHS && n == count) {
+         size_t glyph_bytes = (size_t)n * sizeof(Shaped);
+@@ -548,15 +554,27 @@ static void emit_glyph(UiText *t, Emit *em, SizedFont *f, uint32_t gid, float gx
+     g->size = (blood_f16x2){ (_Float16)(e->w * em->zoom), (_Float16)(e->h * em->zoom_y) };
+     g->uv_pos = (blood_f16x2){ (_Float16)((float)e->x * inv), (_Float16)((float)e->y * inv) };
+     g->uv_size = (blood_f16x2){ (_Float16)((float)e->w * inv), (_Float16)((float)e->h * inv) };
+-    g->clip_ix = em->clip_ix;
++    // Text polarity 3 is unused by ui: here it marks a colour glyph.
++    g->clip_ix = e->color ? em->clip_ix | (3u << 30) : em->clip_ix;
+ }
+ 
+ // Shaped glyphs [i0, i1) from pen x_px on the baseline base_px.
+ static void emit_range(UiText *t, Emit *em, SizedFont *f, SizedFont *fb, const Shaped *shaped, uint32_t i0, uint32_t i1, float x_px, float base_px) {
++    (void)fb;
++    if (i1 <= i0) return;
++    if (i1 - i0 > t->ord_cap) {
++        uint32_t *o = realloc(t->ord, (size_t)(i1 - i0) * 2u * sizeof(uint32_t));
++        if (!o) return;
++        t->ord = o; t->ord_cap = (i1 - i0) * 2u;
++    }
++    br_visual(shaped + i0, i1 - i0, t->ord);
+     float pen = x_px;
+-    for (uint32_t i = i0; i < i1; i++) {
+-        const Shaped *g = &shaped[i];
+-        if (!g->blank) emit_glyph(t, em, g->fb ? fb : f, g->gid, pen + g->dx, base_px, g->dy);
++    uint32_t px_key = f->key & 0xFFFFu;
++    for (uint32_t i = 0; i < i1 - i0; i++) {
++        const Shaped *g = &shaped[i0 + t->ord[i]];
++        SizedFont *gf = f;
++        if (g->file) gf = get_font_px(t, BR_SLOT + g->file - 1u, px_key);
++        if (!g->blank && gf) emit_glyph(t, em, gf, g->gid, pen + g->dx, base_px, g->dy);
+         pen += g->adv;
+     }
+ }
+diff --git a/linux/wayland_linux.c b/linux/wayland_linux.c
+index 669619c..df88ef6 100644
+--- a/linux/wayland_linux.c
++++ b/linux/wayland_linux.c
+@@ -1076,13 +1076,23 @@ static bool ti_copy_str(UiImeBuf *dst, const char *src) {
+     return ui_ime_buf_set(dst, (const uint8_t *)src, strlen(src));
+ }
+ 
++static void ti_send_locked(LinuxShell *s);
++// Requests sent before `enter` are ignored, and `leave` drops them, so say it again.
+ static void ti_enter(void *d, struct zwp_text_input_v3 *ti, struct wl_surface *surf) {
+-    (void)d; (void)ti; (void)surf;
++    (void)ti; (void)surf;
++    LinuxShell *s = d;
++    pthread_mutex_lock(&s->mu);
++    s->ti_entered = true;
++    s->ti_enabled = false;
++    ti_send_locked(s);
++    pthread_mutex_unlock(&s->mu);
+ }
+ static void ti_leave(void *d, struct zwp_text_input_v3 *ti, struct wl_surface *surf) {
+     (void)ti; (void)surf;
+     LinuxShell *s = d;
+     pthread_mutex_lock(&s->mu);
++    if (s->ti_enabled) { zwp_text_input_v3_disable(s->ti); zwp_text_input_v3_commit(s->ti); }
++    s->ti_entered = s->ti_enabled = false;
+     ui_linux_ti_clear_pending_locked(s);
+     bool had = s->ime_preedit.len > 0u;
+     ui_ime_buf_clear(&s->ime_preedit);
+@@ -1777,11 +1787,14 @@ UI_LINUX_INTERNAL uint64_t fill_wayland_display(const LinuxShell *s, UiDisplayMe
+ }
+ 
+ #if UI_LINUX_HAS_TEXT_INPUT
+-UI_LINUX_INTERNAL uint64_t wayland_sync_ime_cursor(LinuxShell *s, UiImeCursor next) {
+-    if (!s->ti) return 0u;
++static void ti_send_locked(LinuxShell *s) {
++    UiImeCursor next = s->ti_cursor;
++    if (!s->ti || !s->ti_entered || (next.active == 0u && !s->ti_enabled)) return;
+     if (next.active != 0u) {
+         float ui_sc = ui_scale_of(s);
+-        zwp_text_input_v3_enable(s->ti);
++        // `enable` resets the composition, so only once per field, not on every caret move.
++        if (!s->ti_enabled) zwp_text_input_v3_enable(s->ti);
++        s->ti_enabled = true;
+         float cx = isfinite(next.x) ? fminf(fmaxf(next.x * ui_sc, -1000000.0f), 1000000.0f) : 0.0f;
+         float cy = isfinite(next.y) ? fminf(fmaxf(next.y * ui_sc, -1000000.0f), 1000000.0f) : 0.0f;
+         float cw_in = (isfinite(next.w) && next.w > 0.0f) ? next.w : 1.0f;
+@@ -1794,9 +1807,17 @@ UI_LINUX_INTERNAL uint64_t wayland_sync_ime_cursor(LinuxShell *s, UiImeCursor ne
+         );
+     } else {
+         zwp_text_input_v3_disable(s->ti);
++        s->ti_enabled = false;
+     }
+     zwp_text_input_v3_commit(s->ti);
+     if (s->wl_dpy) wl_display_flush(s->wl_dpy);
++}
++UI_LINUX_INTERNAL uint64_t wayland_sync_ime_cursor(LinuxShell *s, UiImeCursor next) {
++    if (!s->ti) return 0u;
++    pthread_mutex_lock(&s->mu);
++    s->ti_cursor = next;
++    ti_send_locked(s);
++    pthread_mutex_unlock(&s->mu);
+     return 1u;
+ }
+ #endif
+diff --git a/linux/wgpu_linux.c b/linux/wgpu_linux.c
+index e131f42..4c28c77 100644
+--- a/linux/wgpu_linux.c
++++ b/linux/wgpu_linux.c
+@@ -2244,6 +2244,7 @@ UI_LINUX_DEP_LIB("freetype");
+ #include <hb.h>
+ #include <hb-ft.h>
+ #include "hb_linux.h"
++#include "br_shape.h"
+ 
+ #define MEASURE_PATH_CAP  1024u
+ #define MEASURE_FONT_CAP  64u
+@@ -2287,6 +2288,7 @@ typedef struct {
+     uint64_t          clock;
+     uint64_t          next_reg_id;
+     MeasureWidthEntry widths[MEASURE_WIDTH_CAP];
++    BrText            br;
+ } UiMeasureCtx;
+ 
+ static pthread_mutex_t g_measure_mu = PTHREAD_MUTEX_INITIALIZER;
+@@ -2574,35 +2576,9 @@ float ui_text_measure(
+     }
+     if (fb == f) fb = NULL;
+ 
+-    ui_hb_shape_utf8(f->hb, f->ft, g_measure.buf, text, (uint32_t)text_len);
+-    unsigned int count = 0;
+-    const hb_glyph_info_t *info = hb_buffer_get_glyph_infos(g_measure.buf, &count);
+-    const hb_glyph_position_t *pos = hb_buffer_get_glyph_positions(g_measure.buf, &count);
+-    double w_px = 0.0;
+-    for (unsigned int i = 0; i < count; i++) {
+-        uint32_t cl = info[i].cluster;
+-        uint8_t ch = cl < text_len ? text[cl] : 0u;
+-        if (ch == '\t' || ch == '\r' || ch == '\n') {
+-            if (ch == '\t') {
+-                hb_font_t *shb = f->hb;
+-                hb_codepoint_t sg = 0;
+-                if (!hb_font_get_nominal_glyph(shb, ' ', &sg) && fb && fb->used) {
+-                    shb = fb->hb;
+-                    if (!hb_font_get_nominal_glyph(shb, ' ', &sg)) sg = 0;
+-                }
+-                if (sg != 0) w_px += (double)hb_font_get_glyph_h_advance(shb, sg) / 64.0;
+-            }
+-            continue;
+-        }
+-        if (info[i].codepoint == 0u && fb && fb->used) {
+-            FT_UInt fg = FT_Get_Char_Index(fb->ft, ui_utf8_scalar_at(text, (uint32_t)text_len, info[i].cluster));
+-            if (fg != 0u && FT_Load_Glyph(fb->ft, fg, FT_LOAD_DEFAULT | FT_LOAD_TARGET_LIGHT) == 0) {
+-                w_px += (double)fb->ft->glyph->advance.x / 64.0;
+-                continue;
+-            }
+-        }
+-        w_px += (double)pos[i].x_advance / 64.0;
+-    }
++    float br_w = 0.0f;
++    (void)br_shape(&g_measure.br, f->ft, f->hb, px_q4, text, (uint32_t)text_len, &br_w);
++    double w_px = (double)br_w;
+     float out_pt = w_px > 0.0 ? (float)(w_px / (double)sc) : 0.0f;
+     if (cacheable) {
+         ui_measure_width_store(
+diff --git a/linux/x11_linux.c b/linux/x11_linux.c
+index bd563c0..81d2469 100644
+--- a/linux/x11_linux.c
++++ b/linux/x11_linux.c
+@@ -10,6 +10,8 @@ UI_LINUX_DEP_LIB("xcb-randr");
+ #endif
+ #endif
+ 
++#include "br_xim.h"
++
+ // Pure X11 key repeat classification (no xcb types) so the host and the unit test share one rule:
+ // X11 reports repeats as a release immediately followed by a press with the same keycode and time.
+ static inline bool x11_repeat_consume_press(
+@@ -1437,6 +1439,7 @@ UI_LINUX_INTERNAL bool open_x11(LinuxShell *s) {
+         (void)x11_write_wm_state_prop(s, states);
+     }
+     x11_set_identity(s);
++    if (!s->no_key) br_xim_start(s, screen_num);
+     if (ui_shell_core_is_visible(&s->core)) {
+         xcb_void_cookie_t mc = xcb_map_window(s->xcb, s->xwin);
+         s->x11_map_seq = (uint32_t)mc.sequence;
+@@ -1483,11 +1486,20 @@ static inline bool x11_button_code(uint8_t detail, uint32_t *out) {
+     }
+ }
+ 
++// The inbox drops text when it is full, so the rest waits in the X connection. A clipboard read
++// needs its answer now.
++static bool x11_inbox_has_room(LinuxShell *s, const X11ClipState *cs) {
++    pthread_mutex_lock(&s->mu);
++    uint32_t used = (s->tail + INBOX_CAP - s->head) % INBOX_CAP;
++    pthread_mutex_unlock(&s->mu);
++    return used < INBOX_CAP - 16u || (cs && cs->reading);
++}
++
+ UI_LINUX_INTERNAL void pump_x11(LinuxShell *s) {
+     X11ClipState *cs = x11_clip_find(s);
+     xcb_generic_event_t *ev;
+     bool exposed = false;
+-    while ((ev = xcb_poll_for_event(s->xcb)) != NULL) {
++    while (x11_inbox_has_room(s, cs) && (ev = br_xim_next(s)) != NULL) {
+         uint8_t type = ev->response_type & 0x7Fu;
+         bool synthetic = (ev->response_type & 0x80u) != 0u;
+         if (type == XCB_CLIENT_MESSAGE) {
+@@ -1926,6 +1938,7 @@ UI_LINUX_INTERNAL void teardown_x11(LinuxShell *s) {
+             if (s->x11_cursors[i] != XCB_CURSOR_NONE) xcb_free_cursor(s->xcb, s->x11_cursors[i]);
+         }
+         if (s->x11_cursor_font != (xcb_font_t)XCB_NONE) xcb_close_font(s->xcb, s->x11_cursor_font);
++        br_xim_stop(s);
+         if (s->xwin) { xcb_destroy_window(s->xcb, s->xwin); s->xwin = 0; }
+         if (s->x11_argb_colormap) xcb_free_colormap(s->xcb, s->x11_argb_colormap);
+         xcb_disconnect(s->xcb);
+diff --git a/package.blood b/package.blood
+index 7f33bc1..d269ec5 100644
+--- a/package.blood
++++ b/package.blood
+@@ -16,7 +16,6 @@ Package {
+         Dep { name: "ui.render_plan" },
+         Dep { name: "ui.tokens" },
+     ]
+-    test_deps: [Dep { name: "verify" }]
+     ffi: .Some { value: Ffi {
+         symbols: ["blood_ui_*", "blood_mac_*", "blood_linux_*", "blood_win_*", "blood_android_*"]
+         // Common C sources would root desktop callbacks even in a zero-import WebAssembly build.
+@@ -39,10 +38,12 @@ Package {
+                 "optional=xkbcommon",
+                 "optional=xcb",
+                 "optional=xcb-randr",
++                "optional=xcb-imdkit",
+                 "optional=wgpu_native",
+                 "optional=harfbuzz",
+                 "optional=fontconfig",
+                 "optional=freetype",
++                "optional=fribidi",
+                 "optional=dbus-1",
+             ]
+             ld_flags: ["-L/usr/local/lib", "-Wl,-rpath,/usr/local/lib"]

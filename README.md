@@ -74,6 +74,10 @@ let palette = theme.find("oxygen").light // the chosen one
 let accent = theme.hex(palette.accent)   // "#0b62a8"
 ```
 
+## The window library
+
+This repository also hands out Blood's window library `ui` to apps, with a patch for text and input methods on Linux. An app gets `ui` and `theme` with [`ui.sh`](ui.sh). [The guide](docs/window.md) says what an app has to do and what `ui` cannot do yet. An app that only needs the colours does not need it.
+
 ## Work on it
 
 ```sh
@@ -84,4 +88,4 @@ This installs the pinned Blood compiler into `build/` and runs all checks. [CONT
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). `ui.sh`, `ui-patch/` and parts of `window-test/` come from BloodRunner, and parts of the patch from `ui`; the notices are in [`ui-patch/`](ui-patch).

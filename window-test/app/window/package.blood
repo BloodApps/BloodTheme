@@ -1,0 +1,5 @@
+Package {
+    name: "window"
+    caps: [.Env, .Stdio]
+    deps: [Dep { name: "ui", allow_ffi: true }, Dep { name: "theme" }]
+}

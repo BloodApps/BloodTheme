@@ -1,0 +1,126 @@
+/// An empty window that shows that `ui` and `theme` arrived and work. `--check` closes it again and
+/// fails when something is missing.
+namespace window
+
+@derive(Copy)
+enum Msg { Nothing }
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    provide { ui.WindowHost } {
+        if std.sys.Env.arg(0) is .Some(a) && a == "--check" {
+            if text_fault() is .Some(fault) { std.sys.Stdio.eprintln("FAIL: ${fault}"); return 1 }
+            return run(60)
+        }
+        run(0)
+    }
+}
+
+/// Keeps the window open for `frames` frames, or until it is closed when `frames` is 0.
+fn run(frames: u64) -> u8 needs { ui.WindowHost, std.sys.Stdio } {
+    let title = "Window test ${theme.hex(0xe01e37)}"
+    let sh = ui.Window.open(640.0, 400.0, title, .Dark, .Standard { min_w_pt: 320.0, min_h_pt: 200.0 })
+    if !sh.is_open() {
+        std.sys.Stdio.eprintln("Cannot open a window. On Linux this needs Vulkan and Wayland or X11.")
+        return 1
+    }
+    defer sh.close()
+    let w = ui.Scene.open<Msg>(64, 640.0, 400.0)
+    let ev: buf<ui.engine.HostEvent> = std.buf.filled<ui.engine.HostEvent>(32, ui.engine.HostEvent { kind: 0u32, mods: 0u32, a: 0, b: 0, t_ns: 0u64 })
+    let state: str = ""
+    let drawn: u64 = 0
+    let shown: u64 = 0
+    let open = true
+    while open && (frames == 0 || drawn < frames) {
+        if frames > 0 { w.invalidate() }
+        let kind = w.step_host_with(state, mut sh, line)
+        if !(kind is ui.engine.FrameKind.Idle) { if sh.present(mut w, kind, w.wants_frame()) != 0 { shown += 1 } }
+        drawn += 1
+        open = {
+            let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut ev, 0u64, 32u64)
+            sh.poll_inputs_with(if frames > 0 { 0u64 } else { 16u64 }, mut into, mut w, mut state, ui.OutlineText {}, line, on)
+        }
+    }
+    if drawn < frames { std.sys.Stdio.eprintln("FAIL: the window closed after ${drawn} of ${frames} frames"); return 1 }
+    if shown < frames / 2 { std.sys.Stdio.eprintln("FAIL: only ${shown} of ${frames} frames reached the window"); return 1 }
+    0
+}
+
+fn line(text: str, mut v: ui.View<Msg>) {
+    v.col("root", ui.Box { h: .Fill, style: v.style(ui.Style { bg: .Some(ui.Theme.dark().bg), pad: ui.Insets.all(8.0) }) }) { mut v =>
+        v.text("text", text, v.style(ui.Style { font: ui.Font { size_pt: 24.0 } }))
+    }
+}
+
+fn on(mut s: str, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    match move msg { .Nothing => {} }
+    move cmds
+}
+
+/// The pixels of one line of text, 4 bytes each. Drawn without a window, because Linux cannot read a visible one.
+fn picture(mut sh: ui.Window, mut w: ui.Scene<Msg>, text: str) -> buf<u8> needs { ui.WindowHost } {
+    w.invalidate()
+    let kind = w.step_host_with(text, mut sh, line)
+    let _ = sh.present_offscreen(mut w, kind, false)
+    let total = sh.pixel_size().byte_len()
+    let px = std.buf.filled<u8>(total, 0u8)
+    let dst: [u8] = std.buf.slice_u8_mut(mut px, 0u64, total)
+    if sh.read_pixels(mut dst) == 0 { std.buf.new<u8>() } else { px }
+}
+
+fn differing(a: buf<u8>, b: buf<u8>) -> u64 {
+    let n: u64 = 0
+    if a.len() != b.len() { return std.u64.MAX }
+    for i in 0..a.len() { if a.get(i) != b.get(i) { n += 1 } }
+    n
+}
+
+/// The last column in which a picture differs from the empty one.
+fn ink_end(empty: buf<u8>, px: buf<u8>, width: u64) -> u64 {
+    let end: u64 = 0
+    for i in 0..px.len() { if px.get(i) != empty.get(i) && i / 4 % width > end { end = i / 4 % width } }
+    end
+}
+
+/// Like `differing`, but only for the columns before `end`.
+fn differing_until(a: buf<u8>, b: buf<u8>, width: u64, end: u64) -> u64 {
+    let n: u64 = 0
+    if a.len() != b.len() { return std.u64.MAX }
+    for i in 0..a.len() { if i / 4 % width < end && a.get(i) != b.get(i) { n += 1 } }
+    n
+}
+
+/// What is wrong with the text the system draws, or `None`.
+fn text_fault() -> Option<str> needs { ui.WindowHost } {
+    let sh = ui.Window.open(500.0, 60.0, "Window test", .Dark, .Headless {})
+    if !sh.is_open() { return .Some("no picture without a window") }
+    defer sh.close()
+    let w = ui.Scene.open<Msg>(64, 500.0, 60.0)
+    let empty = picture(mut sh, mut w, " ")
+    if empty.len() == 0 { return .Some("the picture cannot be read") }
+    for text in ["Grüße", "مرحبا", "你好"] {
+        if differing(empty, picture(mut sh, mut w, text)) < 200 { return .Some("${text} is not in the picture") }
+    }
+    // Missing characters are all drawn as the same box.
+    if differing(picture(mut sh, mut w, "你"), picture(mut sh, mut w, "好")) == 0 { return .Some("Chinese is drawn as boxes") }
+    // ui on Windows has no right-to-left order and no colour emoji yet.
+    if std.os.windows() { return .None }
+    let letters: f32 = 0.0
+    for c in ["س", "ل", "ا", "م"] { letters += sh.measure_text(c, 24.0, ui.FACE_REGULAR, "") }
+    if sh.measure_text("سلام", 24.0, ui.FACE_REGULAR, "") > letters * 0.9 { return .Some("Arabic letters are not joined") }
+    // After the "a", the last Hebrew letter must come first. Systems may shift letters by parts of a pixel, so
+    // the start of the line only has to be much closer to the last letter than the first letter is.
+    let last = picture(mut sh, mut w, "a ד")
+    let width = sh.pixel_size().w.to_u64()
+    let end = ink_end(empty, last, width)
+    let off = differing_until(picture(mut sh, mut w, "a אבגד b"), last, width, end)
+    let wrong = differing_until(picture(mut sh, mut w, "a א"), last, width, end)
+    if off * 4 >= wrong { return .Some("right-to-left text is in the wrong order (${off} of ${wrong})") }
+    // The theme is grey, so a strongly coloured pixel can only come from a colour emoji.
+    let px = picture(mut sh, mut w, "🎉")
+    let n: u64 = 0
+    for i in 0..px.len() / 4 {
+        let (a, b) = (px.get(i * 4).to_i64(), px.get(i * 4 + 2).to_i64())
+        if a - b > 100 || b - a > 100 { n += 1 }
+    }
+    if n < 50 { .Some("emoji have no colour") } else { .None }
+}
