@@ -2,6 +2,7 @@
 # Labels without "only here" are the same in every BloodApps repository. The original list is in
 # https://github.com/BloodApps/BloodApps.github.io/blob/main/.github/labels.yml
 # Changing this file does not change the labels on GitHub by itself.
+# Priority and status are no labels: GitHub has the field Priority and the issue status for them.
 
 # Type
 - name: "bug"
@@ -41,31 +42,6 @@
 - name: "dependencies"
   color: "0366D6"
   description: "Updates of libraries and actions"
-
-# Priority
-- name: "priority: high"
-  color: "B60205"
-  description: "Data loss, security, crash or a main feature is broken"
-- name: "priority: medium"
-  color: "FBCA04"
-  description: "Important, but there is a way around it"
-- name: "priority: low"
-  color: "C2E0C6"
-  description: "Nice to have"
-
-# Status
-- name: "status: needs triage"
-  color: "EDEDED"
-  description: "New, the maintainer has not looked at it yet"
-- name: "status: needs info"
-  color: "FEF2C0"
-  description: "Waiting for an answer from the author"
-- name: "status: blocked"
-  color: "E99695"
-  description: "Waits for something else, named in the issue"
-- name: "status: ready"
-  color: "0E8A16"
-  description: "Accepted and clear, anyone may work on it"
 
 # Help
 - name: "good first issue"
