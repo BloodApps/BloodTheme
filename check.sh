@@ -5,9 +5,10 @@ cd "$(dirname "$0")"
 PATH="$(./setup.sh):$PATH"
 
 # Blood silently skips files outside the packages in `members`, unless they are named.
+# window-test/app is an app of its own, checked by window-test/run.sh.
 while IFS= read -r file; do
   blood check "${file#./}" </dev/null >/dev/null || { echo "${file#./} has an error or is in no package of workspace.blood" >&2; exit 1; }
-done < <(find . -path ./build -prune -o -name '*.blood' ! -name package.blood ! -name workspace.blood -print)
+done < <(find . \( -path ./build -o -path ./window-test \) -prune -o -name '*.blood' ! -name package.blood ! -name workspace.blood -print)
 # A package without its own `caps` gets every right.
 while IFS= read -r manifest; do
   grep -q '^    caps:' "$manifest" || { echo "${manifest#./} has no caps" >&2; exit 1; }
@@ -20,4 +21,6 @@ fi
 blood check
 blood lint
 blood test
+# An app outside this repository gets the window library with ui.sh and opens an empty window.
+window-test/run.sh
 echo "All checks passed"
