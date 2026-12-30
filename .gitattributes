@@ -1,0 +1,2 @@
+# Scripts need LF on Windows too, and package.lock hashes must not differ between systems.
+* text=auto eol=lf
