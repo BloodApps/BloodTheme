@@ -91,10 +91,14 @@ Do not also load a package that brings its own `ui`. That does not work next to 
 On Linux, point Blood at the wrapper before you build or test:
 
 ```sh
-./get-library.sh
+bash get-library.sh
 if [ -x build/cc/clang ]; then export BLOOD_CC="$PWD/build/cc/clang"; fi
 blood build window.main -o build/window
 ```
+
+On Windows, name the program `build/window.exe`.
+
+**Do not forget `BLOOD_CC` on Linux.** Without it, `blood build` still reports success, but the program cannot open a window. It says that it was built without the wgpu-native renderer.
 
 `blood lint` without names also reports advice about `ui`, so name your own packages: `blood lint window`.
 

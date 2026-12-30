@@ -46,4 +46,4 @@ This installs the pinned Blood compiler into `build/` and runs all checks. [CONT
 
 ## License
 
-[MIT](LICENSE). `ui.sh` and `ui-patch/` come from BloodRunner, and parts of the patch from `ui`; their notices are in [`ui-patch/`](ui-patch).
+[MIT](LICENSE). `ui.sh`, `ui-patch/` and parts of `window-test/` come from BloodRunner, and parts of the patch from `ui`; the notices are in [`ui-patch/`](ui-patch).
