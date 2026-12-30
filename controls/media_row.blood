@@ -150,6 +150,14 @@ priv fn column(bounds: (f32, f32), needed: f32) -> f32 {
     std.f32.min(std.f32.max(std.f32.ceil(needed) + 1.0, least), most)
 }
 
+/// The `ui` id of the button that plays, pauses or downloads in the row `key`. For an app that moves
+/// the keyboard itself. `scope` is `v.scope_id()` where the row is drawn. A row without sound and
+/// without download has no such button.
+pub fn media_sound_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("cells").child("sound").child("action") }
+
+/// The `ui` id of the button that opens the link of the row `key`, as `media_sound_id`.
+pub fn media_link_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("cells").child("link").child("open").child("action") }
+
 /// The names of the columns, for the top of a list. `width` is that of the rows.
 pub fn media_head<Msg>(mut v: ui.View<Msg>, key: str, words: controls.RowWords, look: controls.Look, width: f32) {
     let p = look.p
