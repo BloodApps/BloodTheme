@@ -4,6 +4,10 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Changed
+
+- Rescue dark is Prussian blue instead of black.
+
 ### Added
 
 - `ui.sh`, which puts Blood's window library `ui`, with a patch for text and input methods on Linux, and `theme` into the build folder of an app. [The guide](docs/window.md) says what an app has to do.

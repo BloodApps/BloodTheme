@@ -16,7 +16,7 @@ Every theme has a dark and a light version, each with 15 colours and a corner ra
 | `oxygen` | Oxygen | Cool blue, no red |
 | `monitor` | Monitor | A heart monitor: green on black, or pink ECG paper |
 | `xray` | X-ray | Highest contrast, black and white |
-| `rescue` | Rescue | Black, Prussian blue, orange and light grey |
+| `rescue` | Rescue | Prussian blue, orange and light grey |
 
 | Function | Result |
 |---|---|

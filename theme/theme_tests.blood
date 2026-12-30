@@ -32,10 +32,10 @@ test "falls back to Vein for an unknown id" {
 
 test "keeps the palette of Rescue exactly" {
     let t = find("rescue")
-    assert t.dark.bg == 0x000000
-    assert t.dark.side == 0x14213d
+    assert t.dark.bg == 0x14213d
+    assert t.dark.side == 0x0d172d
     assert t.dark.accent == 0xfca311
-    assert t.dark.text == 0xe5e5e5
+    assert t.dark.text == 0xf0f1f4
     assert t.dark.side_text == 0xffffff
 }
 

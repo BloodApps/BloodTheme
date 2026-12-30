@@ -263,15 +263,15 @@
 }
 
 [data-theme="rescue"][data-mode="dark"] {
-  --bg: #000000;
-  --side: #14213d;
+  --bg: #14213d;
+  --side: #0d172d;
   --side-text: #ffffff;
   --side-quiet: #c3cad8;
-  --panel: #0c1526;
-  --raised: #22345c;
-  --line: #33466f;
-  --text: #e5e5e5;
-  --quiet: #adb6c7;
+  --panel: #1b2b4e;
+  --raised: #283b66;
+  --line: #3f5485;
+  --text: #f0f1f4;
+  --quiet: #b7c0d1;
   --accent: #fca311;
   --on-accent: #000000;
   --accent-text: #fca311;
