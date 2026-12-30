@@ -1,0 +1,363 @@
+/// One row of a list of songs, or of other things that can be played: a button for the sound, the
+/// name, where it comes from, its format, length and size, and a link.
+///
+/// It only draws and says what the user wants. Playing, downloading and opening stay in the app, which
+/// tells the row every time what to show. Put the rows into a list of `ui` to scroll them.
+///
+/// Every row needs a key of its own that stays with its song. Two rows with the same key are one to
+/// `ui`, and a press on one acts on another.
+///
+/// ```blood
+/// controls.media_head(mut v, "head", words, look, width)
+/// for ix in 0..songs.len() {
+///     controls.media_row(mut v, "song$ix", row_of(songs[ix]), words, look, width) { action => .Song { ix, action } }
+/// }
+/// ```
+///
+/// A button that has the keyboard gets the focus ring of `ui`, in the colour of `ui`'s own theme. So
+/// give `ui` the same mode, dark or light, as the rows.
+namespace controls
+
+/// What is known about the sound of a row, and so what its button does.
+@derive(Copy, Eq, Show)
+pub enum RowSound {
+    /// It is here and can be played.
+    Ready,
+    /// It plays now.
+    Playing,
+    /// It is the current one, and paused.
+    Paused,
+    /// It is not here, but can be downloaded.
+    Missing,
+    /// It is being downloaded. `MediaRow.percent` says how far.
+    Loading,
+    /// The download failed and can be tried again. Say why in `MediaRow.subtitle`.
+    Failed,
+    /// There is no sound and nothing to download.
+    Unavailable,
+}
+
+/// What the user wants.
+@derive(Copy, Eq, Show)
+pub enum RowAction {
+    Play,
+    Pause,
+    /// Download, also again after it failed.
+    Download,
+    /// Open the link.
+    Open,
+    /// Somebody pressed the ring of a download that runs. There is nothing to do: it can be pressed
+    /// only so that the keyboard keeps its place while the sound loads.
+    Wait,
+}
+
+/// What a row shows.
+pub struct MediaRow {
+    pub sound: controls.RowSound = .Unavailable
+    /// How much of a download is done, from 0 to 100.
+    pub percent: u32 = 0
+    pub title: str = ""
+    /// The second line. Shown in the colour of a problem when `sound` is `.Failed`.
+    pub subtitle: str = ""
+    /// A sign for where it comes from, such as `.Generated` or `.File`.
+    pub source: Option<controls.Icon> = .None
+    /// The name of where it comes from. Give it with every `source`, so that it is never only a picture.
+    pub source_name: str = ""
+    /// The format, such as "WAV". Empty shows nothing.
+    pub format: str = ""
+    /// The length as text, such as "3:09". Empty shows a dash.
+    pub length: str = ""
+    /// The size as text, such as "33 MB". Empty shows a dash.
+    pub size: str = ""
+    /// `true` shows the button that opens the link.
+    pub link: bool = false
+}
+
+/// The words of the rows, for an app in another language. A screen reader says `play`, `resume`,
+/// `pause`, `download`, `retry`, `open` and `loading` with the title behind them.
+pub struct RowWords {
+    pub play: str = "Play"
+    /// For the row that is paused.
+    pub resume: str = "Resume"
+    pub pause: str = "Pause"
+    pub download: str = "Download"
+    pub retry: str = "Try the download again"
+    pub open: str = "Open in the browser"
+    pub unavailable: str = "No sound file"
+    pub loading: str = "Downloading"
+    /// For a length or a size that is not known.
+    pub unknown: str = "unknown"
+    // The column heads.
+    pub title: str = "Title"
+    pub source: str = "Source"
+    pub format: str = "Format"
+    pub length: str = "Length"
+    pub size: str = "Size"
+    pub link: str = "Link"
+}
+
+/// Height of a row in points.
+pub const MEDIA_ROW_HEIGHT: f32 = 56.0
+/// From this width on, a row shows the name of the source and the size. Below it, the source is only
+/// its sign (a screen reader still hears the name) and the size is left out.
+pub const MEDIA_ROW_WIDE: f32 = 860.0
+/// The narrowest width a row is made for.
+pub const MEDIA_ROW_MIN_WIDTH: f32 = 520.0
+
+// The narrowest and widest a column of text gets. Between them it is as wide as its head and its
+// usual values need in the fonts of the theme. A longer text is cut.
+priv const SIGN: f32 = 20.0
+priv const SOURCE: (f32, f32) = (128.0, 152.0)
+priv const FORMAT: (f32, f32) = (56.0, 88.0)
+priv const LENGTH: (f32, f32) = (64.0, 92.0)
+priv const SIZE: (f32, f32) = (68.0, 96.0)
+// Room inside and around the text of a format tag.
+priv const TAG_PAD: f32 = 8.0
+
+// Where the columns are, the same for the heads and every row.
+@derive(Copy)
+priv struct Columns {
+    pad: f32
+    gap: f32
+    button: f32
+    title: f32
+    source: f32
+    format: f32
+    length: f32
+    size: f32
+    wide: bool
+}
+
+priv fn columns<Msg>(mut v: ui.View<Msg>, words: controls.RowWords, look: controls.Look, width: f32) -> Columns {
+    let wide = width >= MEDIA_ROW_WIDE
+    let pad = look.d.space.m.to_f32()
+    let gap = look.d.space.m.to_f32()
+    let button = look.d.control_height.to_f32()
+    let head = font(look.strong, look.d.text_size.small, 1.3)
+    let tag = font(look.strong, look.d.text_size.small, 1.3)
+    let digits = font(look.code, look.d.text_size.small, 1.3)
+    let format = column(FORMAT, std.f32.max(v.measure_text(words.format, head), v.measure_text("FLAC", tag) + TAG_PAD * 2.0 + 2.0))
+    let length = column(LENGTH, std.f32.max(v.measure_text(words.length, head), v.measure_text("0:00:00", digits)))
+    let source = if wide { column(SOURCE, v.measure_text(words.source, head)) } else { SIGN }
+    let size = if wide { column(SIZE, std.f32.max(v.measure_text(words.size, head), v.measure_text("999 MB", digits))) } else { 0.0 }
+    let gaps = gap * (if wide { 6.0 } else { 5.0 })
+    let title = std.f32.floor(width - pad * 2.0 - button * 2.0 - source - format - length - size - gaps)
+    Columns { pad, gap, button, title: std.f32.max(title, 40.0), source, format, length, size, wide }
+}
+
+priv fn column(bounds: (f32, f32), needed: f32) -> f32 {
+    let (least, most) = bounds
+    std.f32.min(std.f32.max(std.f32.ceil(needed) + 1.0, least), most)
+}
+
+/// The names of the columns, for the top of a list. `width` is that of the rows.
+pub fn media_head<Msg>(mut v: ui.View<Msg>, key: str, words: controls.RowWords, look: controls.Look, width: f32) {
+    let p = look.p
+    let c = columns(mut v, words, look, width)
+    let f = font(look.strong, look.d.text_size.small, 1.3)
+    let line = look.d.line_width.to_f32()
+    v.col(key, ui.Box { w: .Fixed(width) }) { mut v =>
+        v.row("cells", ui.Box { gap: c.gap, pad: ui.Insets { left: c.pad, top: 0.0, right: c.pad, bottom: 8.0 } }) { mut v =>
+            v.rect("button", ui.Box { w: .Fixed(c.button), h: .Fixed(1.0) })
+            head_cell(mut v, "title", words.title, c.title, .Start, f, p.quiet)
+            head_cell(mut v, "source", if c.wide { words.source.clone() } else { "" }, c.source, .Start, f, p.quiet)
+            head_cell(mut v, "format", words.format, c.format, .Start, f, p.quiet)
+            head_cell(mut v, "length", words.length, c.length, .End, f, p.quiet)
+            if c.wide { head_cell(mut v, "size", words.size, c.size, .End, f, p.quiet) }
+            head_cell(mut v, "link", words.link, c.button, .Center, f, p.quiet)
+        }
+        v.row("line", ui.Box { h: .Fixed(line), style: v.style(ui.Style { bg: .Some(ink(p.line)) }) }) { mut _v => }
+    }
+}
+
+priv fn head_cell<Msg>(mut v: ui.View<Msg>, key: str, text: str, width: f32, place: ui.Justify, f: ui.Font, colour: u32) {
+    v.row(key, ui.Box { w: .Fixed(width), justify: place }) { mut v =>
+        if !text.is_empty() { write_cut(mut v, "text", text, f, colour, width) }
+    }
+}
+
+/// A row, `width` points wide, at least `MEDIA_ROW_MIN_WIDTH`, and `MEDIA_ROW_HEIGHT` high. `send`
+/// turns what the user wants into a message of the app.
+pub fn media_row<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    key: str,
+    m: controls.MediaRow,
+    words: controls.RowWords,
+    look: controls.Look,
+    width: f32,
+    send: |controls.RowAction| -> Msg,
+) {
+    let p = look.p
+    let c = columns(mut v, words, look, width)
+    let line = look.d.line_width.to_f32()
+    let current = m.sound is .Playing || m.sound is .Paused
+    let body = font(look.strong, look.d.text_size.body, 1.3)
+    let small = font(look.text, look.d.text_size.small, 1.3)
+    let digits = font(look.code, look.d.text_size.small, 1.3)
+    let back = if current { p.raised } else { p.bg }
+    v.col(key, ui.Box { w: .Fixed(width), h: .Fixed(MEDIA_ROW_HEIGHT), style: v.style(ui.Style { bg: .Some(ink(back)) }) }) { mut v =>
+        v.row("cells", ui.Box { h: .Fixed(MEDIA_ROW_HEIGHT - line), gap: c.gap, align: .Center, pad: ui.Insets.xy(c.pad, 0.0) }) { mut v =>
+            sound_button(mut v, m, words, look, send)
+            v.col("what", ui.Box { w: .Fixed(c.title) }) { mut v =>
+                write_cut(mut v, "title", m.title, body, p.text, c.title)
+                let colour = if m.sound is .Failed { p.bad } else { p.quiet }
+                write_cut(mut v, "subtitle", m.subtitle, small, colour, c.title)
+                if m.sound is .Failed { v.describe_live_polite() }
+            }
+            v.row("source", ui.Box { w: .Fixed(c.source), h: .Fixed(SIGN), gap: 8.0, align: .Center }) { mut v =>
+                if m.source is .Some(sign) { icon(mut v, "sign", sign, SIGN - 4.0, ink(p.text)) }
+                if c.wide && !m.source_name.is_empty() {
+                    let room = c.source - (if m.source.is_some() { SIGN + 4.0 } else { 0.0 })
+                    write_cut(mut v, "name", m.source_name, small, p.text, room)
+                }
+            }
+            if !c.wide && !m.source_name.is_empty() { v.describe_label(m.source_name) }
+            v.row("format", ui.Box { w: .Fixed(c.format) }) { mut v =>
+                if !m.format.is_empty() {
+                    let style = v.style(ui.Style { border: .Some(ink(p.quiet)), border_w: line, radius: look.d.corners.small.to_f32() })
+                    v.row("tag", ui.Box { w: .Hug, pad: ui.Insets.xy(TAG_PAD, 2.0), style }) { mut v =>
+                        write_cut(mut v, "text", m.format, font(look.strong, look.d.text_size.small, 1.3), p.text, c.format - TAG_PAD * 2.0 - 2.0)
+                    }
+                }
+            }
+            number(mut v, "length", spoken(words.length, m.length, words.unknown), m.length, c.length, digits, p.text)
+            if c.wide { number(mut v, "size", spoken(words.size, m.size, words.unknown), m.size, c.size, digits, p.quiet) }
+            v.row("link", ui.Box { w: .Fixed(c.button), h: .Fixed(c.button) }) { mut v =>
+                if m.link { link_button(mut v, "${words.open}: ${m.title}", look, current, send(.Open)) }
+            }
+        }
+        v.row("line", ui.Box { h: .Fixed(line), style: v.style(ui.Style { bg: .Some(ink(p.line)) }) }) { mut _v => }
+    }
+}
+
+// What a screen reader says for a length or a size, so that it is clear which of the two it is.
+priv fn spoken(name: str, text: str, unknown: str) -> str { "$name: ${if text.is_empty() { unknown.clone() } else { text.clone() }}" }
+
+// A length or a size, at the right of its column. A dash where it is not known.
+priv fn number<Msg>(mut v: ui.View<Msg>, key: str, said: str, text: str, width: f32, f: ui.Font, colour: u32) {
+    v.row(key, ui.Box { w: .Fixed(width), justify: .End }) { mut v =>
+        write_cut(mut v, "text", if text.is_empty() { "–" } else { text.clone() }, f, colour, width)
+        v.decorative()
+    }
+    v.describe_label(said)
+}
+
+// The part before the title: what can be done with the sound.
+priv fn sound_button<Msg: std.Clone>(mut v: ui.View<Msg>, m: controls.MediaRow, words: controls.RowWords, look: controls.Look, send: |controls.RowAction| -> Msg) {
+    let p = look.p
+    let high = look.d.control_height.to_f32()
+    let box = ui.Box { w: .Fixed(high), h: .Fixed(high) }
+    match m.sound {
+        .Ready => round_button(mut v, box, "${words.play}: ${m.title}", .Sign { icon: .Play }, look, false, p.quiet, send(.Play)),
+        .Paused => round_button(mut v, box, "${words.resume}: ${m.title}", .Sign { icon: .Play }, look, true, p.quiet, send(.Play)),
+        .Playing => round_button(mut v, box, "${words.pause}: ${m.title}", .Sign { icon: .Pause }, look, true, p.quiet, send(.Pause)),
+        .Missing => round_button(mut v, box, "${words.download}: ${m.title}", .Sign { icon: .Download }, look, false, p.quiet, send(.Download)),
+        .Failed => round_button(mut v, box, "${words.retry}: ${m.title}", .Sign { icon: .Again }, look, false, p.bad, send(.Download)),
+        .Loading => {
+            let part = std.num.min(m.percent, 100u32)
+            round_button(mut v, box, "${words.loading}: ${m.title}, $part %", .Ring { part: part.to_f32() / 100.0 }, look, false, p.quiet, send(.Wait))
+        }
+        .Unavailable => {
+            let style = v.style(ui.Style { border: .Some(ink(p.line)), border_w: look.d.line_width.to_f32(), radius: round_of(look, high) })
+            v.col("none", ui.Box { style, align: .Center, justify: .Center, ..box }) { mut v =>
+                v.rect("dash", ui.Box { w: .Fixed(12.0), h: .Fixed(2.0), style: v.style(ui.Style { bg: .Some(ink(p.quiet)) }) })
+            }
+            v.describe_label(words.unavailable)
+        }
+    }
+}
+
+// What a round button shows.
+@derive(Copy)
+priv enum Face {
+    Sign { icon: controls.Icon },
+    /// A download, `part` of it done, from 0 to 1.
+    Ring { part: f32 },
+}
+
+// The corner of a round button: as round as the theme makes things.
+priv fn round_of(look: controls.Look, high: f32) -> f32 { std.f32.min(look.d.corners.round.to_f32(), high / 2.0) }
+
+// `on` fills it with the accent, for the current row. A ring has no fill and no edge of its own. All
+// of them sit at the same place in the tree, so the keyboard stays when the sound changes.
+priv fn round_button<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    box: ui.Box,
+    name: str,
+    face: Face,
+    look: controls.Look,
+    on: bool,
+    edge: u32,
+    move msg: Msg,
+) {
+    let p = look.p
+    let high = look.d.control_height.to_f32()
+    let ring = face is .Ring { part: _ }
+    let clear = ui.Color.clear()
+    v.stack("sound", box) { mut v =>
+        let rim = if on { p.accent_text } else { edge }
+        let style = v.style(ui.Style {
+            bg: .Some(if ring { clear } else { ink(if on { p.accent } else { p.panel }) })
+            hover_bg: .Some(if ring { clear } else if on { accent_moved(p, 0.12) } else { ink(p.raised) })
+            pressed_bg: .Some(if ring { clear } else if on { accent_moved(p, 0.24) } else { ink(p.raised) })
+            border_w: look.d.line_width.to_f32()
+            border: .Some(if ring { clear } else { ink(rim) })
+            pressed_border: .Some(if ring { clear } else { ink(p.text) })
+            radius: round_of(look, high)
+            pad: ui.Insets.zero()
+            // The focus ring of `ui` goes around the button.
+            focus_for: v.scope_id().child("action")
+        })
+        v.button_box("action", "", .Fill, .Fill, style, move msg)
+        v.describe_label(name)
+        v.col("face", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            v.decorative()
+            match face {
+                .Sign { icon: sign } => {
+                    let colour = if on { p.on_accent } else if sign is .Again { edge } else { p.text }
+                    icon(mut v, "icon", sign, 16.0, ink(colour))
+                }
+                .Ring { part } => {
+                    v.canvas("ring", ui.Size { w: high, h: high }) { mut c, _t => draw_ring(mut c, look, high, part) }
+                }
+            }
+        }
+    }
+}
+
+priv fn link_button<Msg: std.Clone>(mut v: ui.View<Msg>, name: str, look: controls.Look, current: bool, move msg: Msg) {
+    let p = look.p
+    let high = look.d.control_height.to_f32()
+    v.stack("open", ui.Box { w: .Fixed(high), h: .Fixed(high) }) { mut v =>
+        let clear = ui.Color.clear()
+        // The current row is already raised, so its hover is the other way.
+        let over = if current { p.bg } else { p.raised }
+        let style = v.style(ui.Style {
+            bg: .Some(clear)
+            hover_bg: .Some(ink(over))
+            pressed_bg: .Some(ink(over))
+            border_w: look.d.line_width.to_f32()
+            border: .Some(clear)
+            pressed_border: .Some(ink(p.text))
+            radius: std.f32.min(look.d.corners.medium.to_f32(), high / 2.0)
+            pad: ui.Insets.zero()
+            focus_for: v.scope_id().child("action")
+        })
+        v.button_box("action", "", .Fill, .Fill, style, move msg)
+        v.describe_label(name)
+        v.col("sign", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            v.decorative()
+            icon(mut v, "icon", .Link, 16.0, ink(p.text))
+        }
+    }
+}
+
+// The ring of a download: the whole way as a thin line, what is done thick and in `accent_text`,
+// which can be seen on the row in every theme.
+priv fn draw_ring(mut c: ui.canvas.Ctx, look: controls.Look, size: f32, part: f32) {
+    let middle = ui.canvas.Pt.new(size / 2.0, size / 2.0)
+    let r = size / 2.0 - 3.0
+    let top = -std.f32.PI / 2.0
+    c.arc(middle, r, 0.0, std.f32.PI * 2.0, ui.canvas.StrokeStyle { width: 1.5, ink: ink(look.p.line) })
+    if part > 0.0 { c.arc(middle, r, top, top + std.f32.PI * 2.0 * part, ui.canvas.StrokeStyle { width: 4.0, ink: ink(look.p.accent_text) }) }
+}

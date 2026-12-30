@@ -1,0 +1,23 @@
+/// Text that more than one control draws.
+namespace controls
+
+// One line, cut with "…" where it gets wider than `width`. A screen reader still gets all of it.
+fn write_cut<Msg>(mut v: ui.View<Msg>, key: str, text: str, f: ui.Font, colour: u32, width: f32) {
+    let line = text.replace("\n", " ")
+    let fits = v.measure_text(line, f) <= width
+    let shown = if fits { line.clone() } else { cut(mut v, line, f, width) }
+    v.text(key, shown, v.style(ui.Style { font: f, color: .Some(ink(colour)) }))
+    if !fits { v.describe_label(line) }
+}
+
+// The longest start of `text` that fits with "…" behind it.
+priv fn cut<Msg>(mut v: ui.View<Msg>, text: str, f: ui.Font, width: f32) -> str {
+    let (fits, too_long): (u64, u64) = (0, text.len())
+    while too_long - fits > 1 {
+        let middle = text.floor_char_boundary((fits + too_long) / 2)
+        // A character longer than one byte lies across the middle.
+        if middle <= fits { break }
+        if v.measure_text("${text[0..middle]}…", f) <= width { fits = middle } else { too_long = middle }
+    }
+    "${text[0..fits].trim()}…"
+}
