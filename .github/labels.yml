@@ -1,0 +1,84 @@
+# The labels of this repository. Issue forms and dependabot.yml may only use names from this list.
+# Labels without "only here" are the same in every BloodApps repository. The original list is in
+# https://github.com/BloodApps/BloodApps.github.io/blob/main/.github/labels.yml
+# Changing this file does not change the labels on GitHub by itself.
+
+# Type
+- name: "bug"
+  color: "D73A4A"
+  description: "Something does not work as it should"
+- name: "enhancement"
+  color: "A2EEEF"
+  description: "New feature or improvement"
+- name: "documentation"
+  color: "0075CA"
+  description: "README, docs or help texts"
+- name: "question"
+  color: "D876E3"
+  description: "Question, better asked in Discussions"
+- name: "idea"
+  color: "F2CD78"
+  description: "Recorded, not decided and not started"
+
+# Area, only here except tools
+- name: "area: package"
+  color: "C5DEF5"
+  description: "The theme package and its themes"
+- name: "area: tools"
+  color: "C5DEF5"
+  description: "Build scripts, tests, CI and Git hooks"
+
+# Topic
+- name: "security"
+  color: "EE0701"
+  description: "Protects private data, users or the project"
+- name: "accessibility"
+  color: "F143AB"
+  description: "Barrier that affects people with disabilities"
+- name: "breaking change"
+  color: "B60205"
+  description: "Users have to change something after updating"
+- name: "dependencies"
+  color: "0366D6"
+  description: "Updates of libraries and actions"
+
+# Priority
+- name: "priority: high"
+  color: "B60205"
+  description: "Data loss, security, crash or a main feature is broken"
+- name: "priority: medium"
+  color: "FBCA04"
+  description: "Important, but there is a way around it"
+- name: "priority: low"
+  color: "C2E0C6"
+  description: "Nice to have"
+
+# Status
+- name: "status: needs triage"
+  color: "EDEDED"
+  description: "New, the maintainer has not looked at it yet"
+- name: "status: needs info"
+  color: "FEF2C0"
+  description: "Waiting for an answer from the author"
+- name: "status: blocked"
+  color: "E99695"
+  description: "Waits for something else, named in the issue"
+- name: "status: ready"
+  color: "0E8A16"
+  description: "Accepted and clear, anyone may work on it"
+
+# Help
+- name: "good first issue"
+  color: "7057FF"
+  description: "Good for a first contribution"
+- name: "help wanted"
+  color: "008672"
+  description: "Contributors are welcome"
+
+# Closed without work
+- name: "duplicate"
+  color: "CFD3D7"
+  description: "Already reported in another issue"
+- name: "wontfix"
+  color: "FFFFFF"
+  description: "Will not be done, with a reason in the issue"
