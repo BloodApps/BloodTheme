@@ -1,0 +1,149 @@
+/// The filled part of a progress bar, drawn as the theme says: `design.progress`. All of it is flat.
+///
+/// The liquids and the stripes move with `time`, in seconds, so they stand still while it does.
+namespace controls
+
+/// The wave at the front of a liquid: how far it swings, how fast, how far a heartbeat pushes it, and
+/// how far it bulges. All in points, for a bar 16 high.
+@derive(Copy, Eq, Show)
+struct Wave {
+    swing: f32 = 0.0
+    rate: f32 = 0.0
+    beat: f32 = 0.0
+    bulge: f32 = 0.0
+}
+
+/// The wave of `progress`. With `still`, and for bars that are no liquid, the front is straight.
+fn wave(progress: theme.Progress, still: bool) -> controls.Wave {
+    if still { return Wave {} }
+    match progress {
+        .CalmLiquid => Wave { swing: 1.8, rate: 1.6 },
+        .PulsingLiquid => Wave { swing: 1.2, rate: 2.4, beat: 5.0 },
+        .ThickLiquid => Wave { swing: 0.8, rate: 0.7, bulge: 6.0 },
+        .ThinLiquid => Wave { swing: 1.2, rate: 3.4 },
+        .EcgLine | .MarkedFill | .Stripes => Wave {},
+    }
+}
+
+/// Draws the progress up to `x` into a bar of `wide` by `high` points.
+fn draw_progress(mut c: ui.canvas.Ctx, look: controls.Look, x: f32, wide: f32, high: f32, time: f32) {
+    let t = if look.less_motion { 0.0 } else { time }
+    match look.d.progress {
+        .CalmLiquid | .PulsingLiquid | .ThickLiquid | .ThinLiquid => liquid(mut c, look, x, high, t),
+        .EcgLine => ecg_line(mut c, look, x, wide, high, t),
+        .MarkedFill => marked(mut c, look.p, x, wide, high),
+        .Stripes => stripes(mut c, look.p, x, high, t),
+    }
+}
+
+// Rows of a liquid: enough for a round wave, and few enough for the triangles of one canvas.
+priv const ROWS: u64 = 12
+
+// Two tones: a second wave a little further on, then the accent.
+priv fn liquid(mut c: ui.canvas.Ctx, look: controls.Look, x: f32, high: f32, t: f32) {
+    if x <= 0.0 { return }
+    let w = wave(look.d.progress, look.less_motion)
+    let push = w.beat * beat(t * 1.1)
+    if !look.less_motion { body(mut c, w, x + push + 4.0, high, t * w.rate + 2.2, mix(look.p.accent, look.p.panel, 0.5)) }
+    body(mut c, w, x + push, high, t * w.rate, ink(look.p.accent))
+}
+
+priv fn body(mut c: ui.canvas.Ctx, w: controls.Wave, x: f32, high: f32, turn: f32, colour: ui.Color) {
+    let step = high / ROWS.to_f32()
+    for i in 0..ROWS {
+        let (y0, y1) = (step * i.to_f32(), step * (i + 1).to_f32())
+        let (a, b) = (front(w, x, y0 / high, turn), front(w, x, y1 / high, turn))
+        c.tri_solid(pt(0.0, y0), pt(a, y0), pt(b, y1), colour, 0u32)
+        c.tri_solid(pt(0.0, y0), pt(b, y1), pt(0.0, y1), colour, 0u32)
+    }
+}
+
+// How far the liquid reaches at the height `y` from 0 to 1.
+priv fn front(w: controls.Wave, x: f32, y: f32, turn: f32) -> f32 {
+    let ripple = std.f32.sin(y * 4.4 + turn) + 0.5 * std.f32.sin(y * 8.3 - turn * 1.4)
+    let belly = w.bulge * (std.f32.sin(std.f32.PI * y) - 0.5)
+    std.f32.max(x + w.swing * ripple + belly, 0.0)
+}
+
+// Two short knocks each second, like a heart.
+priv fn beat(t: f32) -> f32 {
+    let s = t - std.f32.floor(t)
+    bump(s, 0.12, 0.05, 1.0) + bump(s, 0.34, 0.06, 0.6)
+}
+
+priv fn bump(x: f32, middle: f32, wide: f32, high: f32) -> f32 {
+    let d = (x - middle) / wide
+    high * std.f32.exp(-d * d)
+}
+
+// One beat of a heart monitor, from 0 to 1 and then again. Up is positive.
+priv fn ecg(x: f32) -> f32 {
+    let s = x - std.f32.floor(x)
+    bump(s, 0.20, 0.03, 0.14) - bump(s, 0.36, 0.012, 0.16) + bump(s, 0.40, 0.014, 1.0) - bump(s, 0.44, 0.014, 0.3) + bump(s, 0.66, 0.05, 0.24)
+}
+
+// Where the line is at `x` points from the start.
+priv fn ecg_y(x: f32, high: f32) -> f32 { high * 0.72 - ecg(x / 90.0) * high * 0.62 }
+
+// Paper with a grid, and the line as far as the song has come, with a dot at its end.
+priv fn ecg_line(mut c: ui.canvas.Ctx, look: controls.Look, x: f32, wide: f32, high: f32, t: f32) {
+    let grid = ui.canvas.StrokeStyle { width: 1.0, ink: ink(look.p.line) }
+    let step = std.f32.max(8.0, wide / 80.0)
+    let at: f32 = step
+    while at < wide {
+        c.line(pt(at, 0.0), pt(at, high), grid)
+        at += step
+    }
+    c.line(pt(0.0, high / 2.0), pt(wide, high / 2.0), grid)
+    if x <= 0.0 { return }
+    let pen = ui.canvas.StrokeStyle { width: 1.5, ink: ink(look.p.accent_text) }
+    // Every second point at most, and no more lines than one canvas takes.
+    let across = std.f32.max(2.0, x / 140.0)
+    let from: f32 = 0.0
+    while from < x {
+        let to = std.f32.min(from + across, x)
+        c.line(pt(from, ecg_y(from, high)), pt(to, ecg_y(to, high)), pen)
+        from = to
+    }
+    let r = 2.0 + beat(t)
+    c.arc(pt(x, ecg_y(x, high)), r / 2.0, 0.0, std.f32.PI * 2.0, ui.canvas.StrokeStyle { width: r, ink: ink(look.p.accent_text) })
+}
+
+// A full fill with a mark at every tenth.
+priv fn marked(mut c: ui.canvas.Ctx, p: theme.Palette, x: f32, wide: f32, high: f32) {
+    if x <= 0.0 { return }
+    fill(mut c, 0.0, 0.0, x, high, ink(p.accent))
+    for i in 1..10u64 {
+        let at = wide * i.to_f32() / 10.0
+        if at < x { fill(mut c, at - 1.0, high * 0.55, 2.0, high * 0.45, ink(p.bg)) }
+    }
+    end_of_fill(mut c, p, x, high)
+}
+
+// Warning stripes that run towards the front.
+priv fn stripes(mut c: ui.canvas.Ctx, p: theme.Palette, x: f32, high: f32, t: f32) {
+    if x <= 0.0 { return }
+    fill(mut c, 0.0, 0.0, x, high, ink(p.accent))
+    // Lighter stripes on a dark accent, dark ones on a light accent.
+    let colour = if contrast(p.accent, 0xffffff) >= 3.0 { mix(p.accent, 0xffffff, 0.25) } else { ink(p.on_accent) }
+    // At most 50 stripes, so that they fit into the triangles of one canvas.
+    let apart = std.f32.max(20.0, x / 50.0)
+    let shift = t * 22.0 - std.f32.floor(t * 22.0 / apart) * apart
+    c.set_clip(ui.Rect.new(0.0, 0.0, x, high))
+    let from = shift - apart
+    while from < x + high {
+        let half = apart / 2.0
+        c.tri_solid(pt(from, high), pt(from + half, high), pt(from + half + high, 0.0), colour, 0u32)
+        c.tri_solid(pt(from, high), pt(from + half + high, 0.0), pt(from + high, 0.0), colour, 0u32)
+        from += apart
+    }
+    c.clear_clip()
+    end_of_fill(mut c, p, x, high)
+}
+
+// The accents of some themes are too pale to end without a line.
+priv fn end_of_fill(mut c: ui.canvas.Ctx, p: theme.Palette, x: f32, high: f32) {
+    fill(mut c, std.f32.max(x - 2.0, 0.0), 0.0, 2.0, high, ink(p.accent_text))
+}
+
+priv fn pt(x: f32, y: f32) -> ui.canvas.Pt { ui.canvas.Pt.new(x, y) }

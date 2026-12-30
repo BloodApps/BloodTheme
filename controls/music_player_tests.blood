@@ -1,0 +1,188 @@
+/// The music player bar as it is used, without a window: keys and a mouse from the test.
+namespace controls
+
+@derive(Copy)
+priv enum Msg { Do { action: controls.PlayerAction } }
+
+priv struct Desk {
+    m: controls.MusicPlayer
+    look: controls.Look = controls.Look.of(theme.find("vein"), false)
+    got: Vec<controls.PlayerAction> = []
+}
+
+priv fn draw(s: Desk, mut v: ui.View<Msg>) {
+    controls.music_player(mut v, "player", s.m, controls.PlayerWords {}, s.look, 900.0) { action => .Do { action } }
+}
+
+priv fn on(mut s: Desk, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    match move msg { .Do { action } => s.got.push(action) }
+    move cmds
+}
+
+priv struct Screen {
+    w: ui.Scene<Msg>
+    sh: ui.FakeShell
+}
+
+priv fn show(s: Desk) -> Screen {
+    let c = Screen { w: ui.Scene.open<Msg>(256, 900.0, 100.0), sh: ui.FakeShell {} }
+    c.turn(s)
+    c
+}
+
+priv fn Screen.turn(mut c: Screen, s: Desk) {
+    for _i in 0..3u64 {
+        c.w.invalidate()
+        let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, draw)
+    }
+}
+
+priv fn Screen.send(mut c: Screen, mut s: Desk, move ev: ui.Input) {
+    c.w.input_with(mut s, ev, draw, on)
+    c.turn(s)
+}
+
+priv fn Screen.key(mut c: Screen, mut s: Desk, move key: ui.KeyIn) { c.send(mut s, .Key { key }) }
+
+/// Presses Tab and gives the place of what then has the keyboard.
+priv fn Screen.tab(mut c: Screen, mut s: Desk) -> ui.Rect {
+    c.key(mut s, .Tab)
+    let .Some(r) = c.w.rect_of(c.w.focused()) else { assert false; return ui.Rect.zero() }
+    r
+}
+
+priv fn Screen.click(mut c: Screen, mut s: Desk, x: f32, y: f32) {
+    c.send(mut s, .Move { x, y })
+    c.send(mut s, .Down { x, y })
+    c.send(mut s, .Up { x, y })
+}
+
+/// A desk with a song in this state: 100 seconds long, at 20 seconds.
+priv fn song(state: controls.Playback) -> Desk {
+    Desk { m: controls.MusicPlayer { state, title: "Paper Boats", subtitle: "Example", position_ms: 20_000, length_ms: 100_000 } }
+}
+
+test "the round button plays, pauses and plays again" {
+    let cases: [(controls.Playback, controls.PlayerAction); 4] = [
+        (.Paused, .Play), (.Playing, .Pause), (.Waiting, .Pause), (.Ended, .Play),
+    ]
+    for (state, wanted) in cases {
+        let s = song(state)
+        let c = show(s)
+        let r = c.tab(mut s)
+        assert r.w == r.h
+        c.click(mut s, r.x + r.w / 2.0, r.y + r.h / 2.0)
+        assert s.got.len() == 1 && s.got[0] == wanted
+    }
+}
+
+test "a click and a drag on the progress jump there, and do nothing else" {
+    let s = song(.Playing)
+    let c = show(s)
+    let _ = c.tab(mut s)
+    let r = c.tab(mut s)
+    let y = r.y + r.h / 2.0
+    c.click(mut s, r.x + r.w * 0.25, y)
+    assert !s.got.is_empty()
+    for a in s.got {
+        let .Seek { ms } = a else { assert false; continue }
+        assert ms >= 24_000 && ms <= 26_000
+    }
+    s.got.clear()
+    c.send(mut s, .Move { x: r.x + 1.0, y })
+    c.send(mut s, .Down { x: r.x + 1.0, y })
+    // Past the end of the bar: the end of the song.
+    c.send(mut s, .Move { x: r.x + r.w + 80.0, y })
+    c.send(mut s, .Up { x: r.x + r.w + 80.0, y })
+    assert s.got[s.got.len() - 1] == controls.PlayerAction.Seek { ms: 100_000 }
+}
+
+test "the arrow keys, Home and End move in the song, and stay inside it" {
+    let s = song(.Paused)
+    let c = show(s)
+    let _ = c.tab(mut s)
+    let _ = c.tab(mut s)
+    c.key(mut s, .Right)
+    c.key(mut s, .Left)
+    c.key(mut s, .Home)
+    c.key(mut s, .End)
+    let wanted: [u64; 4] = [25_000, 15_000, 0, 100_000]
+    assert s.got.len() == 4
+    for i in 0..4u64 { assert s.got[i] == controls.PlayerAction.Seek { ms: wanted[i] } }
+    s.got.clear()
+    s.m.position_ms = 2_000
+    c.turn(s)
+    c.key(mut s, .Left)
+    s.m.position_ms = 99_000
+    c.turn(s)
+    c.key(mut s, .Right)
+    assert s.got[0] == controls.PlayerAction.Seek { ms: 0 }
+    assert s.got[1] == controls.PlayerAction.Seek { ms: 100_000 }
+}
+
+/// How many parts Tab reaches.
+priv fn parts(move s: Desk) -> u64 {
+    let c = show(s)
+    let seen: Vec<ui.Id> = []
+    for _i in 0..6u64 {
+        c.key(mut s, .Tab)
+        let id = c.w.focused()
+        if c.w.rect_of(id) is .Some(_) && !has(seen, id) { seen.push(id) }
+    }
+    seen.len()
+}
+
+priv fn has(ids: Vec<ui.Id>, id: ui.Id) -> bool {
+    for other in ids { if other == id { return true } }
+    false
+}
+
+test "only what can be used is reached with the keyboard" {
+    assert parts(song(.Playing)) == 2
+    // Nothing chosen: only a sentence.
+    assert parts(Desk { m: controls.MusicPlayer {} }) == 0
+    // A song that failed can be tried again, but has no progress.
+    assert parts(song(.Failed)) == 1
+    let silent = song(.Failed)
+    silent.m.can_play = false
+    assert parts(move silent) == 0
+    let fixed = song(.Playing)
+    fixed.m.can_seek = false
+    assert parts(move fixed) == 1
+    let unknown = song(.Waiting)
+    unknown.m.length_ms = 0
+    assert parts(move unknown) == 1
+}
+
+test "times are minutes and seconds, with hours when there are any" {
+    assert clock_text(0) == "0:00"
+    assert clock_text(9_999) == "0:09"
+    assert clock_text(83_000) == "1:23"
+    assert clock_text(3_600_000) == "1:00:00"
+    assert clock_text(3_723_000) == "1:02:03"
+}
+
+test "with less motion the front of the progress does not move" {
+    for progress in all_progress() {
+        let still = wave(progress, true)
+        assert still.swing == 0.0 && still.beat == 0.0 && still.bulge == 0.0
+    }
+}
+
+priv fn all_progress() -> Vec<theme.Progress> {
+    let out: Vec<theme.Progress> = []
+    for t in theme.all() { out.push(t.design.progress) }
+    out
+}
+
+test "in every theme the button, the edges and the texts can be seen on the bar" {
+    for t in theme.all() {
+        for light in [false, true] {
+            let l = controls.Look.of(t, light)
+            // The disc stands out itself, or it gets an edge that does.
+            assert contrast(l.p.accent, l.p.side) >= 3.0 || button_edge(l.p) == .Some(l.p.side_text)
+            assert contrast(l.p.side_text, l.p.side) >= 3.0
+            assert contrast(problem_colour(l.p), l.p.side) >= 4.5
+        }
+    }
+}

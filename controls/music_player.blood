@@ -1,0 +1,275 @@
+/// The music player bar: play or pause, what is playing, and where in it.
+///
+/// It only draws and says what the user wants. Playing sound stays in the app, which tells the bar
+/// every time what to show:
+///
+/// ```blood
+/// controls.music_player(mut v, "player", s.player, controls.PlayerWords {}, look, width) { action =>
+///     .Player { action }
+/// }
+/// ```
+///
+/// Keys that work without the bar having the keyboard, such as Space to play or pause, belong to the
+/// app.
+namespace controls
+
+/// What the player does at the moment.
+@derive(Copy, Eq, Show)
+pub enum Playback {
+    /// Nothing is chosen.
+    Idle,
+    Playing,
+    Paused,
+    /// It should play, but the sound is not there yet.
+    Waiting,
+    /// The end is reached.
+    Ended,
+    /// It cannot be played. `MusicPlayer.problem` says why.
+    Failed,
+}
+
+/// What the user wants.
+@derive(Copy, Eq, Show)
+pub enum PlayerAction {
+    /// Play, or play again after the end.
+    Play,
+    Pause,
+    /// Go to this place, in milliseconds from the start.
+    Seek { ms: u64 },
+}
+
+/// What the bar shows.
+pub struct MusicPlayer {
+    pub state: controls.Playback = .Idle
+    /// The name of what plays.
+    pub title: str = ""
+    /// The second line, such as who plays it.
+    pub subtitle: str = ""
+    /// Where it is, in milliseconds. The waves move with it.
+    pub position_ms: u64 = 0
+    /// How long it is, in milliseconds. 0 while that is not known.
+    pub length_ms: u64 = 0
+    /// Why it failed, as one short sentence.
+    pub problem: str = ""
+    /// `false` shows no button, for something that cannot be played at all.
+    pub can_play: bool = true
+    /// `false` shows the position, but it cannot be changed.
+    pub can_seek: bool = true
+}
+
+/// The words of the bar, for an app in another language. A screen reader says `play`, `pause`,
+/// `again` and `position`.
+pub struct PlayerWords {
+    pub idle: str = "Nothing is playing."
+    pub play: str = "Play"
+    pub pause: str = "Pause"
+    pub again: str = "Play again"
+    pub position: str = "Position"
+    pub loading: str = "Loading"
+}
+
+/// Height of the bar in points.
+pub const PLAYER_HEIGHT: f32 = 72.0
+// Padding left and right, width of the title, height of the progress and of the part around it that
+// takes the mouse, and how far the arrow keys go.
+priv const PAD: f32 = 24.0
+priv const TITLE_WIDE: f32 = 220.0
+priv const TRACK_HIGH: f32 = 16.0
+priv const TRACK_AREA: f32 = 28.0
+priv const JUMP_MS: u64 = 5000
+
+/// The player bar, `width` points wide and `PLAYER_HEIGHT` high, on the side bar colours of the theme.
+/// `send` turns what the user wants into a message of the app.
+///
+/// With the keyboard on the progress, Left and Right go 5 seconds back and on, Home and End to the
+/// start and the end, and Enter or Space play or pause.
+pub fn music_player<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    key: str,
+    m: controls.MusicPlayer,
+    words: controls.PlayerWords,
+    look: controls.Look,
+    width: f32,
+    send: |controls.PlayerAction| -> Msg,
+) {
+    let p = look.p
+    v.col(key, ui.Box { w: .Fixed(width), h: .Fixed(PLAYER_HEIGHT), style: v.style(ui.Style { bg: .Some(ink(p.side)) }) }) { mut v =>
+        v.row("line", ui.Box { h: .Fixed(look.d.line_width.to_f32()), style: v.style(ui.Style { bg: .Some(ink(p.line)) }) }) { mut _v => }
+        v.row("in", ui.Box { h: .Fill, align: .Center, gap: look.d.space.m.to_f32(), pad: ui.Insets.xy(PAD, 0.0) }) { mut v =>
+            if m.state is .Idle {
+                write(mut v, "idle", words.idle, look.text, look.d.text_size.body, p.side_quiet)
+                return
+            }
+            if m.can_play { play_button(mut v, m.state, words, look, send) }
+            let title_wide = std.f32.max(std.f32.min(TITLE_WIDE, width * 0.24), 80.0)
+            v.col("what", ui.Box { w: .Fixed(title_wide) }) { mut v =>
+                write_cut(mut v, "title", m.title, font(look.strong, look.d.text_size.body, 1.3), p.side_text, title_wide)
+                write_cut(mut v, "subtitle", m.subtitle, font(look.text, look.d.text_size.small, 1.3), p.side_quiet, title_wide)
+            }
+            if m.state is .Failed {
+                write(mut v, "problem", m.problem, look.text, look.d.text_size.small, problem_colour(p))
+                v.describe_live_polite()
+                return
+            }
+            if m.state is .Waiting {
+                write(mut v, "loading", words.loading, look.text, look.d.text_size.small, p.side_quiet)
+                v.describe_live_polite()
+            }
+            position(mut v, m, words, look, width, title_wide, send)
+        }
+    }
+}
+
+/// The colour of a problem on the bar: `bad`, unless the side bar of the theme swallows it.
+fn problem_colour(p: theme.Palette) -> u32 { if contrast(p.bad, p.side) >= 4.5 { p.bad } else { p.side_text } }
+
+/// The edge of the button, where the accent does not stand out from the side bar.
+fn button_edge(p: theme.Palette) -> Option<u32> {
+    if contrast(p.accent, p.side) < 3.0 { .Some(p.side_text) } else { .None }
+}
+
+priv fn play_button<Msg: std.Clone>(mut v: ui.View<Msg>, state: controls.Playback, words: controls.PlayerWords, look: controls.Look, send: |controls.PlayerAction| -> Msg) {
+    let p = look.p
+    let high = look.d.control_height.to_f32()
+    let (name, sign, action): (str, controls.Icon, controls.PlayerAction) = match state {
+        .Playing | .Waiting => (words.pause.clone(), .Pause, .Pause),
+        .Ended => (words.again.clone(), .Again, .Play),
+        .Idle | .Paused | .Failed => (words.play.clone(), .Play, .Play),
+    }
+    v.stack("play", ui.Box { w: .Fixed(high), h: .Fixed(high) }) { mut v =>
+        let edge = button_edge(p)
+        let style = v.style(ui.Style {
+            bg: .Some(ink(p.accent))
+            hover_bg: .Some(accent_moved(p, 0.12))
+            pressed_bg: .Some(accent_moved(p, 0.24))
+            border_w: 2.0
+            border: .Some(ink(edge ?? p.accent))
+            // Also the sign that it has the keyboard.
+            pressed_border: .Some(ink(if edge is .Some(_) { p.on_accent } else { p.side_text }))
+            radius: std.f32.min(look.d.corners.round.to_f32(), high / 2.0)
+            pad: ui.Insets.zero()
+        })
+        v.button_box("action", "", .Fill, .Fill, style, send(action))
+        v.describe_label(name)
+        v.col("sign", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            v.decorative()
+            icon(mut v, "icon", sign, 16.0, ink(p.on_accent))
+        }
+    }
+}
+
+// The time, the progress and the length.
+priv fn position<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    m: controls.MusicPlayer,
+    words: controls.PlayerWords,
+    look: controls.Look,
+    width: f32,
+    title_wide: f32,
+    send: |controls.PlayerAction| -> Msg,
+) {
+    let p = look.p
+    let small = look.d.text_size.small
+    let time = font(look.code, small, 1.3)
+    let now = std.num.min(m.position_ms, m.length_ms)
+    let (at, end) = (clock_text(now), clock_text(m.length_ms))
+    let gap = look.d.space.m.to_f32()
+    let used = PAD * 2.0 + title_wide + v.measure_text(at, time) + v.measure_text(end, time) + gap * 3.0
+        + (if m.can_play { look.d.control_height.to_f32() + gap } else { 0.0 })
+        + (if m.state is .Waiting { v.measure_text(words.loading, font(look.text, small, 1.3)) + gap } else { 0.0 })
+    let wide = std.f32.max(std.f32.floor(width - used), 40.0)
+    v.text("at", at, v.style(ui.Style { font: time, color: .Some(ink(p.side_text)) }))
+    v.stack("progress", ui.Box { w: .Fixed(wide), h: .Fixed(TRACK_AREA) }) { mut v =>
+        v.col("middle", ui.Box { h: .Fill, justify: .Center }) { mut v =>
+            v.decorative()
+            let round = look.d.corners.round.to_f32()
+            let style = v.style(ui.Style {
+                bg: .Some(ink(p.panel))
+                border: .Some(ink(p.side_text))
+                border_w: look.d.line_width.to_f32()
+                corners: if round * 2.0 >= TRACK_HIGH { .Capsule } else { .Rounded }
+                radius: std.f32.min(round, TRACK_HIGH / 2.0)
+                clip_children: true
+            })
+            v.stack("track", ui.Box { h: .Fixed(TRACK_HIGH), style }) { mut v =>
+                let part = if m.length_ms == 0 { 0.0 } else { now.to_f32() / m.length_ms.to_f32() }
+                let seconds = (m.position_ms % 1_000_000).to_f32() / 1000.0
+                v.canvas("fill", ui.Size { w: wide, h: TRACK_HIGH }) { mut c, _t =>
+                    draw_progress(mut c, look, wide * part, wide, TRACK_HIGH, seconds)
+                }
+            }
+        }
+        if m.can_seek && m.length_ms > 0 { seek(mut v, m.state, now, m.length_ms, words, look, send) }
+    }
+    v.text("end", end, v.style(ui.Style { font: time, color: .Some(ink(p.side_text)) }))
+}
+
+// A part without a look over the progress, which takes the mouse and the keyboard.
+priv fn seek<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    state: controls.Playback,
+    now: u64,
+    length: u64,
+    words: controls.PlayerWords,
+    look: controls.Look,
+    send: |controls.PlayerAction| -> Msg,
+) {
+    let clear = ui.Color.clear()
+    let style = v.style(ui.Style {
+        bg: .Some(clear)
+        hover_bg: .Some(clear)
+        pressed_bg: .Some(clear)
+        border_w: 2.0
+        border: .Some(clear)
+        // Also the sign that it has the keyboard.
+        pressed_border: .Some(ink(look.p.side_text))
+        radius: std.f32.min(look.d.corners.round.to_f32(), TRACK_AREA / 2.0)
+        pad: ui.Insets.zero()
+    })
+    let toggle: controls.PlayerAction = if state is .Playing || state is .Waiting { .Pause } else { .Play }
+    v.button_box("seek", "", .Fill, .Fill, style, send(toggle))
+    v.describe_label(words.position)
+    v.describe_range(now.to_f32() / 1000.0, 0.0, length.to_f32() / 1000.0, true, true)
+    v.on_drag(|e: ui.DragEvent| -> Option<Msg> {
+        if e.kind is .Cancel { return .None }
+        .Some(send(.Seek { ms: (ui.clamp01((e.x - e.rect.x) / e.rect.w).to_f64() * length.to_f64()).to_u64() }))
+    })
+    let back = send(.Seek { ms: if now > JUMP_MS { now - JUMP_MS } else { 0 } })
+    let on = send(.Seek { ms: std.num.min(now + JUMP_MS, length) })
+    v.on_key(.Left, ui.Mods {}, move back)
+    v.on_key(.Right, ui.Mods {}, move on)
+    v.on_key(.Home, ui.Mods {}, send(.Seek { ms: 0 }))
+    v.on_key(.End, ui.Mods {}, send(.Seek { ms: length }))
+}
+
+priv fn write<Msg>(mut v: ui.View<Msg>, key: str, text: str, face: u8, size: u32, colour: u32) {
+    v.text(key, text, v.style(ui.Style { font: font(face, size, 1.3), color: .Some(ink(colour)) }))
+}
+
+// One line, cut with "…" where it gets wider than `width`.
+priv fn write_cut<Msg>(mut v: ui.View<Msg>, key: str, text: str, f: ui.Font, colour: u32, width: f32) {
+    let line = text.replace("\n", " ")
+    let shown = if v.measure_text(line, f) <= width { move line } else { cut(mut v, line, f, width) }
+    v.text(key, shown, v.style(ui.Style { font: f, color: .Some(ink(colour)) }))
+}
+
+// The longest start of `text` that fits with "…" behind it.
+priv fn cut<Msg>(mut v: ui.View<Msg>, text: str, f: ui.Font, width: f32) -> str {
+    let (fits, too_long): (u64, u64) = (0, text.len())
+    while too_long - fits > 1 {
+        let middle = text.floor_char_boundary((fits + too_long) / 2)
+        // A character longer than one byte lies across the middle.
+        if middle <= fits { break }
+        if v.measure_text("${text[0..middle]}…", f) <= width { fits = middle } else { too_long = middle }
+    }
+    "${text[0..fits].trim()}…"
+}
+
+priv fn two_digits(n: u64) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+/// Milliseconds as minutes and seconds, with hours when there are any.
+fn clock_text(ms: u64) -> str {
+    let s = ms / 1000
+    let (hours, minutes, seconds) = (s / 3600, s / 60 % 60, s % 60)
+    if hours > 0 { "$hours:${two_digits(minutes)}:${two_digits(seconds)}" } else { "$minutes:${two_digits(seconds)}" }
+}

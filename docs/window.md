@@ -9,7 +9,7 @@ BloodTheme hands out Blood's window library `ui` to all apps, with our patch for
 
 ## Use it in your app
 
-The script [`ui.sh`](../ui.sh) puts `ui` and `theme` into the `build/` folder of an app. You cannot load `ui` with `blood pkg add`, because it needs the patch. A whole app that does the steps below is in [`window-test/app/`](../window-test/app).
+The script [`ui.sh`](../ui.sh) puts `ui`, `theme` and `controls` into the `build/` folder of an app. You cannot load `ui` with `blood pkg add`, because it needs the patch. A whole app that does the steps below is in [`window-test/app/`](../window-test/app).
 
 ### 1. Install what your system needs
 
@@ -46,7 +46,7 @@ It fills these folders. They belong to the script, which deletes and rewrites th
 
 | Folder | Content |
 |---|---|
-| `build/deps/` | `ui`, the packages it needs, and `theme` |
+| `build/deps/` | `ui`, the packages it needs, `theme` and [`controls`](../README.md#controls) |
 | `build/wgpu-*/` | Linux: [wgpu-native](#wgpu-native) |
 | `build/cc/clang` | Linux: calls Clang and tells it where wgpu-native is |
 
@@ -55,7 +55,7 @@ What a run checks and repairs:
 | What | How |
 |---|---|
 | `build/bloodtheme/` | Set back to the files of the commit on every run |
-| `theme` | Copied again on every run |
+| `theme`, `controls` | Copied again on every run |
 | `ui`, the packages it needs, wgpu-native | Compared with a hash that was taken when they were installed, and installed again when a file was changed, added or removed |
 | `build/cc/clang` | Written again when it differs |
 
@@ -71,7 +71,7 @@ In `workspace.blood`, your own packages come first, then these:
 Workspace {
     members: ["window",
         "build/deps/abi", "build/deps/color", "build/deps/gpu", "build/deps/motion", "build/deps/ui", "build/deps/ui/authority", "build/deps/ui/doc", "build/deps/ui/handoff", "build/deps/ui/render_plan", "build/deps/ui/tokens",
-        "build/deps/theme"]
+        "build/deps/theme", "build/deps/controls"]
     toolchain: "0.0.26"
 }
 ```
@@ -82,9 +82,11 @@ In the `package.blood` of a package that opens a window, `allow_ffi: true` allow
 Package {
     name: "window"
     caps: [.Env, .Stdio]
-    deps: [Dep { name: "ui", allow_ffi: true }, Dep { name: "theme" }]
+    deps: [Dep { name: "ui", allow_ffi: true }, Dep { name: "theme" }, Dep { name: "controls", allow_ffi: true }]
 }
 ```
+
+`theme` and `controls` are only needed where you use them. An app without `controls` leaves it out of both files.
 
 Do not also load a package that brings its own `ui`. That does not work next to the `ui` of the workspace.
 

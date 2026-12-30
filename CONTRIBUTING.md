@@ -40,6 +40,8 @@ A new Blood version needs a new `toolchain` in `workspace.blood` and new checksu
 
 Change `stylesheet/themes.css` only with the command under "Add a theme". A test fails when it is out of date. `example/` uses Blood's `ui` library, which is pinned in `package.lock`; run `blood pkg lock` after a new Blood version.
 
+A control in `controls/` takes every colour, size and corner from the theme, works with the keyboard and has names for screen readers. It only draws and returns what the user wants. In this repository it gets `ui` from Blood; `ui.sh` changes its `package.blood` so that it uses the `ui` of the app.
+
 The package in `theme/` keeps `caps: []`, no dependencies and no use of `ui`, so that every app can load it. Add a test for what you add or fix.
 
 ## Fonts

@@ -1,5 +1,5 @@
 Workspace {
-    members: ["theme", "stylesheet", "example"]
+    members: ["theme", "controls", "stylesheet", "example"]
     // Pins the compiler version. setup.sh reads this line, too.
     toolchain: "0.0.26"
 }

@@ -1,0 +1,58 @@
+/// What a control takes from the chosen theme.
+namespace controls
+
+/// A theme in one mode, with the face slots the app loaded its fonts into.
+pub struct Look {
+    /// The colours of the mode.
+    pub p: theme.Palette
+    /// Sizes, corners, fonts and movement.
+    pub d: theme.Design
+    /// Face slot of normal text, or 0 for the font of the window.
+    pub text: u8 = 0
+    /// Face slot of labels and titles (`design.fonts.small_heading`).
+    pub strong: u8 = 0
+    /// Face slot of times (`design.fonts.code`).
+    pub code: u8 = 0
+    /// Nothing moves that does not have to.
+    pub less_motion: bool = false
+}
+
+/// The look of `t` in light or dark. Set the face slots on the result if the app loaded the fonts.
+///
+/// ```blood
+/// let look = controls.Look.of(theme.find(settings.theme), settings.light)
+/// ```
+pub fn Look.of(t: theme.Theme, light: bool) -> controls.Look {
+    controls.Look { p: if light { t.light } else { t.dark }, d: t.design.clone() }
+}
+
+/// A theme colour (`0xRRGGBB`) as an opaque colour of `ui`.
+fn ink(rgb: u32) -> ui.Color { ui.Color.from_rgb(rgb, 1.0) }
+
+/// The font of the face `face` in `size` points, with lines `line` times as high as the letters.
+fn font(face: u8, size: u32, line: f32) -> ui.Font {
+    let points = size.to_f32()
+    ui.Font { face, explicit_face: face != 0, size_pt: points, line_height: points * line }
+}
+
+// `ui.Color` holds linear light, so this is the relative luminance of WCAG.
+priv fn luminance(rgb: u32) -> f32 {
+    let c = ink(rgb)
+    0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+}
+
+/// The contrast of two colours as WCAG counts it, from 1 to 21.
+fn contrast(a: u32, b: u32) -> f32 {
+    let (x, y) = (luminance(a), luminance(b))
+    (std.f32.max(x, y) + 0.05) / (std.f32.min(x, y) + 0.05)
+}
+
+/// `a` moved `part` of the way to `b`.
+fn mix(a: u32, b: u32, part: f32) -> ui.Color { ink(a).mix_srgb(ink(b), part) }
+
+/// The colour of the accent while the mouse is on it or presses it: moved away from the text on it, or
+/// towards that text where the accent already is at the end.
+fn accent_moved(p: theme.Palette, part: f32) -> ui.Color {
+    let far: u32 = if contrast(p.on_accent, 0xffffff) > contrast(p.on_accent, 0x000000) { 0xffffff } else { 0x000000 }
+    mix(p.accent, if contrast(p.accent, far) < 1.9 { p.on_accent } else { far }, part)
+}

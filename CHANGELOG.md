@@ -10,6 +10,8 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Added
 
+- The package `controls` with a music player bar in the look of every theme. `ui.sh` brings it to apps.
+- `corners.round` in every theme, and `--radius-round` in the CSS file, for switches, thin bars and round buttons.
 - Every theme now has sizes for text, spacing and corners, line widths, shadows, control heights and movement, also as CSS custom properties.
 - The fonts of every theme with their licences in `theme/fonts/`, `theme.heading_font` for headings with letters that a font lacks, and an example that loads the fonts into a window.
 - `ui.sh`, which puts Blood's window library `ui`, with a patch for text and input methods on Linux, and `theme` into the build folder of an app. [The guide](docs/window.md) says what an app has to do.

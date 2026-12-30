@@ -47,7 +47,7 @@ A `theme.Theme` has `id`, `name`, `about`, `dark`, `light`, `dark_shadows`, `lig
 | `line_height` | in percent of the text size: `155` is 1.55 |
 | `heading_weight`, `small_heading_weight` | weight of large and of small headings |
 | `space` | distances `xs`, `s`, `m`, `l`, `xl`; `s` is the basic unit of the theme |
-| `corners` | `small`, `medium`, `large`. `medium` is the `radius` of the palette |
+| `corners` | `small`, `medium`, `large`. `medium` is the `radius` of the palette. `round` is for switches, thin bars and round buttons: 999 means fully round, and the square themes have a small radius |
 | `line_width`, `card_line` | width of borders, and whether a card has one |
 | `control_height` | height of buttons and fields. On touch screens use at least 44 |
 | `motion` | `press_ms`, `switch_ms`, `open_ms`, `move_ms`, `curve`, `open_distance`, `press_scale` |
@@ -71,6 +71,29 @@ let design = theme.Design { control_height: 56, ..t.design }
 ### Edges in `accent_text`
 
 Some accents, such as the orange of Rescue, are too pale to stand alone on a light surface. So **in every theme**, draw an edge in `accent_text` around switches that are on, progress bars, focus rings and the frame of a selected item. On the side bar, draw that edge in `side_text` instead: there `accent_text` can be invisible.
+
+## Controls
+
+The package [`controls/`](controls) has ready controls for Blood's window library in the look of the chosen theme, with `caps: []`. An app gets it with [`ui.sh`](ui.sh), together with `ui` and `theme` ([the guide](docs/window.md)). `blood pkg add` does not work for it.
+
+So far it has the music player bar: play or pause, what is playing, the time, the progress of the theme and the length. It only draws and says what the user wants. Playing sound stays in the app.
+
+```blood
+let look = controls.Look.of(theme.find(settings.theme), settings.light)
+let song = controls.MusicPlayer { state: .Playing, title: s.title.clone(), subtitle: s.artist.clone(), position_ms: s.position, length_ms: s.length }
+controls.music_player(mut v, "player", song, controls.PlayerWords {}, look, width) { action => .Player { action } }
+```
+
+| Part | What it does |
+|---|---|
+| `controls.MusicPlayer` | what the bar shows. `state` is `.Idle`, `.Playing`, `.Paused`, `.Waiting`, `.Ended` or `.Failed` |
+| `controls.PlayerAction` | what the user wants: `.Play`, `.Pause` or `.Seek { ms }` |
+| `controls.PlayerWords` | the words of the bar, in English unless you set them |
+| `controls.Look` | the theme in one mode, the face slots of the loaded fonts, and `less_motion` |
+| `controls.PLAYER_HEIGHT` | the bar is 72 points high, and as wide as you say |
+| `controls.icon` | the play, pause and play again signs |
+
+The button and the progress work with the mouse and the keyboard. On the progress, Left and Right go 5 seconds back and on, Home and End to the start and the end. A key that plays or pauses from anywhere, such as Space, belongs to your app. The waves move when you give the bar a new `position_ms`, so they stand still while nothing plays.
 
 ## With Blood's window library
 
