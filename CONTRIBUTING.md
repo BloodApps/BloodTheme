@@ -29,7 +29,7 @@ A new Blood version needs a new `toolchain` in `workspace.blood` and new checksu
 
 ## Checks
 
-`./check.sh` runs the same checks as CI, which runs it on Linux, macOS and Windows. It fails if:
+`./check.sh` runs the same checks as CI, which runs it on Linux and Windows (macOS is [left out for now](https://github.com/BloodApps/BloodApps.github.io/issues/44)). It fails if:
 
 - a `.blood` file has an error or belongs to no package in `workspace.blood`
 - a `package.blood` has no `caps`
