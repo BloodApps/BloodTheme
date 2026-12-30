@@ -49,7 +49,7 @@ pub enum FilterAction {
     Pick { menu: u64, option: Option<u64> },
     /// Turn a switch on or off.
     Toggle { toggle: u64 },
-    /// Move the keyboard to the line below or above in the open menu.
+    /// Move the keyboard to the line below or above in the open menu: Up, Down, Tab or Shift+Tab.
     Step { down: bool },
 }
 
@@ -66,7 +66,7 @@ pub const FILTER_SEARCH_WIDE: f32 = 230.0
 priv const CHIP_MOST: f32 = 180.0
 // Room for the sign of a menu and the space before it.
 priv const CHIP_SIGN: f32 = 24.0
-/// The widest a menu gets, and the narrowest.
+// The narrowest a menu gets, and the widest.
 priv const MENU: (f32, f32) = (200.0, 320.0)
 
 /// The `ui` id of the search field of the bar `key`. `scope` is `v.scope_id()` where the bar is
@@ -83,6 +83,12 @@ pub fn filter_toggle_id(scope: ui.Id, key: str, ix: u64) -> ui.Id { scope.child(
 /// The `ui` id of a line in the open menu `key`: 0 is "All", then the options from 1. `scope` is
 /// `v.scope_id()` where the menu is drawn.
 pub fn filter_item_id(scope: ui.Id, key: str, ix: u64) -> ui.Id { scope.child(key).child("place").child("panel").child("list").child("item$ix").child("action") }
+
+/// The `ui` id of the list in the open menu `key`, as `filter_item_id`. It scrolls where the menu
+/// has more lines than the window has room for. `ui` does not scroll it to a line that gets the
+/// keyboard, and leaves a line out of sight without the keyboard. So an app that moves the keyboard
+/// scrolls this list first: `ui.Scene.scroll_range_of` and `scroll_by` of the scene's `eph`.
+pub fn filter_list_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("place").child("panel").child("list") }
 
 /// The bar, `width` points wide. In one line where everything fits, otherwise with the search field
 /// above the chips.
@@ -133,7 +139,7 @@ priv fn chips<Msg>(mut v: ui.View<Msg>, f: controls.Filters, words: controls.Fil
     v.row("chips", ui.Box { h: .Fixed(look.d.control_height.to_f32()), gap, align: .Center }) { mut v =>
         for i in 0..f.menus.len() {
             let wide = std.f32.floor(wants[i] * shrink)
-            menu_chip(mut v, "menu$i", f.menus[i], words, look, wide, inside, f.open == .Some(i), send(.Open { menu: i }))
+            menu_chip(mut v, "menu$i", f.menus[i], words, look, wide, inside, send(.Open { menu: i }))
         }
         for i in 0..f.toggles.len() {
             let wide = std.f32.floor(wants[f.menus.len() + i] * shrink)
@@ -199,7 +205,7 @@ priv fn chip_style<Msg>(mut v: ui.View<Msg>, look: controls.Look, on: bool) -> u
     })
 }
 
-priv fn menu_chip<Msg>(mut v: ui.View<Msg>, key: str, m: controls.FilterMenu, words: controls.FilterWords, look: controls.Look, width: f32, pad: f32, open: bool, move msg: Msg) {
+priv fn menu_chip<Msg>(mut v: ui.View<Msg>, key: str, m: controls.FilterMenu, words: controls.FilterWords, look: controls.Look, width: f32, pad: f32, move msg: Msg) {
     let p = look.p
     let on = m.chosen is .Some(at) && at < m.options.len()
     let text = font(look.strong, look.d.text_size.body, 1.3)
@@ -209,7 +215,6 @@ priv fn menu_chip<Msg>(mut v: ui.View<Msg>, key: str, m: controls.FilterMenu, wo
         let style = chip_style(mut v, look, on)
         v.button_box("action", "", .Fill, .Fill, style, move msg)
         v.describe_label("${m.label}: ${if on { shown(m) } else { words.all.clone() }}")
-        if open { v.describe(ui.EXPANDED, "") }
         v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, gap: 8.0, pad: ui.Insets.xy(pad, 0.0) }) { mut v =>
             v.decorative()
             v.row("label", ui.Box { w: .Fixed(room) }) { mut v => write_cut(mut v, "text", shown(m), text, colour, room) }
@@ -235,10 +240,16 @@ priv fn toggle_chip<Msg>(mut v: ui.View<Msg>, key: str, t: controls.FilterToggle
 }
 
 /// The open menu of `f`, over the whole window. Draw it in the `v.stack` that holds the whole
-/// window, after everything else, so that it lies on top. `at` is where the button of the menu is (`filter_menu_id` and `ui.Scene.rect_of` tell), and
-/// `window` the size of the window. A press beside the menu closes it, as Escape does. Up and Down
-/// send `Step`, so the app can move the keyboard from line to line with `filter_item_id`. Draws
-/// nothing while no menu is open.
+/// window, after everything else, so that it lies on top. `window` is the size of the window.
+///
+/// `at` is where the button of the menu is: `ui.Scene.rect_of` of `filter_menu_id`, so the app
+/// needs a window loop of its own with a `ui.Scene`. While `at` has no width, because the place is
+/// not known yet, and while no menu is open, nothing is drawn.
+///
+/// A press beside the menu closes it, as Escape does. The app moves the keyboard: it gives it to a
+/// line (`filter_item_id`) when the menu opens, and back to the button when it closes. Up, Down,
+/// Tab and Shift+Tab send `Step` with the direction; which line has the keyboard,
+/// `ui.Scene.focused` tells.
 pub fn filter_menu<Msg>(
     mut v: ui.View<Msg>,
     key: str,
@@ -250,7 +261,7 @@ pub fn filter_menu<Msg>(
     send: |move controls.FilterAction| -> Msg,
 ) {
     let .Some(open) = f.open else { return }
-    if open >= f.menus.len() { return }
+    if open >= f.menus.len() || at.w <= 0.0 { return }
     let p = look.p
     let m = f.menus[open]
     let line = look.d.line_width.to_f32()
@@ -260,20 +271,32 @@ pub fn filter_menu<Msg>(
     let longest = v.measure_text(words.all, text)
     for option in m.options { longest = std.f32.max(longest, v.measure_text(option, text)) }
     let (least, most) = MENU
-    let wide = std.f32.min(std.f32.max(std.f32.max(std.f32.ceil(longest) + 64.0, least), at.w), most)
+    let fits = std.f32.max(window.w - 16.0, 1.0)
+    let wide = std.f32.min(std.f32.min(std.f32.max(std.f32.max(std.f32.ceil(longest) + 64.0, least), at.w), most), fits)
     let count = m.options.len() + 1
     // Below the button, or above it where there is more room.
     let below = window.h - at.y - at.h - 12.0
     let above = at.y - 12.0
     let full = step * count.to_f32() + around * 2.0
     let down = full <= below || below >= above
-    let high = std.f32.max(std.f32.min(full, if down { below } else { above }), step + around * 2.0)
+    let room = if down { below } else { above }
+    // Where not all lines fit, the last one shows only in half, so that it is seen that there are more.
+    let cut = std.f32.floor((room - around * 2.0) / step - 0.5) * step + step / 2.0 + around * 2.0
+    let wanted = if full <= room { full } else { std.f32.max(cut, step + around * 2.0) }
+    // A very low window gets what it has.
+    let high = std.f32.min(wanted, std.f32.max(window.h - 8.0, 1.0))
     let left = std.f32.max(std.f32.min(at.x, window.w - wide - 8.0), 8.0)
-    let top = if down { at.y + at.h + 4.0 } else { std.f32.max(at.y - high - 4.0, 4.0) }
+    let under = std.f32.min(at.y + at.h + 4.0, window.h - high - 4.0)
+    let top = std.f32.max(if down { under } else { at.y - high - 4.0 }, 4.0)
+    // A choice that is not in the list counts as none, as on the button.
+    let chosen: Option<u64> = if m.chosen is .Some(i) && i < m.options.len() { m.chosen } else { Option.None }
     v.stack(key, ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { overlay: true, blocks_input: true }) }) { mut v =>
         v.key(.Escape, ui.Mods {}, send(.Close))
         v.key(.Up, ui.Mods {}, send(.Step { down: false }))
         v.key(.Down, ui.Mods {}, send(.Step { down: true }))
+        // Tab moves like Down. Left to `ui`, it would also stop at the area behind the menu.
+        v.key(.Tab, ui.Mods {}, send(.Step { down: true }))
+        v.key(.Tab, ui.Mods { shift: true }, send(.Step { down: false }))
         v.rect("behind", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { bg: .Some(ui.Color.clear()), pad: ui.Insets.zero() }) })
         v.on_click(send(.Close))
         v.decorative()
@@ -291,7 +314,7 @@ pub fn filter_menu<Msg>(
                 v.scroll("list", ui.Box { h: .Fill }) { mut v =>
                     for ix in 0..count {
                         let (name, option): (str, Option<u64>) = if ix == 0 { (words.all.clone(), .None) } else { (m.options[ix - 1].clone(), .Some(ix - 1)) }
-                        let on = m.chosen == option
+                        let on = chosen == option
                         menu_line(mut v, "item$ix", name, on, look, wide - around * 2.0, send(.Pick { menu: open, option }))
                     }
                 }

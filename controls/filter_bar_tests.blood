@@ -13,6 +13,8 @@ priv struct Sifter {
     at: ui.Rect = ui.Rect.zero()
     wide: f32 = 900.0
     high: f32 = 500.0
+    /// A place for the menu that the test sets itself, in place of the button's.
+    fixed: bool = false
 }
 
 // An app's window: a stack that holds the page and, over it, the open menu.
@@ -71,7 +73,7 @@ priv fn Window.turn(mut c: Window, mut s: Sifter) {
         c.w.invalidate()
         let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, draw_sifter)
         // The app notes where the button of the open menu is.
-        if s.f.open is .Some(ix) {
+        if s.f.open is .Some(ix) && !s.fixed {
             if c.w.rect_of(controls.filter_menu_id(page(), "filters", ix)) is .Some(r) { s.at = r }
         }
     }
@@ -207,9 +209,9 @@ test "the keyboard reaches the field, every menu and every switch, and shows whe
 
 test "the bar stays inside its width, in one line or two, in every theme" {
     for t in theme.all() {
-        for wide in [420.0f32, 560.0, 700.0, 900.0, 1400.0] {
+        for (light, wide) in [(false, 420.0f32), (false, 560.0), (false, 700.0), (false, 900.0), (false, 1400.0), (true, 560.0), (true, 900.0)] {
             let s = sifter()
-            s.look = controls.Look.of(t, false)
+            s.look = controls.Look.of(t, light)
             s.wide = wide
             s.f.menus[0].chosen = .Some(1)
             s.f.menus[1].label = "Ein sehr langer Name eines Filters, der nicht hineinpasst"
@@ -242,14 +244,116 @@ test "where the chips would not fit, they get narrower before a text is cut" {
     assert free - after <= less * 3.0 + 3.0
 }
 
-test "an open menu stays inside the window, also near its edges" {
+// A menu of twenty lines below "All", opened.
+priv fn long_menu() -> Sifter {
     let s = sifter()
-    s.high = 200.0
-    s.wide = 420.0
-    let c = open_window(mut s)
-    c.click(mut s, chip(1))
-    for ix in 0..3u64 {
-        let r = c.rect(line(ix))
-        assert r.x >= 0.0 && r.x + r.w <= s.wide
+    let options: Vec<str> = []
+    for i in 0..20u64 { options.push("Line $i") }
+    s.f.menus[0] = controls.FilterMenu { label: "Band", options }
+    s.high = 300.0
+    s
+}
+
+// Whether all of `r` is inside a window as large as that of `s`.
+priv fn inside_window(s: Sifter, r: ui.Rect) -> bool { r.x >= 0.0 && r.y >= 0.0 && r.x + r.w <= s.wide && r.y + r.h <= s.high }
+
+priv fn panel() -> ui.Id { ui.Id.root().child("root").child("menu").child("place").child("panel") }
+
+// How many signs are drawn.
+priv fn canvases(w: ui.Scene<SiftMsg>) -> u64 { w.slab.v.decl.canvases.len() }
+
+priv fn list() -> ui.Id { controls.filter_list_id(ui.Id.root().child("root"), "menu") }
+
+test "an open menu stays inside the window, at its right edge and in a low or narrow one" {
+    let places: [(f32, f32, f32, f32); 6] = [
+        // Window wide and high, and where the button is.
+        (900.0, 500.0, 860.0, 8.0),
+        (900.0, 500.0, 0.0, 460.0),
+        (900.0, 90.0, 100.0, 8.0),
+        (900.0, 90.0, 100.0, 50.0),
+        (300.0, 500.0, 100.0, 8.0),
+        (240.0, 120.0, 200.0, 40.0),
+    ]
+    for (wide, high, x, y) in places {
+        let s = long_menu()
+        s.f.menus[0].options.push("A line with a very long text that no narrow window can hold")
+        s.wide = wide
+        s.high = high
+        s.fixed = true
+        s.at = ui.Rect { x, y, w: 80.0, h: 36.0 }
+        s.f.open = .Some(0)
+        let c = open_window(mut s)
+        let r = c.rect(panel())
+        assert inside_window(s, r)
+        assert r.h > 0.0 && r.w > 0.0
     }
+}
+
+test "the menu opens above its button where there is no room below" {
+    let s = sifter()
+    s.fixed = true
+    s.at = ui.Rect { x: 100.0, y: 440.0, w: 120.0, h: 36.0 }
+    s.f.open = .Some(0)
+    let c = open_window(mut s)
+    let r = c.rect(panel())
+    assert r.y + r.h <= s.at.y
+    assert inside_window(s, r)
+}
+
+test "a menu whose place is not known yet is not drawn" {
+    let s = sifter()
+    s.fixed = true
+    s.f.open = .Some(0)
+    let c = open_window(mut s)
+    assert c.w.rect_of(line(0)) is .None
+}
+
+test "a long menu shows half a line, and the app can scroll to a line and give it the keyboard" {
+    let s = long_menu()
+    let c = open_window(mut s)
+    c.click(mut s, chip(0))
+    let step = s.look.d.control_height.to_f32()
+    let seen = c.rect(list()).h
+    let half = seen / step - std.f32.floor(seen / step)
+    assert half > 0.4 && half < 0.6
+    let last = c.rect(line(20))
+    let .Some(range) = c.w.scroll_range_of(list()) else { assert false; return }
+    let by = last.y + last.h - (c.rect(list()).y + seen)
+    assert c.w.eph.scroll_by(list(), by, range.most, c.w.now_ns)
+    c.turn(mut s)
+    c.send(mut s, .Focus { id: line(20) })
+    assert c.w.focused() == line(20)
+}
+
+test "only the chosen line is marked, and a choice that is not in the list counts as none" {
+    let s = sifter()
+    s.f.menus[0].chosen = .Some(2)
+    let c = open_window(mut s)
+    c.click(mut s, chip(0))
+    // The two buttons have their sign, and one line has the mark.
+    assert canvases(c.w) == 3
+    for ix in 0..4u64 {
+        let on = ix == 3
+        assert c.heard(line(ix)).contains("checked") == on
+    }
+    c.key(mut s, .Escape)
+    s.f.menus[0].chosen = .Some(9)
+    c.turn(mut s)
+    assert c.heard(chip(0)).contains("Source: All")
+    c.click(mut s, chip(0))
+    assert c.heard(line(0)).contains("checked")
+}
+
+test "Tab in an open menu asks the app to move, and never reaches the area behind it" {
+    let s = sifter()
+    let c = open_window(mut s)
+    c.click(mut s, chip(0))
+    c.send(mut s, .Focus { id: line(0) })
+    let before = s.got.len()
+    c.key(mut s, .Tab)
+    c.send(mut s, .Key { key: .Tab, mods: ui.Mods { shift: true } })
+    assert c.w.focused() == line(0)
+    let steps: Vec<bool> = []
+    for i in before..s.got.len() { if s.got[i] is .Step { down } { steps.push(down) } }
+    assert steps.len() == 2 && steps[0] && !steps[1]
 }
