@@ -7,3 +7,42 @@ test "writes a colour as CSS hex" {
 test "keeps leading zeros" {
     assert hex(0x00000a) == "#00000a"
 }
+
+test "lists the seven themes, Vein first" {
+    let ids = all().map { t => t.id.clone() }
+    assert std.text.join(ids, " ") == "vein arterial plasma oxygen monitor xray rescue"
+}
+
+test "gives every theme a name and a sentence about it" {
+    for t in all() {
+        assert !t.name.is_empty()
+        assert t.about.ends_with(".")
+    }
+}
+
+test "finds a theme by its id" {
+    assert find("oxygen").name == "Oxygen"
+}
+
+test "falls back to Vein for an unknown id" {
+    assert find("no-such-theme").id == "vein"
+    assert find("").id == "vein"
+    assert find("Oxygen").id == "vein"
+}
+
+test "keeps the palette of Rescue exactly" {
+    let t = find("rescue")
+    assert t.dark.bg == 0x000000
+    assert t.dark.side == 0x14213d
+    assert t.dark.accent == 0xfca311
+    assert t.dark.text == 0xe5e5e5
+    assert t.dark.side_text == 0xffffff
+}
+
+test "keeps BloodRunner's look as Vein" {
+    let t = find("vein")
+    assert t.dark.bg == 0x141413
+    assert t.dark.accent == 0xe01e37
+    assert t.dark.radius == 12
+    assert t.light.radius == 12
+}

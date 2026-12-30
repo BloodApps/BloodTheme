@@ -1,8 +1,382 @@
-/// Shared colour themes for apps. The themes themselves are planned, see issue #2.
+/// Shared colour themes for apps: `theme.all()` lists them, `theme.find(id)` picks one.
+///
+/// Every theme has a dark and a light `theme.Palette`. Colours are written as `0xRRGGBB`,
+/// which `theme.hex` turns into CSS. Some accents, such as the orange of Rescue, are too pale
+/// to stand alone on light surfaces. So in every theme, draw an edge in `accent_text` around
+/// switches that are on, progress bars, focus rings and the frame of a selected item.
 namespace theme
+
+/// The colours and the corner radius of a theme in one mode (dark or light).
+@derive(Copy, Eq, Show) pub struct Palette {
+    /// Corner radius in pixels.
+    radius: u32,
+    /// Background of the window.
+    bg: u32,
+    /// Background of the side bar.
+    side: u32,
+    /// Text on the side bar.
+    side_text: u32,
+    /// Less important text on the side bar.
+    side_quiet: u32,
+    /// Background of panels and cards.
+    panel: u32,
+    /// A marked or hovered area.
+    raised: u32,
+    /// Borders and dividers.
+    line: u32,
+    /// Normal text.
+    text: u32,
+    /// Less important text.
+    quiet: u32,
+    /// Fill of the main button and other accents.
+    accent: u32,
+    /// Text on `accent`.
+    on_accent: u32,
+    /// The accent as text or edge on a surface.
+    accent_text: u32,
+    /// Status: success.
+    ok: u32,
+    /// Status: warning.
+    warn: u32,
+    /// Status: error.
+    bad: u32,
+}
+
+/// A theme that a user can choose.
+pub struct Theme {
+    /// Stable name to save in settings, such as `"vein"`.
+    id: str,
+    /// Name to show to people.
+    name: str,
+    /// One sentence about the look.
+    about: str,
+    dark: Palette,
+    light: Palette,
+}
+
+/// All themes in the order to offer them. The first one, Vein, is the default.
+pub fn all() -> Vec<Theme> {
+    [vein(), arterial(), plasma(), oxygen(), monitor(), xray(), rescue()]
+}
+
+/// The theme with this `id`. An unknown id, for example from old settings, leads to Vein.
+pub fn find(id: str) -> Theme {
+    for t in move all() {
+        if t.id == id { return t }
+    }
+    vein()
+}
 
 /// The colour `rgb` (`0xRRGGBB`) as CSS writes it: `#rrggbb`, in lower case.
 pub fn hex(rgb: u32) -> str requires rgb <= 0xffffff {
     let bytes: [u8; 3] = [((rgb >> 16) & 0xff).to_u8(), ((rgb >> 8) & 0xff).to_u8(), (rgb & 0xff).to_u8()]
     "#${std.enc.hex_str(bytes)}"
+}
+
+priv fn vein() -> Theme {
+    Theme {
+        id: "vein",
+        name: "Vein",
+        about: "Anthracite and blood red, the look of BloodRunner, and the default.",
+        dark: Palette {
+            radius: 12,
+            bg: 0x141413,
+            side: 0x181817,
+            side_text: 0xecebe8,
+            side_quiet: 0xa3a19a,
+            panel: 0x1e1d1c,
+            raised: 0x2d2c29,
+            line: 0x3b3a36,
+            text: 0xecebe8,
+            quiet: 0xa3a19a,
+            accent: 0xe01e37,
+            on_accent: 0xffffff,
+            accent_text: 0xff6b78,
+            ok: 0x5fbf8a,
+            warn: 0xe3b05a,
+            bad: 0xf0843c,
+        },
+        light: Palette {
+            radius: 12,
+            bg: 0xffffff,
+            side: 0xffffff,
+            side_text: 0x0f0f0f,
+            side_quiet: 0x636363,
+            panel: 0xffffff,
+            raised: 0xfbdfe2,
+            line: 0xd6d6d6,
+            text: 0x0f0f0f,
+            quiet: 0x636363,
+            accent: 0xd81a33,
+            on_accent: 0xffffff,
+            accent_text: 0xb3122a,
+            ok: 0x1a7044,
+            warn: 0x855600,
+            bad: 0xa8430c,
+        },
+    }
+}
+
+priv fn arterial() -> Theme {
+    Theme {
+        id: "arterial",
+        name: "Arterial",
+        about: "Strong red on every surface, with a blood red side bar in light mode.",
+        dark: Palette {
+            radius: 10,
+            bg: 0x2a060d,
+            side: 0x1f0409,
+            side_text: 0xffece6,
+            side_quiet: 0xe0a9a4,
+            panel: 0x3a0a14,
+            raised: 0x52101e,
+            line: 0x6d1a2b,
+            text: 0xffece6,
+            quiet: 0xe0a9a4,
+            accent: 0xff5264,
+            on_accent: 0x1f0409,
+            accent_text: 0xff969c,
+            ok: 0x8fd19a,
+            warn: 0xf2cd78,
+            bad: 0xffae6b,
+        },
+        light: Palette {
+            radius: 10,
+            bg: 0xfde7e3,
+            side: 0xb80d25,
+            side_text: 0xffffff,
+            side_quiet: 0xffd9d4,
+            panel: 0xffffff,
+            raised: 0xfbd0cb,
+            line: 0xeeb0aa,
+            text: 0x2a060d,
+            quiet: 0x7d3a3f,
+            accent: 0xd0112b,
+            on_accent: 0xffffff,
+            accent_text: 0xa80a20,
+            ok: 0x2c6128,
+            warn: 0x7a4a00,
+            bad: 0x943400,
+        },
+    }
+}
+
+priv fn plasma() -> Theme {
+    Theme {
+        id: "plasma",
+        name: "Plasma",
+        about: "The warm honey yellow of the BloodApps website, with round corners.",
+        dark: Palette {
+            radius: 18,
+            bg: 0x1d1508,
+            side: 0x241a0a,
+            side_text: 0xf8edd0,
+            side_quiet: 0xc4ae7c,
+            panel: 0x2b200e,
+            raised: 0x3a2c14,
+            line: 0x4d3b1c,
+            text: 0xf8edd0,
+            quiet: 0xc4ae7c,
+            accent: 0xf2cd78,
+            on_accent: 0x2a060d,
+            accent_text: 0xf2cd78,
+            ok: 0xa3c76a,
+            warn: 0xf0a44a,
+            bad: 0xff8a70,
+        },
+        light: Palette {
+            radius: 18,
+            bg: 0xf8dfa0,
+            side: 0xf2cd78,
+            side_text: 0x2a060d,
+            side_quiet: 0x6b3318,
+            panel: 0xfffdf8,
+            raised: 0xfbeed3,
+            line: 0xd9ad4e,
+            text: 0x2a060d,
+            quiet: 0x6b3318,
+            accent: 0x96091c,
+            on_accent: 0xffffff,
+            accent_text: 0x96091c,
+            ok: 0x2c6128,
+            warn: 0x744600,
+            bad: 0x943000,
+        },
+    }
+}
+
+priv fn oxygen() -> Theme {
+    Theme {
+        id: "oxygen",
+        name: "Oxygen",
+        about: "Cool blue for people who want no red around them.",
+        dark: Palette {
+            radius: 14,
+            bg: 0x0a1622,
+            side: 0x0d1c2b,
+            side_text: 0xe4f1fb,
+            side_quiet: 0x93b4cf,
+            panel: 0x11263a,
+            raised: 0x1a354e,
+            line: 0x25486a,
+            text: 0xe4f1fb,
+            quiet: 0x93b4cf,
+            accent: 0x4fb3ff,
+            on_accent: 0x05101a,
+            accent_text: 0x7cc6ff,
+            ok: 0x6fd3a5,
+            warn: 0xebc06a,
+            bad: 0xff948b,
+        },
+        light: Palette {
+            radius: 14,
+            bg: 0xeaf4fc,
+            side: 0xcfe4f5,
+            side_text: 0x0c2233,
+            side_quiet: 0x3d5b73,
+            panel: 0xffffff,
+            raised: 0xd6e9f8,
+            line: 0xa9c9e1,
+            text: 0x0c2233,
+            quiet: 0x3d5b73,
+            accent: 0x0b62a8,
+            on_accent: 0xffffff,
+            accent_text: 0x0b5a9b,
+            ok: 0x1b6a45,
+            warn: 0x785000,
+            bad: 0xa5301f,
+        },
+    }
+}
+
+priv fn monitor() -> Theme {
+    Theme {
+        id: "monitor",
+        name: "Monitor",
+        about: "The heart monitor: a green trace on black, or pink ECG paper in light mode.",
+        dark: Palette {
+            radius: 3,
+            bg: 0x000000,
+            side: 0x050a07,
+            side_text: 0xd6ffe4,
+            side_quiet: 0x7fbf98,
+            panel: 0x0a120d,
+            raised: 0x12241a,
+            line: 0x1f4a32,
+            text: 0xd6ffe4,
+            quiet: 0x7fbf98,
+            accent: 0x2fe37c,
+            on_accent: 0x00150a,
+            accent_text: 0x2fe37c,
+            ok: 0x2fe37c,
+            warn: 0xffd23f,
+            bad: 0xff6b6b,
+        },
+        light: Palette {
+            radius: 3,
+            bg: 0xfff1ee,
+            side: 0xffe0da,
+            side_text: 0x17130f,
+            side_quiet: 0x6a4a45,
+            panel: 0xfffaf8,
+            raised: 0xffd5ce,
+            line: 0xf3a79c,
+            text: 0x17130f,
+            quiet: 0x6a4a45,
+            accent: 0x1b1b1b,
+            on_accent: 0xffffff,
+            accent_text: 0xb02a1c,
+            ok: 0x1f6a3c,
+            warn: 0x7a4a00,
+            bad: 0xa32a10,
+        },
+    }
+}
+
+priv fn xray() -> Theme {
+    Theme {
+        id: "xray",
+        name: "X-ray",
+        about: "The highest contrast, for weak eyes and bright rooms.",
+        dark: Palette {
+            radius: 6,
+            bg: 0x000000,
+            side: 0x000000,
+            side_text: 0xffffff,
+            side_quiet: 0xd9d9d9,
+            panel: 0x000000,
+            raised: 0x262626,
+            line: 0xffffff,
+            text: 0xffffff,
+            quiet: 0xd9d9d9,
+            accent: 0xffffff,
+            on_accent: 0x000000,
+            accent_text: 0xffffff,
+            ok: 0x7dffae,
+            warn: 0xffe14d,
+            bad: 0xffa3a3,
+        },
+        light: Palette {
+            radius: 6,
+            bg: 0xffffff,
+            side: 0xffffff,
+            side_text: 0x000000,
+            side_quiet: 0x383838,
+            panel: 0xffffff,
+            raised: 0xdedede,
+            line: 0x000000,
+            text: 0x000000,
+            quiet: 0x383838,
+            accent: 0x000000,
+            on_accent: 0xffffff,
+            accent_text: 0x000000,
+            ok: 0x004d25,
+            warn: 0x5a3a00,
+            bad: 0x8f0000,
+        },
+    }
+}
+
+priv fn rescue() -> Theme {
+    Theme {
+        id: "rescue",
+        name: "Rescue",
+        about: "Black, Prussian blue, orange and light grey, like a rescue service jacket.",
+        dark: Palette {
+            radius: 8,
+            bg: 0x000000,
+            side: 0x14213d,
+            side_text: 0xffffff,
+            side_quiet: 0xc3cad8,
+            panel: 0x0c1526,
+            raised: 0x22345c,
+            line: 0x33466f,
+            text: 0xe5e5e5,
+            quiet: 0xadb6c7,
+            accent: 0xfca311,
+            on_accent: 0x000000,
+            accent_text: 0xfca311,
+            ok: 0x7fd6a0,
+            warn: 0xffdc73,
+            bad: 0xff958a,
+        },
+        light: Palette {
+            radius: 8,
+            bg: 0xe5e5e5,
+            side: 0x14213d,
+            side_text: 0xffffff,
+            side_quiet: 0xc9d0dd,
+            panel: 0xffffff,
+            raised: 0xfde3b5,
+            line: 0xbfc3cc,
+            text: 0x000000,
+            quiet: 0x3b465e,
+            accent: 0xfca311,
+            on_accent: 0x000000,
+            accent_text: 0x14213d,
+            ok: 0x115c33,
+            warn: 0x634200,
+            bad: 0x951f12,
+        },
+    }
 }
