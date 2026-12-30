@@ -1,0 +1,217 @@
+/// The rows as they are used, without a window: keys and a mouse from the test.
+namespace controls
+
+@derive(Copy)
+priv enum RowMsg { Do { action: controls.RowAction } }
+
+priv struct Table {
+    m: controls.MediaRow
+    look: controls.Look = controls.Look.of(theme.find("vein"), false)
+    got: Vec<controls.RowAction> = []
+    wide: f32 = 960.0
+}
+
+priv fn draw_rows(s: Table, mut v: ui.View<RowMsg>) {
+    v.col("list", ui.Box { w: .Fixed(s.wide) }) { mut v =>
+        controls.media_head(mut v, "head", controls.RowWords {}, s.look, s.wide)
+        controls.media_row(mut v, "row", s.m, controls.RowWords {}, s.look, s.wide) { action => .Do { action } }
+    }
+}
+
+priv fn on_rows(mut s: Table, move msg: RowMsg, move cmds: ui.Cmds<RowMsg>) -> ui.Cmds<RowMsg> {
+    match move msg { .Do { action } => s.got.push(action) }
+    move cmds
+}
+
+priv struct Page {
+    w: ui.Scene<RowMsg>
+    sh: ui.FakeShell
+}
+
+priv fn open_rows(s: Table) -> Page {
+    let c = Page { w: ui.Scene.open<RowMsg>(256, s.wide, 120.0), sh: ui.FakeShell {} }
+    c.turn(s)
+    c
+}
+
+priv fn Page.turn(mut c: Page, s: Table) {
+    for _i in 0..3u64 {
+        c.w.invalidate()
+        let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, draw_rows)
+    }
+}
+
+priv fn Page.send(mut c: Page, mut s: Table, move ev: ui.Input) {
+    c.w.input_with(mut s, ev, draw_rows, on_rows)
+    c.turn(s)
+}
+
+priv fn Page.key(mut c: Page, mut s: Table, move key: ui.KeyIn) { c.send(mut s, .Key { key }) }
+
+/// Presses Tab and gives the place of what then has the keyboard.
+priv fn Page.tab(mut c: Page, mut s: Table) -> ui.Rect {
+    c.key(mut s, .Tab)
+    let .Some(r) = c.w.rect_of(c.w.focused()) else { assert false; return ui.Rect.zero() }
+    r
+}
+
+priv fn Page.click(mut c: Page, mut s: Table, r: ui.Rect) {
+    let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    c.send(mut s, .Move { x, y })
+    c.send(mut s, .Down { x, y })
+    c.send(mut s, .Up { x, y })
+}
+
+/// What a screen reader says on the part that has the keyboard.
+priv fn Page.said(c: Page) -> str { c.w.a11y.speak(c.w.focused()) }
+
+/// Whether a screen reader is given `text` anywhere.
+priv fn Page.tells(c: Page, text: str) -> bool {
+    let all = std.text.from_utf8_lossy(c.w.a11y.curr.name_bytes())
+    all.contains(text)
+}
+
+priv fn table(sound: controls.RowSound) -> Table {
+    Table { m: controls.MediaRow { sound, title: "Paper Boats", subtitle: "Example", source: .Some(.Generated), source_name: "Generator", format: "WAV", length: "3:09", size: "33 MB" } }
+}
+
+/// How many parts Tab reaches.
+priv fn reached(move s: Table) -> u64 {
+    let c = open_rows(s)
+    let seen: Vec<ui.Id> = []
+    for _i in 0..5u64 {
+        c.key(mut s, .Tab)
+        let id = c.w.focused()
+        if c.w.rect_of(id) is .Some(_) && !seen_before(seen, id) { seen.push(id) }
+    }
+    seen.len()
+}
+
+priv fn seen_before(ids: Vec<ui.Id>, id: ui.Id) -> bool {
+    for other in ids { if other == id { return true } }
+    false
+}
+
+test "the button before the title does what the sound allows, and says so" {
+    let cases: [(controls.RowSound, controls.RowAction, str); 5] = [
+        (.Ready, .Play, "Play: Paper Boats, button"),
+        (.Paused, .Play, "Play: Paper Boats, button"),
+        (.Playing, .Pause, "Pause: Paper Boats, button"),
+        (.Missing, .Download, "Download: Paper Boats, button"),
+        (.Failed, .Download, "Try the download again: Paper Boats, button"),
+    ]
+    for (sound, wanted, said) in cases {
+        let s = table(sound)
+        let c = open_rows(s)
+        let r = c.tab(mut s)
+        assert r.w == r.h
+        assert c.said() == said
+        c.click(mut s, r)
+        c.key(mut s, .Enter)
+        c.key(mut s, .Space)
+        assert s.got.len() == 3
+        for a in s.got { assert a == wanted }
+    }
+}
+
+test "a download icon is there only while the sound is missing" {
+    for sound in [controls.RowSound.Ready, .Playing, .Paused, .Loading, .Unavailable] {
+        let s = table(sound)
+        let c = open_rows(s)
+        assert !c.tells("Download: Paper Boats")
+    }
+}
+
+test "a row that is loading or has no sound has no button for it" {
+    assert reached(table(.Loading)) == 0
+    assert reached(table(.Unavailable)) == 0
+    let c = open_rows(table(.Unavailable))
+    assert c.tells("No sound file")
+}
+
+test "a loading row says how far the download is, never more than all of it" {
+    let s = table(.Loading)
+    s.m.percent = 60
+    let c = open_rows(s)
+    assert c.tells("Downloading: Paper Boats, 60 %")
+    s.m.percent = 4_000
+    c.turn(s)
+    assert c.tells("Downloading: Paper Boats, 100 %")
+}
+
+test "the link is its own button, and only there when there is a link" {
+    let s = table(.Ready)
+    assert reached(table(.Ready)) == 1
+    s.m.link = true
+    let c = open_rows(s)
+    let _ = c.tab(mut s)
+    let link = c.tab(mut s)
+    assert c.said() == "Open in the browser: Paper Boats, button"
+    c.click(mut s, link)
+    assert s.got.len() == 1 && s.got[0] == controls.RowAction.Open
+}
+
+test "a narrow row leaves out the size, and still says where it comes from" {
+    let s = table(.Ready)
+    let c = open_rows(s)
+    assert c.tells("Generator") && c.tells("33 MB") && c.tells("Size")
+    let narrow = table(.Ready)
+    narrow.wide = MEDIA_ROW_WIDE - 1.0
+    let d = open_rows(narrow)
+    assert d.tells("Generator") && !d.tells("33 MB") && !d.tells("Size")
+}
+
+test "what is not known shows as a dash" {
+    let s = table(.Missing)
+    s.m.length = ""
+    s.m.size = ""
+    s.m.format = ""
+    let c = open_rows(s)
+    assert c.tells("–")
+}
+
+test "a screen reader gets the whole of a title that is cut" {
+    let s = table(.Ready)
+    s.m.title = "Paper Boats over the Quiet Harbour, the Long Version with Everyone Who Was There That Night and a Few Who Were Not"
+    let c = open_rows(s)
+    assert c.tells(s.m.title)
+}
+
+test "in every theme and at every width, everything stays inside the row" {
+    let sounds: [controls.RowSound; 5] = [.Ready, .Playing, .Missing, .Loading, .Unavailable]
+    let widths: [f32; 5] = [MEDIA_ROW_MIN_WIDTH, 640.0, MEDIA_ROW_WIDE - 1.0, MEDIA_ROW_WIDE, 1200.0]
+    for t in theme.all() {
+        for wide in widths {
+            for sound in sounds {
+                let s = table(sound)
+                s.look = controls.Look.of(t, false)
+                s.wide = wide
+                s.m.link = true
+                s.m.title = "Paper Boats over the Quiet Harbour, the Long Version"
+                s.m.subtitle = "The Example Band and Its Many Friends"
+                s.m.length = "1:02:03"
+                s.m.size = "999 MB"
+                let c = open_rows(s)
+                let found = ui.lint_layout(c.w, ui.LayoutLintConfig {})
+                let report = ""
+                for f in found { report.push("${t.id} $wide $sound ${f.rule.slug()}: ${f.detail}; ") }
+                assert report == ""
+            }
+        }
+    }
+}
+
+test "in every theme the texts and edges of a row can be seen, also on the current one" {
+    for t in theme.all() {
+        for light in [false, true] {
+            let l = controls.Look.of(t, light)
+            for back in [l.p.bg, l.p.raised] {
+                assert contrast(l.p.text, back) >= 4.5
+                assert contrast(l.p.quiet, back) >= 4.5
+                assert contrast(l.p.bad, back) >= 4.5
+            }
+            // The edge of the current button against the row under it.
+            assert contrast(l.p.accent_text, l.p.raised) >= 3.0
+        }
+    }
+}

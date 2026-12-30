@@ -76,7 +76,11 @@ Some accents, such as the orange of Rescue, are too pale to stand alone on a lig
 
 The package [`controls/`](controls) has ready controls for Blood's window library in the look of the chosen theme, with `caps: []`. An app gets it with [`ui.sh`](ui.sh), together with `ui` and `theme` ([the guide](docs/window.md)). `blood pkg add` does not work for it.
 
-So far it has the music player bar: play or pause, what is playing, the time, the progress of the theme and the length. It only draws and says what the user wants. Playing sound stays in the app.
+So far it has the music player bar and the rows of a list of songs. They only draw and say what the user wants. Playing and downloading stay in the app.
+
+### Music player bar
+
+Play or pause, what is playing, the time, the progress of the theme and the length.
 
 ```blood
 let look = controls.Look.of(theme.find(settings.theme), settings.light)
@@ -91,11 +95,34 @@ controls.music_player(mut v, "player", song, controls.PlayerWords {}, look, widt
 | `controls.PlayerWords` | the words of the bar, in English unless you set them |
 | `controls.Look` | the theme in one mode, the face slots of the loaded fonts, and `less_motion` |
 | `controls.PLAYER_HEIGHT`, `controls.PLAYER_MIN_WIDTH` | the bar is 72 points high. It is as wide as you say, from 320 points on |
-| `controls.icon` | the play, pause and play again signs |
 
 On a narrow bar "Loading" moves under the title and the two times are left out. A long title or problem is cut with "…".
 
 The button and the progress work with the mouse and the keyboard. A screen reader hears the whole of a cut text, and the time on the progress. On the progress, Left and Right go 5 seconds back and on, Home and End to the start and the end. A key that plays or pauses from anywhere, such as Space, belongs to your app. The waves move when you give the bar a new `position_ms`, so they stand still while nothing plays.
+
+### List rows
+
+One row per song, or per other thing that can be played: a button that plays, pauses or downloads it, the name, where it comes from, the format, the length, the size and a link.
+
+```blood
+controls.media_head(mut v, "head", controls.RowWords {}, look, width)
+let row = controls.MediaRow { sound: .Missing, title: s.title.clone(), source: .Some(.Generated), source_name: "Generator", length: "2:47", link: true }
+controls.media_row(mut v, "song", row, controls.RowWords {}, look, width) { action => .Song { action } }
+```
+
+| Part | What it does |
+|---|---|
+| `controls.MediaRow` | what a row shows. `sound` is `.Ready`, `.Playing`, `.Paused`, `.Missing`, `.Loading`, `.Failed` or `.Unavailable` |
+| `controls.RowAction` | what the user wants: `.Play`, `.Pause`, `.Download` or `.Open` (the link) |
+| `controls.RowWords` | the words of the rows and the column heads, in English unless you set them |
+| `controls.media_head` | the names of the columns |
+| `controls.MEDIA_ROW_HEIGHT`, `controls.MEDIA_ROW_WIDE`, `controls.MEDIA_ROW_MIN_WIDTH` | a row is 56 points high and at least 520 wide. Below 860 it shows only the sign of the source and leaves out the size |
+
+The download button is there only while the sound is missing. A screen reader hears what each button does with the title, the name of the source also where only its sign shows, and how far a download is. Put the rows into a list of `ui` to scroll them.
+
+### Signs
+
+`controls.icon` draws the signs of the controls: play, pause, play again, download, link, and the three sources `.Generated` (a spark), `.Sequencer` (a grid of steps) and `.File` (a sheet with a note).
 
 ## With Blood's window library
 
