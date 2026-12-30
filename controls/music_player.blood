@@ -73,7 +73,7 @@ pub struct PlayerWords {
 /// Height of the bar in points.
 pub const PLAYER_HEIGHT: f32 = 72.0
 /// The narrowest width the bar is made for. On a narrow bar "Loading" moves to the second line, and
-/// the two times are left out. A progress that can be moved still tells a screen reader both.
+/// the two times are left out. A screen reader still hears both on the progress.
 pub const PLAYER_MIN_WIDTH: f32 = 320.0
 // Padding left and right, width of the title, height of the progress and of the part around it that
 // takes the mouse, and how far the arrow keys go.
@@ -198,6 +198,7 @@ priv fn position<Msg: std.Clone>(
     let (now, at, end) = times(m.position_ms, m.length_ms)
     let said = "$at ${words.of} $end"
     if with_times { v.text("at", at, v.style(ui.Style { font: time, color: .Some(ink(p.side_text)) })) }
+    let movable = m.can_play && m.can_seek && m.length_ms > 0
     v.stack("progress", ui.Box { w: .Fixed(wide), h: .Fixed(TRACK_AREA) }) { mut v =>
         v.col("middle", ui.Box { h: .Fill, justify: .Center }) { mut v =>
             v.decorative()
@@ -218,11 +219,13 @@ priv fn position<Msg: std.Clone>(
                 }
             }
         }
-        if m.can_play && m.can_seek && m.length_ms > 0 {
+        if movable {
             seek(mut v, m.state, now, m.length_ms, words, look, send)
             v.describe(0u8, said)
         }
     }
+    // Without the times on screen and without a part to reach, the picture itself says the time.
+    if !with_times && !movable { v.describe_label("${words.position}, $said") }
     if with_times { v.text("end", end, v.style(ui.Style { font: time, color: .Some(ink(p.side_text)) })) }
 }
 

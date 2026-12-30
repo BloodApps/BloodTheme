@@ -335,3 +335,19 @@ test "the stripes stay where they are as the song moves" {
         assert further.len() <= 60
     }
 }
+
+test "between two beats the line of the heart monitor is level" {
+    let level = ecg_y(0.0, 16.0)
+    let parts_of_a_beat: [f32; 5] = [0.08, 0.30, 0.52, 0.85, 0.96]
+    for part in parts_of_a_beat {
+        let line = ecg_points(90.0 * part, 900.0, 16.0)
+        assert std.f32.abs(line[line.len() - 1].y - level) < 0.2
+    }
+}
+
+test "a narrow bar that cannot be moved in still tells the time" {
+    let s = crowded("vein", .Playing, controls.PLAYER_MIN_WIDTH)
+    s.m.can_seek = false
+    let c = show(s)
+    assert c.tells("1:00:00 of 1:02:03")
+}
