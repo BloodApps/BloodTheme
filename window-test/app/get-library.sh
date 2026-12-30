@@ -8,10 +8,19 @@ cd "$(dirname "$0")"
 commit=${BLOODTHEME_COMMIT:?name the commit of BloodTheme here}
 url=${BLOODTHEME_URL:-https://github.com/BloodApps/BloodTheme.git}
 
+# A git hook exports these, and git would then work on the repository of the app.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
+
 dir=build/bloodtheme
-[ -d "$dir/.git" ] || git init -q "$dir"
-git -C "$dir" cat-file -e "$commit^{commit}" 2>/dev/null || git -C "$dir" fetch -q --depth 1 "$url" "$commit"
+# Always names the repository: without that, git uses the one of the app when build/bloodtheme/.git is broken.
+# The hooks path does not exist, so no hook of yours runs.
+theirs() { git -C "$dir" --git-dir=.git --work-tree=. -c core.hooksPath=.git/no-hooks "$@"; }
+if ! theirs rev-parse --git-dir >/dev/null 2>&1; then
+  rm -rf "$dir"
+  git init -q "$dir"
+fi
+theirs cat-file -e "$commit^{commit}" 2>/dev/null || theirs fetch -q --depth 1 "$url" "$commit"
 # Exactly the files of that commit, also when somebody changed them here.
-git -C "$dir" -c advice.detachedHead=false checkout -qf "$commit"
-git -C "$dir" clean -qfdx
+theirs -c advice.detachedHead=false checkout -qf "$commit"
+theirs clean -qfdx
 "$dir/ui.sh" "$PWD"

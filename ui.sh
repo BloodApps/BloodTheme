@@ -5,6 +5,8 @@
 # with, and writes build/cc/clang. docs/window.md says what an app has to do.
 # From BloodRunner, see ui-patch/LICENSE-bloodrunner.
 set -euo pipefail
+# A git hook exports these, and git would then work on the repository of the app.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
 here=$(cd "$(dirname "$0")" && pwd)
 [ $# = 1 ] && [ -f "$1/workspace.blood" ] || { echo "Usage: ui.sh <folder of the app, with its workspace.blood>" >&2; exit 1; }
 cd "$1"
@@ -28,6 +30,8 @@ if [ "$(cat build/deps/.installed 2>/dev/null)" != "$want" ]; then
   git init -q build/ui-src
   (
     cd build/ui-src
+    # Never the repository of the app around it, and no hook of yours.
+    git() { command git --git-dir=.git --work-tree=. -c core.hooksPath=.git/no-hooks "$@"; }
     git config core.autocrlf false
     git config core.longpaths true
     # Through stdin, because Git Bash would turn arguments like /pkg/ui/ into Windows paths.

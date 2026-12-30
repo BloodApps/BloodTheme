@@ -5,6 +5,7 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(dirname "$here")
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 app="$tmp/app"
@@ -17,7 +18,31 @@ if [ -n "$(git -C "$repo" status --porcelain)" ]; then
   commit=$(GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid GIT_COMMITTER_NAME=test \
     GIT_COMMITTER_EMAIL=test@example.invalid git -C "$repo" commit-tree "$tree" -p HEAD -m "window test")
 fi
-BLOODTHEME_URL="$repo" BLOODTHEME_COMMIT="$commit" "$app/get-library.sh"
+get_library() { BLOODTHEME_URL="$repo" BLOODTHEME_COMMIT="$commit" bash "$app/get-library.sh"; }
+get_library
+
+# get-library.sh must never touch the repository of the app, also when its own folder there is broken or a
+# git hook exported the variables of the app.
+mine() {
+  git -C "$app" -c core.hooksPath=.git/no-hooks -c commit.gpgsign=false \
+    -c user.name=test -c user.email=test@example.invalid "$@"
+}
+mine init -q
+echo build/ >"$app/.gitignore"
+echo committed >"$app/mine.txt"
+mine add -A
+mine commit -qm app
+echo "not committed" >"$app/mine.txt"
+state() { mine rev-parse HEAD; mine status --porcelain; cat "$app/mine.txt" 2>&1; }
+before=$(state)
+unharmed() { [ "$(state)" = "$before" ] || { echo "get-library.sh changed the repository of the app $1" >&2; exit 1; }; }
+rm -rf "$app/build/bloodtheme"
+mkdir -p "$app/build/bloodtheme/.git"
+get_library
+unharmed "when build/bloodtheme/.git is broken"
+GIT_DIR="$app/.git" GIT_WORK_TREE="$app" GIT_INDEX_FILE="$app/.git/index" get_library
+unharmed "with the variables of a git hook"
+
 cd "$app"
 # On Linux ui.sh made a wrapper that knows where wgpu-native is.
 if [ -x build/cc/clang ]; then export BLOOD_CC="$PWD/build/cc/clang"; fi
