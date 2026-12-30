@@ -38,7 +38,9 @@ Copy [`window-test/app/get-library.sh`](../window-test/app/get-library.sh) into 
 git ls-remote https://github.com/BloodApps/BloodTheme.git main
 ```
 
-The script fetches that commit into `build/bloodtheme/`, and git checks what it downloads against the id. Then it runs `ui.sh`. Run it before the first `blood` command, and again after you changed the commit. Put `build/` into your `.gitignore`.
+The script fetches that commit into `build/bloodtheme/`, and git checks what it downloads against the id. Then it runs `ui.sh`. Run it before the first `blood` command, and again after you changed the commit. Put `build/` into your `.gitignore`. If it stops with a git error, delete `build/bloodtheme/` and run it again.
+
+Also put `*.sh text eol=lf` into your `.gitattributes`. Without it, Git on Windows can check the script out with Windows line endings, and then Bash cannot run it.
 
 It fills these folders. They belong to the script, which deletes and rewrites them:
 
