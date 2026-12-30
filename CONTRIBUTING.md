@@ -36,7 +36,25 @@ A new Blood version needs a new `toolchain` in `workspace.blood` and new checksu
 - `blood lint` reports a warning
 - a test fails
 
+Change `stylesheet/themes.css` only with the command under "Add a theme". A test fails when it is out of date. `example/` uses Blood's `ui` library, which is pinned in `package.lock`; run `blood pkg lock` after a new Blood version.
+
 The package in `theme/` keeps `caps: []`, no dependencies and no use of `ui`, so that every app can load it. Add a test for what you add or fix.
+
+## Add a theme
+
+1. In [`theme/theme.blood`](theme/theme.blood), add a private function like `fn vein()` with an `id` (lower case, never changed later), a `name`, one sentence in `about`, and a `dark` and a `light` palette with all colours and a `radius`.
+2. Add it to the list in `all()`. Keep Vein first: it is the default.
+3. Add its id to the list in `theme/theme_tests.blood`.
+4. Rewrite the CSS file and run the checks:
+
+   ```sh
+   blood run stylesheet.main > stylesheet/themes.css
+   ./check.sh
+   ```
+
+The contrast test names every pair that is too weak: it needs 4.5:1 for `text`, `quiet`, `accent_text`, `ok`, `warn` and `bad` on `bg`, `panel` and `raised`, for `side_text` and `side_quiet` on `side`, and for `on_accent` on `accent`.
+
+5. Add the theme to the table in [README.md](README.md).
 
 ## Commits
 
