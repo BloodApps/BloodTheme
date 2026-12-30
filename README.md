@@ -106,19 +106,24 @@ One row per song, or per other thing that can be played: a button that plays, pa
 
 ```blood
 controls.media_head(mut v, "head", controls.RowWords {}, look, width)
-let row = controls.MediaRow { sound: .Missing, title: s.title.clone(), source: .Some(.Generated), source_name: "Generator", length: "2:47", link: true }
-controls.media_row(mut v, "song", row, controls.RowWords {}, look, width) { action => .Song { action } }
+for ix in 0..songs.len() {
+    let s = songs[ix]
+    let row = controls.MediaRow { sound: .Missing, title: s.title.clone(), source: .Some(.Generated), source_name: "Generator", length: "2:47", link: true }
+    controls.media_row(mut v, "song$ix", row, controls.RowWords {}, look, width) { action => .Song { ix, action } }
+}
 ```
+
+Every row needs a key of its own that stays with its song. Two rows with the same key are one to `ui`.
 
 | Part | What it does |
 |---|---|
 | `controls.MediaRow` | what a row shows. `sound` is `.Ready`, `.Playing`, `.Paused`, `.Missing`, `.Loading`, `.Failed` or `.Unavailable` |
-| `controls.RowAction` | what the user wants: `.Play`, `.Pause`, `.Download` or `.Open` (the link) |
+| `controls.RowAction` | what the user wants: `.Play`, `.Pause`, `.Download` or `.Open` (the link). `.Wait` is a press on a running download: there is nothing to do |
 | `controls.RowWords` | the words of the rows and the column heads, in English unless you set them |
 | `controls.media_head` | the names of the columns |
 | `controls.MEDIA_ROW_HEIGHT`, `controls.MEDIA_ROW_WIDE`, `controls.MEDIA_ROW_MIN_WIDTH` | a row is 56 points high and at least 520 wide. Below 860 it shows only the sign of the source and leaves out the size |
 
-The download button is there only while the sound is missing. A screen reader hears what each button does with the title, the name of the source also where only its sign shows, and how far a download is. Put the rows into a list of `ui` to scroll them.
+The download button is there only while the sound is missing, or to try again after a download failed. A screen reader hears what each button does with the title, the name of the source also where only its sign shows, the length and size by name, and how far a download is. A button with the keyboard gets the focus ring of `ui`, so give `ui` the same mode, dark or light, as the rows. Put the rows into a list of `ui` to scroll them.
 
 ### Signs
 

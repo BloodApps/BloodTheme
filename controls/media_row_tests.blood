@@ -6,6 +6,7 @@ priv enum RowMsg { Do { action: controls.RowAction } }
 
 priv struct Table {
     m: controls.MediaRow
+    words: controls.RowWords = controls.RowWords {}
     look: controls.Look = controls.Look.of(theme.find("vein"), false)
     got: Vec<controls.RowAction> = []
     wide: f32 = 960.0
@@ -13,8 +14,8 @@ priv struct Table {
 
 priv fn draw_rows(s: Table, mut v: ui.View<RowMsg>) {
     v.col("list", ui.Box { w: .Fixed(s.wide) }) { mut v =>
-        controls.media_head(mut v, "head", controls.RowWords {}, s.look, s.wide)
-        controls.media_row(mut v, "row", s.m, controls.RowWords {}, s.look, s.wide) { action => .Do { action } }
+        controls.media_head(mut v, "head", s.words, s.look, s.wide)
+        controls.media_row(mut v, "row", s.m, s.words, s.look, s.wide) { action => .Do { action } }
     }
 }
 
@@ -95,7 +96,7 @@ priv fn seen_before(ids: Vec<ui.Id>, id: ui.Id) -> bool {
 test "the button before the title does what the sound allows, and says so" {
     let cases: [(controls.RowSound, controls.RowAction, str); 5] = [
         (.Ready, .Play, "Play: Paper Boats, button"),
-        (.Paused, .Play, "Play: Paper Boats, button"),
+        (.Paused, .Play, "Resume: Paper Boats, button"),
         (.Playing, .Pause, "Pause: Paper Boats, button"),
         (.Missing, .Download, "Download: Paper Boats, button"),
         (.Failed, .Download, "Try the download again: Paper Boats, button"),
@@ -114,7 +115,7 @@ test "the button before the title does what the sound allows, and says so" {
     }
 }
 
-test "a download icon is there only while the sound is missing" {
+test "a download is offered only while the sound is missing" {
     for sound in [controls.RowSound.Ready, .Playing, .Paused, .Loading, .Unavailable] {
         let s = table(sound)
         let c = open_rows(s)
@@ -122,8 +123,7 @@ test "a download icon is there only while the sound is missing" {
     }
 }
 
-test "a row that is loading or has no sound has no button for it" {
-    assert reached(table(.Loading)) == 0
+test "a row that has no sound has no button for it" {
     assert reached(table(.Unavailable)) == 0
     let c = open_rows(table(.Unavailable))
     assert c.tells("No sound file")
@@ -161,13 +161,19 @@ test "a narrow row leaves out the size, and still says where it comes from" {
     assert d.tells("Generator") && !d.tells("33 MB") && !d.tells("Size")
 }
 
+test "a screen reader hears which number is the length and which the size" {
+    let s = table(.Ready)
+    let c = open_rows(s)
+    assert c.tells("Length: 3:09") && c.tells("Size: 33 MB")
+}
+
 test "what is not known shows as a dash" {
     let s = table(.Missing)
     s.m.length = ""
     s.m.size = ""
     s.m.format = ""
     let c = open_rows(s)
-    assert c.tells("–")
+    assert c.tells("Length: unknown") && c.tells("Size: unknown")
 }
 
 test "a screen reader gets the whole of a title that is cut" {
@@ -184,7 +190,7 @@ test "in every theme and at every width, everything stays inside the row" {
         for wide in widths {
             for sound in sounds {
                 let s = table(sound)
-                s.look = controls.Look.of(t, false)
+                s.look = controls.Look.of(t, (sound is .Playing))
                 s.wide = wide
                 s.m.link = true
                 s.m.title = "Paper Boats over the Quiet Harbour, the Long Version"
@@ -211,6 +217,106 @@ test "in every theme the texts and edges of a row can be seen, also on the curre
                 assert contrast(l.p.bad, back) >= 4.5
             }
             // The edge of the current button against the row under it.
+            assert contrast(l.p.accent_text, l.p.raised) >= 3.0
+        }
+    }
+}
+
+test "the keyboard stays on the button while the sound downloads and after it" {
+    let s = table(.Missing)
+    let c = open_rows(s)
+    let _ = c.tab(mut s)
+    let button = c.w.focused()
+    c.key(mut s, .Enter)
+    for sound in [controls.RowSound.Loading, .Failed, .Loading, .Ready, .Playing, .Paused] {
+        s.m.sound = sound
+        c.turn(s)
+        assert c.w.focused() == button
+        assert c.w.rect_of(button) is .Some(_)
+    }
+    s.m.sound = .Loading
+    s.m.percent = 40
+    c.turn(s)
+    assert c.said() == "Downloading: Paper Boats, 40 %, button"
+    c.key(mut s, .Enter)
+    assert s.got.len() == 2 && s.got[1] == controls.RowAction.Wait
+}
+
+test "a button with the keyboard has the focus ring of ui around it" {
+    let s = table(.Playing)
+    s.m.link = true
+    let c = open_rows(s)
+    for _i in 0..2u64 {
+        let _ = c.tab(mut s)
+        c.turn(s)
+        assert c.w.slab.shown.focus_anchor != ui.NO_NODE
+    }
+}
+
+test "a source with no sign still has its name" {
+    let s = table(.Ready)
+    s.m.source = .None
+    for wide in [MEDIA_ROW_WIDE, MEDIA_ROW_WIDE - 1.0] {
+        s.wide = wide
+        let c = open_rows(s)
+        assert c.tells("Generator")
+    }
+}
+
+priv fn place(c: Page, path: [str; 3]) -> ui.Rect {
+    let id = ui.Id.root().child("list").child(path[0]).child(path[1]).child(path[2])
+    let .Some(r) = c.w.rect_of(id) else { assert false; return ui.Rect.zero() }
+    r
+}
+
+test "every head stands over its column, in every width and also with long words" {
+    let long = controls.RowWords { title: "Titel", source: "Herkunft", format: "Dateiformat", length: "Spieldauer", size: "Dateigrösse", link: "Verweis" }
+    for words in [controls.RowWords {}, long] {
+        for wide in [MEDIA_ROW_MIN_WIDTH, 640.0, MEDIA_ROW_WIDE, 1200.0] {
+            let s = table(.Ready)
+            s.words = words.clone()
+            s.wide = wide
+            let c = open_rows(s)
+            for cell in ["source", "format", "length", "link"] {
+                let head = place(c, ["head", "cells", cell.clone()])
+                let below = place(c, ["row", "cells", cell.clone()])
+                assert head.x == below.x && head.w == below.w
+            }
+            assert ui.lint_layout(c.w, ui.LayoutLintConfig {}).len() == 0
+        }
+    }
+}
+
+// Rows in a list of `ui`, each with its own key.
+priv fn draw_list(s: Table, mut v: ui.View<RowMsg>) {
+    v.col("list", ui.Box { w: .Fixed(s.wide) }) { mut v =>
+        for i in 0..3u64 {
+            let m = controls.MediaRow { sound: .Ready, title: "Song $i" }
+            controls.media_row(mut v, "song$i", m, s.words, s.look, s.wide) { action => .Do { action: if i == 2 { .Open } else { action } } }
+        }
+    }
+}
+
+test "rows with their own keys each answer for themselves" {
+    let s = table(.Ready)
+    let w = ui.Scene.open<RowMsg>(256, s.wide, 200.0)
+    let sh = ui.FakeShell {}
+    for _i in 0..3u64 {
+        w.invalidate()
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_list)
+    }
+    let third = ui.Id.root().child("list").child("song2").child("cells").child("sound").child("action")
+    let .Some(r) = w.rect_of(third) else { assert false; return }
+    let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    for ev in [ui.Input.Move { x, y }, .Down { x, y }, .Up { x, y }] { w.input_with(mut s, ev, draw_list, on_rows) }
+    assert s.got.len() == 1 && s.got[0] == controls.RowAction.Open
+}
+
+test "in every theme what is done of a download can be seen on the row" {
+    for t in theme.all() {
+        for light in [false, true] {
+            let l = controls.Look.of(t, light)
+            assert contrast(l.p.accent_text, l.p.bg) >= 3.0
             assert contrast(l.p.accent_text, l.p.raised) >= 3.0
         }
     }
