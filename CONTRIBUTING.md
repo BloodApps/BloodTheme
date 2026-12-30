@@ -16,6 +16,7 @@ You need:
 - Linux or Windows on an x86-64-v3 processor (roughly: one with AVX2), or a Mac with Apple Silicon (macOS 15 or newer)
 - Bash (on Windows: Git Bash) and `curl`
 - Clang 16 or newer. Set `BLOOD_CC` if it is not the `clang` on your `PATH`.
+- on Linux, Clang 19 or newer and the development packages for the window, see [the guide](docs/window.md#1-install-what-your-system-needs)
 - on Windows also `lld-link`, the MSVC C++ Build Tools and the Windows SDK
 
 You do not need to install Blood. `./setup.sh` downloads the version named in `workspace.blood` into `build/`, checks its checksum and prints its folder. To call `blood` yourself:
@@ -35,6 +36,7 @@ A new Blood version needs a new `toolchain` in `workspace.blood` and new checksu
 - `theme/package.blood` has other than `caps: []`, or has `deps` or `ffi`
 - `blood lint` reports a warning
 - a test fails
+- the app in `window-test/app/` cannot get `ui` and `theme` with `ui.sh`, or its window does not open. On Linux with `xvfb` and `weston` this happens on hidden X11 and Wayland desktops, otherwise the window shows on your desktop for a moment
 
 The package in `theme/` keeps `caps: []`, no dependencies and no use of `ui`, so that every app can load it. Add a test for what you add or fix.
 

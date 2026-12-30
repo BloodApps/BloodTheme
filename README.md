@@ -32,6 +32,10 @@ blood pkg add https://github.com/BloodApps/BloodTheme.git --rev <full commit SHA
 let accent = theme.hex(0xe01e37) // "#e01e37"
 ```
 
+## The window library
+
+This repository also hands out Blood's window library `ui` to apps, with a patch for text and input methods on Linux. An app gets `ui` and `theme` with [`ui.sh`](ui.sh). [The guide](docs/window.md) says what an app has to do and what `ui` cannot do yet. An app that only needs the colours does not need it.
+
 ## Work on it
 
 ```sh
@@ -42,4 +46,4 @@ This installs the pinned Blood compiler into `build/` and runs all checks. [CONT
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). `ui.sh` and `ui-patch/` come from BloodRunner, and parts of the patch from `ui`; their notices are in [`ui-patch/`](ui-patch).
