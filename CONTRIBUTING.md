@@ -44,7 +44,7 @@ The package in `theme/` keeps `caps: []`, no dependencies and no use of `ui`, so
 
 ## Add a theme
 
-1. In [`theme/theme.blood`](theme/theme.blood), add a private function like `fn vein()` with an `id` (lower case, never changed later), a `name`, one sentence in `about`, and a `dark` and a `light` palette with all colours and a `radius`.
+1. In [`theme/theme.blood`](theme/theme.blood), add a private function like `fn vein()` with an `id` (lower case, never changed later), a `name`, one sentence in `about`, and a `dark` and a `light` palette with all colours and a `radius`, the shadows of both modes, and a `design` with sizes, corners and movement. All scales must rise.
 2. Add it to the list in `all()`. Keep Vein first: it is the default.
 3. Add its id to the list in `theme/theme_tests.blood`.
 4. Rewrite the CSS file and run the checks:

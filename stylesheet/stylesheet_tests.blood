@@ -28,3 +28,14 @@ test "themes.css is up to date" {
         assert std.sys.Fs.read_text("stylesheet/themes.css")? == css()
     }
 }
+
+test "writes sizes, movement and shadows" {
+    let text = css()
+    assert text.contains("  --text-small: 13px;\n  --text-body: 15px;")
+    assert text.contains("  --line-height: 1.55;\n  --heading-weight: 700;")
+    assert text.contains("  --ease: cubic-bezier(0.30, 0.70, 0.20, 1.00);")
+    assert text.contains("  --ease: steps(3, end);")
+    assert text.contains("  --shadow-card: 0 2px 8px rgb(0 0 0 / 40%);")
+    assert text.contains("  --shadow-card: none;")
+    assert text.contains("  --card-line-width: 0px;")
+}

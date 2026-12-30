@@ -1,12 +1,12 @@
 # BloodTheme
 
-Shared colour themes for apps, as a package for the [Blood language](https://blood-lang.org/) ([source](https://github.com/anomalyco/blood)).
+Shared themes for apps, as a package for the [Blood language](https://blood-lang.org/) ([source](https://github.com/anomalyco/blood)).
 
 It is for people who write apps in Blood, such as the BloodApps programs, and want them to look alike without keeping their own list of colours. The package needs no access rights (`caps: []`), has no dependencies and does not depend on `ui`.
 
 ## Themes
 
-Every theme has a dark and a light version, each with 15 colours and a corner radius. The tests keep all text at a contrast of at least 4.5:1 (WCAG 2.2), and 7:1 for X-ray.
+Every theme has a dark and a light version with 15 colours each, and its own sizes, corners, shadows and movement. The tests keep all text at a contrast of at least 4.5:1 (WCAG 2.2), and 7:1 for X-ray.
 
 | Id | Name | Look |
 |---|---|---|
@@ -24,7 +24,7 @@ Every theme has a dark and a light version, each with 15 colours and a corner ra
 | `theme.find(id)` | the theme with this `id`, or Vein if there is none |
 | `theme.hex(rgb)` | the colour `0xRRGGBB` as the text `#rrggbb` |
 
-A `theme.Theme` has `id`, `name`, `about`, `dark` and `light`. `dark` and `light` are a `theme.Palette`:
+A `theme.Theme` has `id`, `name`, `about`, `dark`, `light`, `dark_shadows`, `light_shadows` and `design`, so one call gives an app everything. `dark` and `light` are a `theme.Palette`:
 
 | Field | Use |
 |---|---|
@@ -36,6 +36,31 @@ A `theme.Theme` has `id`, `name`, `about`, `dark` and `light`. `dark` and `light
 | `accent`, `on_accent` | the fill of the main button and the text on it |
 | `accent_text` | the accent as text or edge on a surface |
 | `ok`, `warn`, `bad` | status colours |
+
+### Sizes, shadows and movement
+
+`design` is a `theme.Design` and the same in dark and light. Sizes are in points (CSS pixels).
+
+| Field | Use |
+|---|---|
+| `text_size` | `small`, `body`, `large`, `h3`, `h2`, `h1`. No text is smaller than 13 |
+| `line_height` | in percent of the text size: `155` is 1.55 |
+| `heading_weight`, `small_heading_weight` | weight of large and of small headings |
+| `space` | distances `xs`, `s`, `m`, `l`, `xl`; `s` is the basic unit of the theme |
+| `corners` | `small`, `medium`, `large`. `medium` is the `radius` of the palette |
+| `line_width`, `card_line` | width of borders, and whether a card has one |
+| `control_height` | height of buttons and fields. On touch screens use at least 44 |
+| `motion` | `press_ms`, `switch_ms`, `open_ms`, `move_ms`, `curve`, `open_distance`, `press_scale` |
+| `progress`, `loading` | which kind of progress bar and loading sign the theme has |
+
+`dark_shadows` and `light_shadows` hold the shadow of a `card` and of a `window` (dialogs, menus, messages). A shadow with `alpha` 0 means none.
+
+To change single values, copy the rest:
+
+```blood
+let t = theme.find("vein")
+let design = theme.Design { control_height: 56, ..t.design }
+```
 
 ### Edges in `accent_text`
 
