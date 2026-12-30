@@ -23,8 +23,21 @@ toolchain=$(sed -n 's/^ *toolchain: *"\([^"]*\)".*/\1/p' workspace.blood)
 [ "$toolchain" = "$version" ] || { echo "ui.sh brings the \`ui\` of Blood $version, but workspace.blood in $PWD has toolchain \"$toolchain\". Use a commit of BloodTheme for your Blood version, or change the toolchain." >&2; exit 1; }
 
 hash() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
+# The hash of the names and contents of the files in folder $1, without .installed and the folders named after it.
+files_hash() {
+  [ -d "$1" ] || return 0
+  (
+    cd "$1"; shift
+    skip=(! -name .installed)
+    for folder in "$@"; do skip+=(! -path "./$folder/*"); done
+    # One process for all files: Git Bash is slow at starting them.
+    if command -v sha256sum >/dev/null; then sum=(sha256sum); else sum=(shasum -a 256); fi
+    find . -type f "${skip[@]}" -print0 | LC_ALL=C sort -z | xargs -0 "${sum[@]}" | hash
+  )
+}
+# .installed holds what was installed from and the hash of what came out, so that changed files are replaced.
 want="$commit $(cd "$here" && cat ui.sh ui-patch/ui.patch $(find ui-patch/files -type f | LC_ALL=C sort) | hash)"
-if [ "$(cat build/deps/.installed 2>/dev/null)" != "$want" ]; then
+if [ "$(cat build/deps/.installed 2>/dev/null)" != "$want $(files_hash build/deps $packages_here)" ]; then
   echo "Installing the Blood package ui" >&2
   rm -rf build/deps build/ui-src
   git init -q build/ui-src
@@ -61,7 +74,7 @@ END
   mv build/ui-src/LICENSE build/ui-src/pkg/
   mv build/ui-src/pkg build/deps
   rm -rf build/ui-src
-  echo "$want" > build/deps/.installed
+  echo "$want $(files_hash build/deps $packages_here)" > build/deps/.installed
 fi
 # Copied on every run, so that a new checkout of this repository arrives in the app.
 for package in $packages_here; do
@@ -93,7 +106,7 @@ if missing || { [ "${CI:-}" = true ] && ! pkg-config --exists xcb-imdkit; }; the
 fi
 pkg-config --exists xcb-imdkit || echo "Without libxcb-imdkit-dev (Arch: xcb-imdkit) the window has no input methods on X11." >&2
 
-if [ ! -f "build/wgpu-$wgpu/.installed" ]; then
+if [ "$(cat "build/wgpu-$wgpu/.installed" 2>/dev/null)" != "$wgpu_sha256 $(files_hash "build/wgpu-$wgpu")" ]; then
   echo "Installing wgpu-native $wgpu" >&2
   tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
   curl -fsSL --retry 3 --speed-limit 1000 --speed-time 60 -o "$tmp/w.zip" "https://github.com/gfx-rs/wgpu-native/releases/download/v$wgpu/wgpu-linux-x86_64-release.zip"
@@ -103,7 +116,7 @@ if [ ! -f "build/wgpu-$wgpu/.installed" ]; then
   unzip -q "$tmp/w.zip" -d "build/wgpu-$wgpu"
   # Only the static library stays, so the program needs no extra file.
   rm "build/wgpu-$wgpu/lib/libwgpu_native.so"
-  touch "build/wgpu-$wgpu/.installed"
+  echo "$wgpu_sha256 $(files_hash "build/wgpu-$wgpu")" > "build/wgpu-$wgpu/.installed"
 fi
 
 # `ui` needs #embed, so Clang 19 or newer.

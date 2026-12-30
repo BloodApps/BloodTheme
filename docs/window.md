@@ -48,6 +48,17 @@ It fills these folders. They belong to the script, which deletes and rewrites th
 | `build/wgpu-*/` | Linux: [wgpu-native](#wgpu-native) |
 | `build/cc/clang` | Linux: calls Clang and tells it where wgpu-native is |
 
+What a run checks and repairs:
+
+| What | How |
+|---|---|
+| `build/bloodtheme/` | Set back to the files of the commit on every run |
+| `theme` | Copied again on every run |
+| `ui`, the packages it needs, wgpu-native | Compared with a hash that was taken when they were installed, and installed again when a file was changed, added or removed |
+| `build/cc/clang` | Written again when it differs |
+
+This finds accidents. It does not protect against somebody who can also change `.installed`, the file with the hash. The download of `ui` is checked against its commit, and that of wgpu-native against a SHA-256, only when they are installed. Nothing checks your copy of `get-library.sh`, your compiler, the system packages or the cache of Blood.
+
 `ui` belongs to one Blood release. If the `toolchain` in your `workspace.blood` names another one, the script stops and says so.
 
 ### 3. Name the packages
