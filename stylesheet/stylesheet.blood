@@ -9,8 +9,104 @@ priv fn color(mut out: str, name: str, rgb: u32) requires rgb <= 0xffffff {
     out.push("  --$name: ${theme.hex(rgb)};\n")
 }
 
-// One rule with all values of a theme in one mode.
-priv fn rule(mut out: str, selector: str, mode: str, p: theme.Palette) {
+// A number given in hundredths, as CSS writes it: 155 is `1.55`.
+priv fn decimal(hundredths: u32) -> str {
+    let rest = hundredths % 100
+    let zero = if rest < 10 { "0" } else { "" }
+    "${hundredths / 100}.$zero$rest"
+}
+
+priv fn px(mut out: str, name: str, value: u32) {
+    out.push("  --$name: ${value}px;\n")
+}
+
+priv fn shadow(mut out: str, name: str, s: theme.Shadow) {
+    let value = if s.alpha == 0 { "none" } else { "0 ${s.y}px ${s.blur}px rgb(0 0 0 / ${s.alpha}%)" }
+    out.push("  --$name: $value;\n")
+}
+
+priv fn curve(c: theme.Curve) -> str {
+    match c {
+        .Linear => "linear",
+        .Bezier { x1, y1, x2, y2 } => "cubic-bezier(${decimal(x1)}, ${decimal(y1)}, ${decimal(x2)}, ${decimal(y2)})",
+        .Steps { count } => "steps($count, end)",
+    }
+}
+
+// A family with the system fonts to use when it cannot be loaded.
+priv fn family(f: theme.Font) -> str {
+    let system = if f.system == "monospace" { "ui-monospace, monospace" } else { "system-ui, sans-serif" }
+    "\"${f.family}\", $system"
+}
+
+// One `@font-face` rule for each font file of the themes, each file once.
+priv fn faces(mut out: str) {
+    let seen: Vec<str> = []
+    for t in theme.all() {
+        let f = t.design.fonts.clone()
+        let fonts: Vec<theme.Font> = [f.text.clone(), f.code.clone(), f.heading.clone(), f.small_heading.clone()]
+        if f.spare is .Some(spare) { fonts.push(spare.clone()) }
+        for font in fonts {
+            if seen.contains(font.file) { continue }
+            seen.push(font.file.clone())
+            out.push("\n@font-face {\n  font-family: \"${font.family}\";\n  font-weight: ${font.weight};\n")
+            out.push("  font-display: swap;\n  src: url(\"../theme/fonts/${font.file}\") format(\"truetype\");\n}\n")
+        }
+    }
+}
+
+// A browser fills gaps of a font letter by letter. So pages in a language that needs such letters, and
+// elements marked with `data-font="spare"`, get the spare font for the whole heading.
+priv fn spares(mut out: str) {
+    let languages = ["cs", "hr", "hu", "lt", "lv", "pl", "ro", "sk", "sl", "tr"]
+    for t in theme.all() {
+        if t.design.fonts.spare is .Some(spare) {
+            let theme_of = "[data-theme=\"${t.id}\"]"
+            let selectors: Vec<str> = []
+            for l in languages { selectors.push("$theme_of:lang($l)") }
+            out.push("\n${std.text.join(selectors, ",\n")} {\n")
+            out.push("  --font-heading: ${family(spare)};\n  --heading-weight: ${spare.weight};\n  --small-heading-weight: ${spare.weight};\n}\n")
+            out.push("\n$theme_of [data-font=\"spare\"] {\n  font-family: ${family(spare)};\n  font-weight: ${spare.weight};\n}\n")
+        }
+    }
+}
+
+// The values that are the same in dark and light. They go into the light rule, which the dark one builds on.
+priv fn design(d: theme.Design) -> str {
+    let out: str = ""
+    out.push("  --font-text: ${family(d.fonts.text)};\n")
+    out.push("  --font-heading: ${family(d.fonts.heading)};\n")
+    out.push("  --font-code: ${family(d.fonts.code)};\n")
+    px(mut out, "text-small", d.text_size.small)
+    px(mut out, "text-body", d.text_size.body)
+    px(mut out, "text-large", d.text_size.large)
+    px(mut out, "text-h3", d.text_size.h3)
+    px(mut out, "text-h2", d.text_size.h2)
+    px(mut out, "text-h1", d.text_size.h1)
+    out.push("  --line-height: ${decimal(d.line_height)};\n")
+    out.push("  --heading-weight: ${d.heading_weight};\n  --small-heading-weight: ${d.small_heading_weight};\n")
+    px(mut out, "space-xs", d.space.xs)
+    px(mut out, "space-s", d.space.s)
+    px(mut out, "space-m", d.space.m)
+    px(mut out, "space-l", d.space.l)
+    px(mut out, "space-xl", d.space.xl)
+    px(mut out, "radius-s", d.corners.small)
+    px(mut out, "radius-m", d.corners.medium)
+    px(mut out, "radius-l", d.corners.large)
+    px(mut out, "line-width", d.line_width)
+    px(mut out, "card-line-width", if d.card_line { d.line_width } else { 0 })
+    px(mut out, "control-height", d.control_height)
+    let m = d.motion
+    out.push("  --press-time: ${m.press_ms}ms;\n  --switch-time: ${m.switch_ms}ms;\n")
+    out.push("  --open-time: ${m.open_ms}ms;\n  --move-time: ${m.move_ms}ms;\n")
+    out.push("  --ease: ${curve(m.curve)};\n")
+    px(mut out, "open-distance", m.open_distance)
+    out.push("  --press-scale: ${decimal(m.press_scale)};\n")
+    out
+}
+
+// One rule with the values of a theme in one mode.
+priv fn rule(mut out: str, selector: str, mode: str, p: theme.Palette, shadows: theme.Shadows, shared: str) {
     out.push("\n$selector {\n")
     color(mut out, "bg", p.bg)
     color(mut out, "side", p.side)
@@ -27,17 +123,21 @@ priv fn rule(mut out: str, selector: str, mode: str, p: theme.Palette) {
     color(mut out, "ok", p.ok)
     color(mut out, "warn", p.warn)
     color(mut out, "bad", p.bad)
+    shadow(mut out, "shadow-card", shadows.card)
+    shadow(mut out, "shadow-window", shadows.window)
+    out.push(shared)
     out.push("  --radius: ${p.radius}px;\n  color-scheme: $mode;\n}\n")
 }
 
 /// The whole style sheet, light rules first and then the dark ones.
 pub fn css() -> str {
     let out: str = "/* Generated from the Blood package `theme`. Do not edit by hand. */\n"
+    faces(mut out)
     let themes = theme.all()
     // `:root` makes Vein the look of a page that asks for nothing.
     for t in themes {
         let selector = if t.id == "vein" { ":root,\n[data-theme=\"vein\"]" } else { "[data-theme=\"${t.id}\"]" }
-        rule(mut out, selector, "light", t.light)
+        rule(mut out, selector, "light", t.light, t.light_shadows, design(t.design))
     }
     for t in themes {
         let selector = if t.id == "vein" {
@@ -45,8 +145,9 @@ pub fn css() -> str {
         } else {
             "[data-theme=\"${t.id}\"][data-mode=\"dark\"]"
         }
-        rule(mut out, selector, "dark", t.dark)
+        rule(mut out, selector, "dark", t.dark, t.dark_shadows, "")
     }
+    spares(mut out)
     out
 }
 

@@ -1,5 +1,145 @@
 /* Generated from the Blood package `theme`. Do not edit by hand. */
 
+@font-face {
+  font-family: "Archivo";
+  font-weight: 400;
+  font-display: swap;
+  src: url("../theme/fonts/Archivo-Regular.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 400;
+  font-display: swap;
+  src: url("../theme/fonts/JetBrainsMono-Regular.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Archivo";
+  font-weight: 700;
+  font-display: swap;
+  src: url("../theme/fonts/Archivo-Bold.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Barlow";
+  font-weight: 400;
+  font-display: swap;
+  src: url("../theme/fonts/Barlow-Regular.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Anybody";
+  font-weight: 800;
+  font-display: swap;
+  src: url("../theme/fonts/Anybody-ExtraBold.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Nunito";
+  font-weight: 400;
+  font-display: swap;
+  src: url("../theme/fonts/Nunito-Regular.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "DM Mono";
+  font-weight: 400;
+  font-display: swap;
+  src: url("../theme/fonts/DMMono-Regular.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Fredoka";
+  font-weight: 600;
+  font-display: swap;
+  src: url("../theme/fonts/Fredoka-SemiBold.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Nunito";
+  font-weight: 700;
+  font-display: swap;
+  src: url("../theme/fonts/Nunito-Bold.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Figtree";
+  font-weight: 400;
+  font-display: swap;
+  src: url("../theme/fonts/Figtree-Regular.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Outfit";
+  font-weight: 300;
+  font-display: swap;
+  src: url("../theme/fonts/Outfit-Light.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Outfit";
+  font-weight: 500;
+  font-display: swap;
+  src: url("../theme/fonts/Outfit-Medium.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-weight: 400;
+  font-display: swap;
+  src: url("../theme/fonts/IBMPlexMono-Regular.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-weight: 600;
+  font-display: swap;
+  src: url("../theme/fonts/IBMPlexMono-SemiBold.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  font-weight: 400;
+  font-display: swap;
+  src: url("../theme/fonts/AtkinsonHyperlegibleNext-Regular.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Mono";
+  font-weight: 400;
+  font-display: swap;
+  src: url("../theme/fonts/AtkinsonHyperlegibleMono-Regular.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  font-weight: 700;
+  font-display: swap;
+  src: url("../theme/fonts/AtkinsonHyperlegibleNext-Bold.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Overpass";
+  font-weight: 400;
+  font-display: swap;
+  src: url("../theme/fonts/Overpass-Regular.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Overpass Mono";
+  font-weight: 400;
+  font-display: swap;
+  src: url("../theme/fonts/OverpassMono-Regular.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Overpass";
+  font-weight: 800;
+  font-display: swap;
+  src: url("../theme/fonts/Overpass-ExtraBold.ttf") format("truetype");
+}
+
 :root,
 [data-theme="vein"] {
   --bg: #ffffff;
@@ -17,6 +157,38 @@
   --ok: #1a7044;
   --warn: #855600;
   --bad: #a8430c;
+  --shadow-card: 0 2px 8px rgb(0 0 0 / 10%);
+  --shadow-window: 0 16px 40px rgb(0 0 0 / 20%);
+  --font-text: "Archivo", system-ui, sans-serif;
+  --font-heading: "Archivo", system-ui, sans-serif;
+  --font-code: "JetBrains Mono", ui-monospace, monospace;
+  --text-small: 13px;
+  --text-body: 15px;
+  --text-large: 17px;
+  --text-h3: 20px;
+  --text-h2: 26px;
+  --text-h1: 36px;
+  --line-height: 1.55;
+  --heading-weight: 700;
+  --small-heading-weight: 700;
+  --space-xs: 4px;
+  --space-s: 8px;
+  --space-m: 16px;
+  --space-l: 24px;
+  --space-xl: 32px;
+  --radius-s: 6px;
+  --radius-m: 12px;
+  --radius-l: 18px;
+  --line-width: 1px;
+  --card-line-width: 1px;
+  --control-height: 42px;
+  --press-time: 90ms;
+  --switch-time: 180ms;
+  --open-time: 240ms;
+  --move-time: 300ms;
+  --ease: cubic-bezier(0.30, 0.70, 0.20, 1.00);
+  --open-distance: 8px;
+  --press-scale: 0.98;
   --radius: 12px;
   color-scheme: light;
 }
@@ -37,6 +209,38 @@
   --ok: #2c6128;
   --warn: #7a4a00;
   --bad: #943400;
+  --shadow-card: 0 2px 4px rgb(0 0 0 / 22%);
+  --shadow-window: 0 10px 24px rgb(0 0 0 / 30%);
+  --font-text: "Barlow", system-ui, sans-serif;
+  --font-heading: "Anybody", system-ui, sans-serif;
+  --font-code: "JetBrains Mono", ui-monospace, monospace;
+  --text-small: 13px;
+  --text-body: 16px;
+  --text-large: 19px;
+  --text-h3: 23px;
+  --text-h2: 32px;
+  --text-h1: 46px;
+  --line-height: 1.50;
+  --heading-weight: 800;
+  --small-heading-weight: 800;
+  --space-xs: 4px;
+  --space-s: 8px;
+  --space-m: 16px;
+  --space-l: 24px;
+  --space-xl: 32px;
+  --radius-s: 4px;
+  --radius-m: 10px;
+  --radius-l: 14px;
+  --line-width: 2px;
+  --card-line-width: 2px;
+  --control-height: 44px;
+  --press-time: 60ms;
+  --switch-time: 130ms;
+  --open-time: 180ms;
+  --move-time: 220ms;
+  --ease: cubic-bezier(0.20, 1.50, 0.40, 1.00);
+  --open-distance: 14px;
+  --press-scale: 0.96;
   --radius: 10px;
   color-scheme: light;
 }
@@ -57,6 +261,38 @@
   --ok: #2c6128;
   --warn: #744600;
   --bad: #943000;
+  --shadow-card: 0 4px 14px rgb(0 0 0 / 13%);
+  --shadow-window: 0 20px 50px rgb(0 0 0 / 24%);
+  --font-text: "Nunito", system-ui, sans-serif;
+  --font-heading: "Fredoka", system-ui, sans-serif;
+  --font-code: "DM Mono", ui-monospace, monospace;
+  --text-small: 14px;
+  --text-body: 16px;
+  --text-large: 18px;
+  --text-h3: 22px;
+  --text-h2: 29px;
+  --text-h1: 40px;
+  --line-height: 1.60;
+  --heading-weight: 600;
+  --small-heading-weight: 600;
+  --space-xs: 5px;
+  --space-s: 10px;
+  --space-m: 20px;
+  --space-l: 30px;
+  --space-xl: 40px;
+  --radius-s: 12px;
+  --radius-m: 18px;
+  --radius-l: 28px;
+  --line-width: 2px;
+  --card-line-width: 0px;
+  --control-height: 48px;
+  --press-time: 140ms;
+  --switch-time: 360ms;
+  --open-time: 460ms;
+  --move-time: 560ms;
+  --ease: cubic-bezier(0.30, 1.35, 0.45, 1.00);
+  --open-distance: 18px;
+  --press-scale: 0.94;
   --radius: 18px;
   color-scheme: light;
 }
@@ -77,6 +313,38 @@
   --ok: #1b6a45;
   --warn: #785000;
   --bad: #a5301f;
+  --shadow-card: 0 8px 24px rgb(0 0 0 / 9%);
+  --shadow-window: 0 28px 70px rgb(0 0 0 / 18%);
+  --font-text: "Figtree", system-ui, sans-serif;
+  --font-heading: "Outfit", system-ui, sans-serif;
+  --font-code: "DM Mono", ui-monospace, monospace;
+  --text-small: 13px;
+  --text-body: 16px;
+  --text-large: 19px;
+  --text-h3: 24px;
+  --text-h2: 33px;
+  --text-h1: 48px;
+  --line-height: 1.65;
+  --heading-weight: 300;
+  --small-heading-weight: 500;
+  --space-xs: 5px;
+  --space-s: 10px;
+  --space-m: 20px;
+  --space-l: 30px;
+  --space-xl: 40px;
+  --radius-s: 8px;
+  --radius-m: 14px;
+  --radius-l: 22px;
+  --line-width: 1px;
+  --card-line-width: 0px;
+  --control-height: 42px;
+  --press-time: 120ms;
+  --switch-time: 300ms;
+  --open-time: 420ms;
+  --move-time: 520ms;
+  --ease: cubic-bezier(0.16, 1.00, 0.30, 1.00);
+  --open-distance: 28px;
+  --press-scale: 0.98;
   --radius: 14px;
   color-scheme: light;
 }
@@ -97,6 +365,38 @@
   --ok: #1f6a3c;
   --warn: #7a4a00;
   --bad: #a32a10;
+  --shadow-card: none;
+  --shadow-window: none;
+  --font-text: "IBM Plex Mono", ui-monospace, monospace;
+  --font-heading: "IBM Plex Mono", ui-monospace, monospace;
+  --font-code: "IBM Plex Mono", ui-monospace, monospace;
+  --text-small: 13px;
+  --text-body: 14px;
+  --text-large: 15px;
+  --text-h3: 17px;
+  --text-h2: 20px;
+  --text-h1: 26px;
+  --line-height: 1.45;
+  --heading-weight: 600;
+  --small-heading-weight: 600;
+  --space-xs: 3px;
+  --space-s: 6px;
+  --space-m: 12px;
+  --space-l: 18px;
+  --space-xl: 24px;
+  --radius-s: 2px;
+  --radius-m: 3px;
+  --radius-l: 4px;
+  --line-width: 1px;
+  --card-line-width: 1px;
+  --control-height: 34px;
+  --press-time: 0ms;
+  --switch-time: 80ms;
+  --open-time: 120ms;
+  --move-time: 160ms;
+  --ease: steps(3, end);
+  --open-distance: 0px;
+  --press-scale: 1.00;
   --radius: 3px;
   color-scheme: light;
 }
@@ -117,6 +417,38 @@
   --ok: #004d25;
   --warn: #5a3a00;
   --bad: #8f0000;
+  --shadow-card: none;
+  --shadow-window: none;
+  --font-text: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --font-heading: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --font-code: "Atkinson Hyperlegible Mono", ui-monospace, monospace;
+  --text-small: 16px;
+  --text-body: 18px;
+  --text-large: 21px;
+  --text-h3: 25px;
+  --text-h2: 32px;
+  --text-h1: 42px;
+  --line-height: 1.60;
+  --heading-weight: 700;
+  --small-heading-weight: 700;
+  --space-xs: 4px;
+  --space-s: 9px;
+  --space-m: 18px;
+  --space-l: 27px;
+  --space-xl: 36px;
+  --radius-s: 4px;
+  --radius-m: 6px;
+  --radius-l: 8px;
+  --line-width: 2px;
+  --card-line-width: 2px;
+  --control-height: 50px;
+  --press-time: 0ms;
+  --switch-time: 0ms;
+  --open-time: 80ms;
+  --move-time: 0ms;
+  --ease: linear;
+  --open-distance: 0px;
+  --press-scale: 1.00;
   --radius: 6px;
   color-scheme: light;
 }
@@ -137,6 +469,38 @@
   --ok: #115c33;
   --warn: #634200;
   --bad: #951f12;
+  --shadow-card: none;
+  --shadow-window: 0 16px 40px rgb(0 0 0 / 25%);
+  --font-text: "Overpass", system-ui, sans-serif;
+  --font-heading: "Overpass", system-ui, sans-serif;
+  --font-code: "Overpass Mono", ui-monospace, monospace;
+  --text-small: 14px;
+  --text-body: 16px;
+  --text-large: 19px;
+  --text-h3: 23px;
+  --text-h2: 31px;
+  --text-h1: 44px;
+  --line-height: 1.55;
+  --heading-weight: 800;
+  --small-heading-weight: 800;
+  --space-xs: 4px;
+  --space-s: 8px;
+  --space-m: 16px;
+  --space-l: 24px;
+  --space-xl: 32px;
+  --radius-s: 4px;
+  --radius-m: 8px;
+  --radius-l: 12px;
+  --line-width: 2px;
+  --card-line-width: 2px;
+  --control-height: 50px;
+  --press-time: 60ms;
+  --switch-time: 110ms;
+  --open-time: 160ms;
+  --move-time: 200ms;
+  --ease: cubic-bezier(0.30, 0.00, 0.10, 1.00);
+  --open-distance: 16px;
+  --press-scale: 0.99;
   --radius: 8px;
   color-scheme: light;
 }
@@ -158,6 +522,8 @@
   --ok: #5fbf8a;
   --warn: #e3b05a;
   --bad: #f0843c;
+  --shadow-card: 0 2px 8px rgb(0 0 0 / 40%);
+  --shadow-window: 0 16px 40px rgb(0 0 0 / 60%);
   --radius: 12px;
   color-scheme: dark;
 }
@@ -178,6 +544,8 @@
   --ok: #8fd19a;
   --warn: #f2cd78;
   --bad: #ffae6b;
+  --shadow-card: 0 2px 4px rgb(0 0 0 / 70%);
+  --shadow-window: 0 10px 24px rgb(0 0 0 / 73%);
   --radius: 10px;
   color-scheme: dark;
 }
@@ -198,6 +566,8 @@
   --ok: #a3c76a;
   --warn: #f0a44a;
   --bad: #ff8a70;
+  --shadow-card: 0 4px 14px rgb(0 0 0 / 47%);
+  --shadow-window: 0 20px 50px rgb(0 0 0 / 67%);
   --radius: 18px;
   color-scheme: dark;
 }
@@ -218,6 +588,8 @@
   --ok: #6fd3a5;
   --warn: #ebc06a;
   --bad: #ff948b;
+  --shadow-card: 0 8px 24px rgb(0 0 0 / 40%);
+  --shadow-window: 0 28px 70px rgb(0 0 0 / 67%);
   --radius: 14px;
   color-scheme: dark;
 }
@@ -238,6 +610,8 @@
   --ok: #2fe37c;
   --warn: #ffd23f;
   --bad: #ff6b6b;
+  --shadow-card: none;
+  --shadow-window: none;
   --radius: 3px;
   color-scheme: dark;
 }
@@ -258,26 +632,50 @@
   --ok: #7dffae;
   --warn: #ffe14d;
   --bad: #ffa3a3;
+  --shadow-card: none;
+  --shadow-window: none;
   --radius: 6px;
   color-scheme: dark;
 }
 
 [data-theme="rescue"][data-mode="dark"] {
-  --bg: #000000;
-  --side: #14213d;
+  --bg: #14213d;
+  --side: #0d172d;
   --side-text: #ffffff;
   --side-quiet: #c3cad8;
-  --panel: #0c1526;
-  --raised: #22345c;
-  --line: #33466f;
-  --text: #e5e5e5;
-  --quiet: #adb6c7;
+  --panel: #1b2b4e;
+  --raised: #283b66;
+  --line: #3f5485;
+  --text: #f0f1f4;
+  --quiet: #b7c0d1;
   --accent: #fca311;
   --on-accent: #000000;
   --accent-text: #fca311;
   --ok: #7fd6a0;
   --warn: #ffdc73;
   --bad: #ff958a;
+  --shadow-card: none;
+  --shadow-window: 0 16px 40px rgb(0 0 0 / 50%);
   --radius: 8px;
   color-scheme: dark;
+}
+
+[data-theme="plasma"]:lang(cs),
+[data-theme="plasma"]:lang(hr),
+[data-theme="plasma"]:lang(hu),
+[data-theme="plasma"]:lang(lt),
+[data-theme="plasma"]:lang(lv),
+[data-theme="plasma"]:lang(pl),
+[data-theme="plasma"]:lang(ro),
+[data-theme="plasma"]:lang(sk),
+[data-theme="plasma"]:lang(sl),
+[data-theme="plasma"]:lang(tr) {
+  --font-heading: "Nunito", system-ui, sans-serif;
+  --heading-weight: 700;
+  --small-heading-weight: 700;
+}
+
+[data-theme="plasma"] [data-font="spare"] {
+  font-family: "Nunito", system-ui, sans-serif;
+  font-weight: 700;
 }

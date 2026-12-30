@@ -30,3 +30,26 @@ pub fn panel(p: theme.Palette) -> ui.Style {
 
 /// Normal text.
 pub fn label(p: theme.Palette) -> ui.Style { ui.Style { color: .Some(color(p.text)) } }
+
+/// The face slots that `load_fonts` fills, for `ui.Font { face: .., explicit_face: true }`.
+pub const TEXT: u8 = 16u8
+pub const CODE: u8 = 17u8
+pub const HEADING: u8 = 18u8
+pub const SMALL_HEADING: u8 = 19u8
+/// Use it for a heading when `theme.heading_font` answers with the spare font.
+pub const SPARE: u8 = 20u8
+
+/// Loads the fonts of a theme into the window. `folder` holds the files of `theme/fonts/`, which an
+/// app ships next to its program. When a file cannot be loaded, the slot gets the system font.
+pub fn load_fonts(mut sh: ui.Window, folder: str, fonts: theme.Fonts) needs { ui.WindowHost } {
+    load(mut sh, TEXT, folder, fonts.text)
+    load(mut sh, CODE, folder, fonts.code)
+    load(mut sh, HEADING, folder, fonts.heading)
+    load(mut sh, SMALL_HEADING, folder, fonts.small_heading)
+    if fonts.spare is .Some(spare) { load(mut sh, SPARE, folder, spare) }
+}
+
+priv fn load(mut sh: ui.Window, face: u8, folder: str, font: theme.Font) needs { ui.WindowHost } {
+    // The file holds one weight, so the weight asked for here is always the regular one.
+    if !sh.font(face, "$folder/${font.file}", ui.FACE_REGULAR) { let _ = sh.font(face, font.system, ui.FACE_REGULAR) }
+}

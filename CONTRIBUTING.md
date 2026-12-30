@@ -42,9 +42,13 @@ Change `stylesheet/themes.css` only with the command under "Add a theme". A test
 
 The package in `theme/` keeps `caps: []`, no dependencies and no use of `ui`, so that every app can load it. Add a test for what you add or fix.
 
+## Fonts
+
+[`tools/fonts.py`](tools/fonts.py) builds `theme/fonts/` from [Google Fonts](https://github.com/google/fonts) at a fixed commit. Add a font there, not by hand, and run it with `python3 tools/fonts.py` (needs `pip install fonttools`).
+
 ## Add a theme
 
-1. In [`theme/theme.blood`](theme/theme.blood), add a private function like `fn vein()` with an `id` (lower case, never changed later), a `name`, one sentence in `about`, and a `dark` and a `light` palette with all colours and a `radius`.
+1. In [`theme/theme.blood`](theme/theme.blood), add a private function like `fn vein()` with an `id` (lower case, never changed later), a `name`, one sentence in `about`, and a `dark` and a `light` palette with all colours and a `radius`, the shadows of both modes, and a `design` with sizes, corners and movement. All scales must rise.
 2. Add it to the list in `all()`. Keep Vein first: it is the default.
 3. Add its id to the list in `theme/theme_tests.blood`.
 4. Rewrite the CSS file and run the checks:

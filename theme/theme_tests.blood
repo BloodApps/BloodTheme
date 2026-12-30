@@ -32,10 +32,10 @@ test "falls back to Vein for an unknown id" {
 
 test "keeps the palette of Rescue exactly" {
     let t = find("rescue")
-    assert t.dark.bg == 0x000000
-    assert t.dark.side == 0x14213d
+    assert t.dark.bg == 0x14213d
+    assert t.dark.side == 0x0d172d
     assert t.dark.accent == 0xfca311
-    assert t.dark.text == 0xe5e5e5
+    assert t.dark.text == 0xf0f1f4
     assert t.dark.side_text == 0xffffff
 }
 
@@ -45,4 +45,70 @@ test "keeps BloodRunner's look as Vein" {
     assert t.dark.accent == 0xe01e37
     assert t.dark.radius == 12
     assert t.light.radius == 12
+}
+
+test "gives no theme text under 13 points or a click area under 24 by 24" {
+    for t in all() {
+        assert t.design.text_size.small >= 13
+        assert t.design.text_size.body >= 13
+        assert t.design.control_height >= 24
+    }
+}
+
+test "lets every scale rise" {
+    for t in all() {
+        let s = t.design.text_size
+        assert s.small < s.body && s.body < s.large && s.large < s.h3 && s.h3 < s.h2 && s.h2 < s.h1
+        let d = t.design.space
+        assert d.xs < d.s && d.s < d.m && d.m < d.l && d.l < d.xl
+        let c = t.design.corners
+        assert c.small < c.medium && c.medium < c.large
+    }
+}
+
+test "keeps the radius of a palette equal to the middle corner" {
+    for t in all() {
+        assert t.dark.radius == t.design.corners.medium
+        assert t.light.radius == t.design.corners.medium
+    }
+}
+
+test "keeps the picked values of Vein and Monitor" {
+    let vein = find("vein")
+    assert vein.design.text_size == Sizes { small: 13, body: 15, large: 17, h3: 20, h2: 26, h1: 36 }
+    assert vein.design.motion.curve == Curve.Bezier { x1: 30, y1: 70, x2: 20, y2: 100 }
+    assert vein.dark_shadows.card == Shadow { y: 2, blur: 8, alpha: 40 }
+    assert vein.light_shadows.window == Shadow { y: 16, blur: 40, alpha: 20 }
+    let monitor = find("monitor")
+    assert monitor.design.control_height == 34
+    assert monitor.design.motion.press_ms == 0
+    assert monitor.design.motion.curve == Curve.Steps { count: 3 }
+    assert monitor.dark_shadows.window.alpha == 0
+}
+
+test "replaces single values and keeps the rest" {
+    let t = find("vein")
+    let d = Design { control_height: 56, ..t.design }
+    assert d.control_height == 56
+    assert d.line_width == 1
+}
+
+test "draws a Plasma heading with a letter Fredoka lacks in one other font" {
+    let fonts = find("plasma").design.fonts.clone()
+    assert heading_font(fonts, "Über 5 Liter Blut – süß").file == "Fredoka-SemiBold.ttf"
+    for text in ["Dvořák", "Erdős", "Ayşe", "Łódź", "Привет"] {
+        assert heading_font(fonts, text).file == "Nunito-Bold.ttf"
+        assert small_heading_font(fonts, text).file == "Nunito-Bold.ttf"
+    }
+}
+
+test "keeps the heading font of the other themes for every text" {
+    assert heading_font(find("vein").design.fonts, "Dvořák").file == "Archivo-Bold.ttf"
+    assert small_heading_font(find("oxygen").design.fonts, "Dvořák").file == "Outfit-Medium.ttf"
+}
+
+test "gives code a monospace font and a monospace spare from the system" {
+    for t in all() {
+        assert t.design.fonts.code.system == "monospace"
+    }
 }

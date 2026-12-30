@@ -1,11 +1,24 @@
-/// Shared colour themes for apps: `theme.all()` lists them, `theme.find(id)` picks one.
+/// Shared themes for apps: `theme.all()` lists them, `theme.find(id)` picks one.
 ///
-/// Every theme has a dark and a light `theme.Palette`. Colours are written as `0xRRGGBB`,
-/// which `theme.hex` turns into CSS. Some accents, such as the orange of Rescue, are too pale
+/// Every theme has a dark and a light `theme.Palette` with what differs between the modes, and a
+/// `theme.Design` with sizes, corners and movement, which is the same in both. Sizes are in points
+/// (CSS pixels). Colours are written as `0xRRGGBB`, which `theme.hex` turns into CSS.
+///
+/// To change single values of a theme, copy the rest: `theme.Design { control_height: 56, ..t.design }`. Some accents, such as the orange of Rescue, are too pale
 /// to stand alone on light surfaces. So in every theme, draw an edge in `accent_text` around
 /// switches that are on, progress bars, focus rings and the frame of a selected item. On the
 /// side bar, draw that edge in `side_text` instead: there `accent_text` can be invisible.
 namespace theme
+
+/// A shadow straight below a part, in black. All zero means no shadow.
+@derive(Copy, Eq, Show) pub struct Shadow {
+    /// How far the shadow is moved down.
+    y: u32,
+    /// How far the shadow fades out.
+    blur: u32,
+    /// Strength of the black, from 0 to 100 percent.
+    alpha: u32,
+}
 
 /// The colours and the corner radius of a theme in one mode (dark or light).
 @derive(Copy, Eq, Show) pub struct Palette {
@@ -43,6 +56,146 @@ namespace theme
     bad: u32,
 }
 
+/// The shadows of a theme in one mode.
+@derive(Copy, Eq, Show) pub struct Shadows {
+    /// Shadow of cards.
+    card: theme.Shadow,
+    /// Shadow of dialogs, menus and messages that lie above the window.
+    window: theme.Shadow,
+}
+
+/// Text sizes, from the smallest to the largest heading.
+@derive(Copy, Eq, Show) pub struct Sizes {
+    small: u32,
+    /// Normal text.
+    body: u32,
+    large: u32,
+    h3: u32,
+    h2: u32,
+    h1: u32,
+}
+
+/// Distances between and inside parts. `s` is the basic unit of the theme.
+@derive(Copy, Eq, Show) pub struct Space {
+    xs: u32,
+    s: u32,
+    m: u32,
+    l: u32,
+    xl: u32,
+}
+
+/// Corner radii: small parts, controls and cards, large surfaces.
+@derive(Copy, Eq, Show) pub struct Corners {
+    small: u32,
+    medium: u32,
+    large: u32,
+}
+
+/// How a movement speeds up and slows down.
+@derive(Copy, Eq, Show) pub enum Curve {
+    Linear,
+    /// A CSS `cubic-bezier` curve, with all four numbers in hundredths: `150` is 1.5.
+    Bezier { x1: u32, y1: u32, x2: u32, y2: u32 },
+    /// Jumps in this many equal steps.
+    Steps { count: u32 },
+}
+
+/// The movement of a theme. Times are in milliseconds, and 0 means at once.
+@derive(Copy, Eq, Show) pub struct Motion {
+    press_ms: u32,
+    switch_ms: u32,
+    open_ms: u32,
+    move_ms: u32,
+    curve: theme.Curve,
+    /// How far a part travels while it opens.
+    open_distance: u32,
+    /// Size of a part while it is pressed, in percent.
+    press_scale: u32,
+}
+
+/// What a progress bar looks like.
+@derive(Copy, Eq, Show) pub enum Progress {
+    /// Liquid with long, calm waves.
+    CalmLiquid,
+    /// Liquid that pushes forward with a heartbeat.
+    PulsingLiquid,
+    /// Thick, slow liquid with a bulging front.
+    ThickLiquid,
+    /// Thin liquid with small, quick waves.
+    ThinLiquid,
+    /// An ECG line that draws itself.
+    EcgLine,
+    /// A flat fill with a mark every 10 percent.
+    MarkedFill,
+    /// Warning stripes that move.
+    Stripes,
+}
+
+/// What shows that something takes an unknown time.
+@derive(Copy, Eq, Show) pub enum Loading {
+    /// Liquid that sways in a round glass.
+    SwayingGlass,
+    /// A drop that beats like a heart.
+    BeatingDrop,
+    /// Three drops that stretch.
+    StretchingDrops,
+    /// Rings that rise.
+    RisingRings,
+    /// An ECG line that runs through.
+    RunningEcg,
+    /// Four fields that count up.
+    CountingFields,
+    /// Two beacons that turn.
+    TurningBeacons,
+}
+
+/// One font file of a theme, in `theme/fonts/`.
+@derive(Eq, Show) pub struct Font {
+    /// Family name, as CSS writes it.
+    family: str,
+    weight: u32,
+    /// File name in `theme/fonts/`. It holds this one weight.
+    file: str,
+    /// `"sans-serif"` or `"monospace"`: the system font to use when the file cannot be loaded.
+    system: str,
+}
+
+/// The fonts of a theme.
+@derive(Eq, Show) pub struct Fonts {
+    /// Normal text.
+    text: theme.Font,
+    /// Code and numbers that must line up.
+    code: theme.Font,
+    /// Large headings. Choose it for a text with `theme.heading_font`.
+    heading: theme.Font,
+    /// Small headings. Choose it for a text with `theme.small_heading_font`.
+    small_heading: theme.Font,
+    /// For headings with letters that the heading font does not have, if it lacks common ones.
+    spare: Option<theme.Font>,
+}
+
+/// Everything about a theme besides its colours, the same in dark and light.
+@derive(Eq, Show) pub struct Design {
+    text_size: theme.Sizes,
+    /// Line height in percent of the text size.
+    line_height: u32,
+    heading_weight: u32,
+    /// Weight of small headings.
+    small_heading_weight: u32,
+    space: theme.Space,
+    corners: theme.Corners,
+    /// Width of borders and dividers.
+    line_width: u32,
+    /// Whether a card has a border.
+    card_line: bool,
+    /// Height of buttons and fields.
+    control_height: u32,
+    motion: theme.Motion,
+    progress: theme.Progress,
+    loading: theme.Loading,
+    fonts: theme.Fonts,
+}
+
 /// A theme that a user can choose.
 pub struct Theme {
     /// Stable name to save in settings, such as `"vein"`.
@@ -53,6 +206,9 @@ pub struct Theme {
     about: str,
     dark: Palette,
     light: Palette,
+    dark_shadows: theme.Shadows,
+    light_shadows: theme.Shadows,
+    design: theme.Design,
 }
 
 /// All themes in the order to offer them. The first one, Vein, is the default.
@@ -72,6 +228,41 @@ pub fn find(id: str) -> Theme {
 pub fn hex(rgb: u32) -> str requires rgb <= 0xffffff {
     let bytes: [u8; 3] = [((rgb >> 16) & 0xff).to_u8(), ((rgb >> 8) & 0xff).to_u8(), (rgb & 0xff).to_u8()]
     "#${std.enc.hex_str(bytes)}"
+}
+
+/// The font for a large heading with this text: a heading is never drawn in two fonts.
+///
+/// Only Plasma has a heading font with gaps, such as č, ő or ş. Then the whole heading gets `spare`.
+pub fn heading_font(fonts: theme.Fonts, text: str) -> theme.Font {
+    if fonts.spare is .Some(spare) && !fredoka_draws(text) { spare.clone() } else { fonts.heading.clone() }
+}
+
+/// Like `heading_font`, for a small heading.
+pub fn small_heading_font(fonts: theme.Fonts, text: str) -> theme.Font {
+    if fonts.spare is .Some(spare) && !fredoka_draws(text) { spare.clone() } else { fonts.small_heading.clone() }
+}
+
+// The letters and signs of Fredoka, the only heading font with a spare, taken from its file.
+priv fn fredoka_draws(text: str) -> bool {
+    for c in text.chars() {
+        let ok = match c {
+            0x131 | 0x141 | 0x142 | 0x152 | 0x153 | 0x160 | 0x161 | 0x178 | 0x17d | 0x17e => true,
+            0x2013 | 0x2014 | 0x2018 | 0x2019 | 0x201a | 0x201c | 0x201d | 0x201e => true,
+            0x2022 | 0x2026 | 0x2039 | 0x203a | 0x20ac | 0x2122 | 0x2212 => true,
+            // Latin with German and French letters, and Hebrew.
+            n => n <= 0xff || (n >= 0x5d0 && n <= 0x5ea),
+        }
+        if !ok { return false }
+    }
+    true
+}
+
+priv fn sans(move family: str, weight: u32, move file: str) -> theme.Font {
+    theme.Font { family, weight, file, system: "sans-serif" }
+}
+
+priv fn mono(move family: str, weight: u32, move file: str) -> theme.Font {
+    theme.Font { family, weight, file, system: "monospace" }
 }
 
 priv fn vein() -> Theme {
@@ -114,6 +305,43 @@ priv fn vein() -> Theme {
             ok: 0x1a7044,
             warn: 0x855600,
             bad: 0xa8430c,
+        },
+        dark_shadows: theme.Shadows {
+            card: theme.Shadow { y: 2, blur: 8, alpha: 40 },
+            window: theme.Shadow { y: 16, blur: 40, alpha: 60 },
+        },
+        light_shadows: theme.Shadows {
+            card: theme.Shadow { y: 2, blur: 8, alpha: 10 },
+            window: theme.Shadow { y: 16, blur: 40, alpha: 20 },
+        },
+        design: theme.Design {
+            text_size: theme.Sizes { small: 13, body: 15, large: 17, h3: 20, h2: 26, h1: 36 },
+            line_height: 155,
+            heading_weight: 700,
+            small_heading_weight: 700,
+            space: theme.Space { xs: 4, s: 8, m: 16, l: 24, xl: 32 },
+            corners: theme.Corners { small: 6, medium: 12, large: 18 },
+            line_width: 1,
+            card_line: true,
+            control_height: 42,
+            motion: theme.Motion {
+                press_ms: 90,
+                switch_ms: 180,
+                open_ms: 240,
+                move_ms: 300,
+                curve: .Bezier { x1: 30, y1: 70, x2: 20, y2: 100 },
+                open_distance: 8,
+                press_scale: 98,
+            },
+            progress: .CalmLiquid,
+            loading: .SwayingGlass,
+            fonts: theme.Fonts {
+                text: sans("Archivo", 400, "Archivo-Regular.ttf"),
+                code: mono("JetBrains Mono", 400, "JetBrainsMono-Regular.ttf"),
+                heading: sans("Archivo", 700, "Archivo-Bold.ttf"),
+                small_heading: sans("Archivo", 700, "Archivo-Bold.ttf"),
+                spare: .None,
+            },
         },
     }
 }
@@ -159,6 +387,43 @@ priv fn arterial() -> Theme {
             warn: 0x7a4a00,
             bad: 0x943400,
         },
+        dark_shadows: theme.Shadows {
+            card: theme.Shadow { y: 2, blur: 4, alpha: 70 },
+            window: theme.Shadow { y: 10, blur: 24, alpha: 73 },
+        },
+        light_shadows: theme.Shadows {
+            card: theme.Shadow { y: 2, blur: 4, alpha: 22 },
+            window: theme.Shadow { y: 10, blur: 24, alpha: 30 },
+        },
+        design: theme.Design {
+            text_size: theme.Sizes { small: 13, body: 16, large: 19, h3: 23, h2: 32, h1: 46 },
+            line_height: 150,
+            heading_weight: 800,
+            small_heading_weight: 800,
+            space: theme.Space { xs: 4, s: 8, m: 16, l: 24, xl: 32 },
+            corners: theme.Corners { small: 4, medium: 10, large: 14 },
+            line_width: 2,
+            card_line: true,
+            control_height: 44,
+            motion: theme.Motion {
+                press_ms: 60,
+                switch_ms: 130,
+                open_ms: 180,
+                move_ms: 220,
+                curve: .Bezier { x1: 20, y1: 150, x2: 40, y2: 100 },
+                open_distance: 14,
+                press_scale: 96,
+            },
+            progress: .PulsingLiquid,
+            loading: .BeatingDrop,
+            fonts: theme.Fonts {
+                text: sans("Barlow", 400, "Barlow-Regular.ttf"),
+                code: mono("JetBrains Mono", 400, "JetBrainsMono-Regular.ttf"),
+                heading: sans("Anybody", 800, "Anybody-ExtraBold.ttf"),
+                small_heading: sans("Anybody", 800, "Anybody-ExtraBold.ttf"),
+                spare: .None,
+            },
+        },
     }
 }
 
@@ -202,6 +467,43 @@ priv fn plasma() -> Theme {
             ok: 0x2c6128,
             warn: 0x744600,
             bad: 0x943000,
+        },
+        dark_shadows: theme.Shadows {
+            card: theme.Shadow { y: 4, blur: 14, alpha: 47 },
+            window: theme.Shadow { y: 20, blur: 50, alpha: 67 },
+        },
+        light_shadows: theme.Shadows {
+            card: theme.Shadow { y: 4, blur: 14, alpha: 13 },
+            window: theme.Shadow { y: 20, blur: 50, alpha: 24 },
+        },
+        design: theme.Design {
+            text_size: theme.Sizes { small: 14, body: 16, large: 18, h3: 22, h2: 29, h1: 40 },
+            line_height: 160,
+            heading_weight: 600,
+            small_heading_weight: 600,
+            space: theme.Space { xs: 5, s: 10, m: 20, l: 30, xl: 40 },
+            corners: theme.Corners { small: 12, medium: 18, large: 28 },
+            line_width: 2,
+            card_line: false,
+            control_height: 48,
+            motion: theme.Motion {
+                press_ms: 140,
+                switch_ms: 360,
+                open_ms: 460,
+                move_ms: 560,
+                curve: .Bezier { x1: 30, y1: 135, x2: 45, y2: 100 },
+                open_distance: 18,
+                press_scale: 94,
+            },
+            progress: .ThickLiquid,
+            loading: .StretchingDrops,
+            fonts: theme.Fonts {
+                text: sans("Nunito", 400, "Nunito-Regular.ttf"),
+                code: mono("DM Mono", 400, "DMMono-Regular.ttf"),
+                heading: sans("Fredoka", 600, "Fredoka-SemiBold.ttf"),
+                small_heading: sans("Fredoka", 600, "Fredoka-SemiBold.ttf"),
+                spare: .Some(sans("Nunito", 700, "Nunito-Bold.ttf")),
+            },
         },
     }
 }
@@ -247,6 +549,43 @@ priv fn oxygen() -> Theme {
             warn: 0x785000,
             bad: 0xa5301f,
         },
+        dark_shadows: theme.Shadows {
+            card: theme.Shadow { y: 8, blur: 24, alpha: 40 },
+            window: theme.Shadow { y: 28, blur: 70, alpha: 67 },
+        },
+        light_shadows: theme.Shadows {
+            card: theme.Shadow { y: 8, blur: 24, alpha: 9 },
+            window: theme.Shadow { y: 28, blur: 70, alpha: 18 },
+        },
+        design: theme.Design {
+            text_size: theme.Sizes { small: 13, body: 16, large: 19, h3: 24, h2: 33, h1: 48 },
+            line_height: 165,
+            heading_weight: 300,
+            small_heading_weight: 500,
+            space: theme.Space { xs: 5, s: 10, m: 20, l: 30, xl: 40 },
+            corners: theme.Corners { small: 8, medium: 14, large: 22 },
+            line_width: 1,
+            card_line: false,
+            control_height: 42,
+            motion: theme.Motion {
+                press_ms: 120,
+                switch_ms: 300,
+                open_ms: 420,
+                move_ms: 520,
+                curve: .Bezier { x1: 16, y1: 100, x2: 30, y2: 100 },
+                open_distance: 28,
+                press_scale: 98,
+            },
+            progress: .ThinLiquid,
+            loading: .RisingRings,
+            fonts: theme.Fonts {
+                text: sans("Figtree", 400, "Figtree-Regular.ttf"),
+                code: mono("DM Mono", 400, "DMMono-Regular.ttf"),
+                heading: sans("Outfit", 300, "Outfit-Light.ttf"),
+                small_heading: sans("Outfit", 500, "Outfit-Medium.ttf"),
+                spare: .None,
+            },
+        },
     }
 }
 
@@ -290,6 +629,43 @@ priv fn monitor() -> Theme {
             ok: 0x1f6a3c,
             warn: 0x7a4a00,
             bad: 0xa32a10,
+        },
+        dark_shadows: theme.Shadows {
+            card: theme.Shadow { y: 0, blur: 0, alpha: 0 },
+            window: theme.Shadow { y: 0, blur: 0, alpha: 0 },
+        },
+        light_shadows: theme.Shadows {
+            card: theme.Shadow { y: 0, blur: 0, alpha: 0 },
+            window: theme.Shadow { y: 0, blur: 0, alpha: 0 },
+        },
+        design: theme.Design {
+            text_size: theme.Sizes { small: 13, body: 14, large: 15, h3: 17, h2: 20, h1: 26 },
+            line_height: 145,
+            heading_weight: 600,
+            small_heading_weight: 600,
+            space: theme.Space { xs: 3, s: 6, m: 12, l: 18, xl: 24 },
+            corners: theme.Corners { small: 2, medium: 3, large: 4 },
+            line_width: 1,
+            card_line: true,
+            control_height: 34,
+            motion: theme.Motion {
+                press_ms: 0,
+                switch_ms: 80,
+                open_ms: 120,
+                move_ms: 160,
+                curve: .Steps { count: 3 },
+                open_distance: 0,
+                press_scale: 100,
+            },
+            progress: .EcgLine,
+            loading: .RunningEcg,
+            fonts: theme.Fonts {
+                text: mono("IBM Plex Mono", 400, "IBMPlexMono-Regular.ttf"),
+                code: mono("IBM Plex Mono", 400, "IBMPlexMono-Regular.ttf"),
+                heading: mono("IBM Plex Mono", 600, "IBMPlexMono-SemiBold.ttf"),
+                small_heading: mono("IBM Plex Mono", 600, "IBMPlexMono-SemiBold.ttf"),
+                spare: .None,
+            },
         },
     }
 }
@@ -335,6 +711,43 @@ priv fn xray() -> Theme {
             warn: 0x5a3a00,
             bad: 0x8f0000,
         },
+        dark_shadows: theme.Shadows {
+            card: theme.Shadow { y: 0, blur: 0, alpha: 0 },
+            window: theme.Shadow { y: 0, blur: 0, alpha: 0 },
+        },
+        light_shadows: theme.Shadows {
+            card: theme.Shadow { y: 0, blur: 0, alpha: 0 },
+            window: theme.Shadow { y: 0, blur: 0, alpha: 0 },
+        },
+        design: theme.Design {
+            text_size: theme.Sizes { small: 16, body: 18, large: 21, h3: 25, h2: 32, h1: 42 },
+            line_height: 160,
+            heading_weight: 700,
+            small_heading_weight: 700,
+            space: theme.Space { xs: 4, s: 9, m: 18, l: 27, xl: 36 },
+            corners: theme.Corners { small: 4, medium: 6, large: 8 },
+            line_width: 2,
+            card_line: true,
+            control_height: 50,
+            motion: theme.Motion {
+                press_ms: 0,
+                switch_ms: 0,
+                open_ms: 80,
+                move_ms: 0,
+                curve: .Linear,
+                open_distance: 0,
+                press_scale: 100,
+            },
+            progress: .MarkedFill,
+            loading: .CountingFields,
+            fonts: theme.Fonts {
+                text: sans("Atkinson Hyperlegible Next", 400, "AtkinsonHyperlegibleNext-Regular.ttf"),
+                code: mono("Atkinson Hyperlegible Mono", 400, "AtkinsonHyperlegibleMono-Regular.ttf"),
+                heading: sans("Atkinson Hyperlegible Next", 700, "AtkinsonHyperlegibleNext-Bold.ttf"),
+                small_heading: sans("Atkinson Hyperlegible Next", 700, "AtkinsonHyperlegibleNext-Bold.ttf"),
+                spare: .None,
+            },
+        },
     }
 }
 
@@ -342,18 +755,18 @@ priv fn rescue() -> Theme {
     Theme {
         id: "rescue",
         name: "Rescue",
-        about: "Black, Prussian blue, orange and light grey, like a rescue service jacket.",
+        about: "Prussian blue, orange and light grey, like a rescue service jacket.",
         dark: Palette {
             radius: 8,
-            bg: 0x000000,
-            side: 0x14213d,
+            bg: 0x14213d,
+            side: 0x0d172d,
             side_text: 0xffffff,
             side_quiet: 0xc3cad8,
-            panel: 0x0c1526,
-            raised: 0x22345c,
-            line: 0x33466f,
-            text: 0xe5e5e5,
-            quiet: 0xadb6c7,
+            panel: 0x1b2b4e,
+            raised: 0x283b66,
+            line: 0x3f5485,
+            text: 0xf0f1f4,
+            quiet: 0xb7c0d1,
             accent: 0xfca311,
             on_accent: 0x000000,
             accent_text: 0xfca311,
@@ -378,6 +791,43 @@ priv fn rescue() -> Theme {
             ok: 0x115c33,
             warn: 0x634200,
             bad: 0x951f12,
+        },
+        dark_shadows: theme.Shadows {
+            card: theme.Shadow { y: 0, blur: 0, alpha: 0 },
+            window: theme.Shadow { y: 16, blur: 40, alpha: 50 },
+        },
+        light_shadows: theme.Shadows {
+            card: theme.Shadow { y: 0, blur: 0, alpha: 0 },
+            window: theme.Shadow { y: 16, blur: 40, alpha: 25 },
+        },
+        design: theme.Design {
+            text_size: theme.Sizes { small: 14, body: 16, large: 19, h3: 23, h2: 31, h1: 44 },
+            line_height: 155,
+            heading_weight: 800,
+            small_heading_weight: 800,
+            space: theme.Space { xs: 4, s: 8, m: 16, l: 24, xl: 32 },
+            corners: theme.Corners { small: 4, medium: 8, large: 12 },
+            line_width: 2,
+            card_line: true,
+            control_height: 50,
+            motion: theme.Motion {
+                press_ms: 60,
+                switch_ms: 110,
+                open_ms: 160,
+                move_ms: 200,
+                curve: .Bezier { x1: 30, y1: 0, x2: 10, y2: 100 },
+                open_distance: 16,
+                press_scale: 99,
+            },
+            progress: .Stripes,
+            loading: .TurningBeacons,
+            fonts: theme.Fonts {
+                text: sans("Overpass", 400, "Overpass-Regular.ttf"),
+                code: mono("Overpass Mono", 400, "OverpassMono-Regular.ttf"),
+                heading: sans("Overpass", 800, "Overpass-ExtraBold.ttf"),
+                small_heading: sans("Overpass", 800, "Overpass-ExtraBold.ttf"),
+                spare: .None,
+            },
         },
     }
 }
