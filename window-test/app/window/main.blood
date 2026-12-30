@@ -1,9 +1,10 @@
-/// An empty window that shows that `ui` and `theme` arrived and work. `--check` closes it again and
+/// A window with a line of text and the music player, which shows that `ui`, `theme` and `controls`
+/// arrived and work. `--check` closes it again and
 /// fails when something is missing.
 namespace window
 
 @derive(Copy)
-enum Msg { Nothing }
+enum Msg { Nothing, Player { action: controls.PlayerAction } }
 
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
     provide { ui.WindowHost } {
@@ -48,11 +49,14 @@ fn run(frames: u64) -> u8 needs { ui.WindowHost, std.sys.Stdio } {
 fn line(text: str, mut v: ui.View<Msg>) {
     v.col("root", ui.Box { h: .Fill, style: v.style(ui.Style { bg: .Some(ui.Theme.dark().bg), pad: ui.Insets.all(8.0) }) }) { mut v =>
         v.text("text", text, v.style(ui.Style { font: ui.Font { size_pt: 24.0 } }))
+        let song = controls.MusicPlayer { state: .Paused, title: "Example", position_ms: 20_000, length_ms: 100_000 }
+        let look = controls.Look.of(theme.find("vein"), false)
+        controls.music_player(mut v, "player", song, controls.PlayerWords {}, look, 624.0) { action => .Player { action } }
     }
 }
 
 fn on(mut s: str, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
-    match move msg { .Nothing => {} }
+    match move msg { .Nothing | .Player { action: _ } => {} }
     move cmds
 }
 

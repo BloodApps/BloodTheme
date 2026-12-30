@@ -1,0 +1,40 @@
+/// Small signs that the controls draw themselves.
+namespace controls
+
+/// A sign for a control.
+@derive(Copy, Eq, Show)
+pub enum Icon {
+    Play,
+    Pause,
+    /// Play again from the start.
+    Again,
+}
+
+/// Draws `which` into a square of `size` points. It is only a picture: give the part around it a name.
+///
+/// ```blood
+/// controls.icon(mut v, "sign", .Play, 16.0, ui.Color.from_rgb(palette.on_accent, 1.0))
+/// ```
+pub fn icon<Msg>(mut v: ui.View<Msg>, key: str, which: controls.Icon, size: f32, colour: ui.Color) {
+    let z = size / 16.0
+    v.canvas(key, ui.Size { w: size, h: size }) { mut c, _t =>
+        match which {
+            .Play => c.tri_solid(at(z, 4.0, 2.0), at(z, 14.0, 8.0), at(z, 4.0, 14.0), colour, 0u32),
+            .Pause => for x in [4.0f32, 9.0f32] { fill(mut c, x * z, 2.0 * z, 3.0 * z, 12.0 * z, colour) },
+            .Again => {
+                c.arc(at(z, 8.0, 8.5), 5.0 * z, -0.9, 4.0, ui.canvas.StrokeStyle { width: 2.0 * z, ink: colour })
+                c.tri_solid(at(z, 8.2, 0.6), at(z, 13.4, 3.4), at(z, 8.4, 6.4), colour, 0u32)
+            }
+        }
+    }
+    v.decorative()
+}
+
+priv fn at(z: f32, x: f32, y: f32) -> ui.canvas.Pt { ui.canvas.Pt.new(x * z, y * z) }
+
+/// A filled rectangle on a canvas.
+fn fill(mut c: ui.canvas.Ctx, x: f32, y: f32, w: f32, h: f32, colour: ui.Color) {
+    let (a, b) = (ui.canvas.Pt.new(x, y), ui.canvas.Pt.new(x + w, y + h))
+    c.tri_solid(a, ui.canvas.Pt.new(x + w, y), b, colour, 0u32)
+    c.tri_solid(a, b, ui.canvas.Pt.new(x, y + h), colour, 0u32)
+}

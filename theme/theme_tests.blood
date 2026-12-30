@@ -112,3 +112,10 @@ test "gives code a monospace font and a monospace spare from the system" {
         assert t.design.fonts.code.system == "monospace"
     }
 }
+
+test "parts that are round are fully round, except in the square themes" {
+    for t in theme.all() {
+        let wanted: u32 = if t.id == "monitor" { 3 } else if t.id == "xray" { 6 } else { 999 }
+        assert t.design.corners.round == wanted
+    }
+}
