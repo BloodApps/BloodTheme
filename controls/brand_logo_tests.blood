@@ -14,46 +14,127 @@ priv fn bounds(points: Vec<(f32, f32)>) -> (f32, f32, f32, f32) {
 
 priv fn near(a: f32, b: f32, by: f32) -> bool { std.f32.abs(a - b) <= by }
 
+priv fn first(d: str, tolerance: f32) -> Vec<(f32, f32)> {
+    let shapes = contours(d, tolerance)
+    shapes.remove(0) ?? []
+}
+
+priv fn drawn(provider: controls.SignInProvider) -> str {
+    logo_layer(provider, true).path.clone()
+}
+
 test "a path with every command of the logos is followed to its points" {
     // Relative and absolute, a repeated command, numbers that touch each other, and Z.
-    let p = outline("M1 1h2v.5.5L5 4l-1-1H2V2Z", 0.1)
+    let p = first("M1 1h2v.5.5L5 4l-1-1H2V2Z", 0.1)
     let wanted: [(f32, f32); 7] = [(1.0, 1.0), (3.0, 1.0), (3.0, 1.5), (3.0, 2.0), (5.0, 4.0), (4.0, 3.0), (2.0, 3.0)]
     for i in 0..wanted.len() { assert near(p[i].0, wanted[i].0, 0.001) && near(p[i].1, wanted[i].1, 0.001) }
     assert p.len() == 8 && near(p[7].0, 2.0, 0.001) && near(p[7].1, 2.0, 0.001)
     // A quarter circle as an arc, and curves end where they say.
-    let arc = outline("M2 0a2 2 0 0 1-2 2", 0.1)
+    let arc = first("M2 0a2 2 0 0 1-2 2", 0.1)
     for (x, y) in arc { assert near(std.f32.sqrt(x * x + y * y), 2.0, 0.01) && x >= -0.01 && y >= -0.01 }
-    let curve = outline("M0 0C0 1 1 1 1 0s1-1 1 0c0 1 1 1 1 0", 0.1)
+    let curve = first("M0 0C0 1 1 1 1 0s1-1 1 0c0 1 1 1 1 0", 0.1)
     assert near(curve[curve.len() - 1].0, 3.0, 0.001) && near(curve[curve.len() - 1].1, 0.0, 0.001)
 }
 
+test "a path of several shapes gives each, and a relative move starts from the shape before" {
+    let shapes = contours("M1 1h4v4H1Zm1 1h2v2H2z", 0.1)
+    assert shapes.len() == 2 && shapes[0].len() == 4 && shapes[1].len() == 4
+    assert near(shapes[1][0].0, 2.0, 0.001) && near(shapes[1][0].1, 2.0, 0.001)
+}
+
 test "Claude's outline fills the box of its logo file" {
-    let (x0, y0, x1, y1) = bounds(outline(logo_path(.Claude), 0.1))
+    let (x0, y0, x1, y1) = bounds(first(drawn(.Claude), 0.1))
     assert near(x0, 0.0, 0.01) && near(y0, 0.0, 0.01) && near(x1, 24.0, 0.01) && near(y1, 24.0, 0.01)
 }
 
 test "the GitHub mark is the one of mark-github-24.svg" {
-    let (x0, y0, x1, y1) = bounds(outline(logo_path(.GitHub), 0.02))
+    let (x0, y0, x1, y1) = bounds(first(drawn(.GitHub), 0.02))
     assert near(x0, 0.5, 0.05) && near(y0, 1.0, 0.05) && near(x1, 23.5, 0.05) && y1 > 22.0 && y1 <= 24.0
 }
 
-test "the triangles cover a shape exactly once, also with curves and hollows" {
-    let shapes: [str; 3] = [logo_path(.Claude), logo_path(.GitHub), "M0 0h10c0 4-2 6-5 6a3 3 0 0 0-3 3v2H0Z"]
-    for shape in shapes {
+test "the Google G is one outline that fills the middle of Google's icon button" {
+    let shapes = contours(drawn(.Google), 0.02)
+    assert shapes.len() == 1 && logo_square(.Google) == 20.0 && logo_origin(.Google) == 10.0
+    let (x0, y0, x1, y1) = bounds(shapes[0])
+    assert near(x0, 10.0, 0.02) && near(y0, 10.0, 0.02) && near(x1, 29.57, 0.02) && near(y1, 30.0, 0.02)
+}
+
+// Whether two colours differ by at most `by` in each of red, green and blue, in steps of 255.
+priv fn alike(a: u32, b: u32, by: i64) -> bool {
+    for shift in [16u32, 8, 0] {
+        let d = ((a >> shift) & 0xff).to_i64() - ((b >> shift) & 0xff).to_i64()
+        if d > by || d < -by { return false }
+    }
+    true
+}
+
+test "the colours of the Google G are those of Google's PNG" {
+    assert GOOGLE_COLOURS.len() == (GOOGLE_GRID + 1) * (GOOGLE_GRID + 1)
+    // Pixels of "PNG @4x" of the icon button, at their places in the square of the letter.
+    let pixels: [(f32, f32, u32); 6] = [
+        (10.125, 1.625, 0xfe4641), (2.125, 9.625, 0xffd110), (10.125, 18.125, 0x0ebc5f),
+        (17.625, 10.125, 0x3186ff), (12.625, 9.125, 0x3186ff), (3.625, 15.625, 0x7cc506),
+    ]
+    for (x, y, c) in pixels { assert alike(google_colour(x, y), c, 6) }
+}
+
+test "the triangles of the Google G are small, cover the same area and take the colour of their place" {
+    let z: f32 = 3.0
+    let white = ui.Color.from_rgb(0xffffff, 1.0)
+    let whole: Vec<LogoTriangle> = [LogoTriangle { a: (0.0, 0.0, white), b: (60.0, 0.0, white), c: (0.0, 30.0, white) }]
+    let parts = shade(whole, z, 1.0, 0xffffff)
+    let sum: f32 = 0.0
+    for t in parts {
+        sum += std.f32.abs(area([(t.a.0, t.a.1), (t.b.0, t.b.1), (t.c.0, t.c.1)]))
+        for (p, q) in [(t.a, t.b), (t.b, t.c), (t.c, t.a)] {
+            assert (q.0 - p.0) * (q.0 - p.0) + (q.1 - p.1) * (q.1 - p.1) <= GOOGLE_STEP * GOOGLE_STEP * z * z + 0.001
+        }
+        for p in [t.a, t.b, t.c] {
+            let c = ui.Color.from_rgb(google_colour(p.0 / z, p.1 / z), 1.0)
+            assert near(p.2.r, c.r, 0.001) && near(p.2.g, c.g, 0.001) && near(p.2.b, c.b, 0.001) && p.2.a == 1.0
+        }
+    }
+    assert near(sum, 900.0, 0.5)
+}
+
+test "the ChatGPT logo is one outline with seven holes, as in OpenAI's file" {
+    let shapes = contours(drawn(.ChatGPT), 0.05)
+    assert shapes.len() == 8 && logo_square(.ChatGPT) == 21.0
+    assert nesting(shapes, 0) == 0
+    for i in 1..8 { assert nesting(shapes, i) == 1 }
+    let (x0, y0, x1, y1) = bounds(shapes[0])
+    assert near(x0, 1.76, 0.02) && near(y0, 1.84, 0.02) && near(x1, 19.24, 0.02) && near(y1, 19.16, 0.02)
+}
+
+test "the triangles cover every shape exactly once and leave its holes, also with curves and hollows" {
+    let shapes: [str; 6] = [
+        drawn(.Claude), drawn(.GitHub), drawn(.ChatGPT), "M0 0h10c0 4-2 6-5 6a3 3 0 0 0-3 3v2H0Z",
+        // Two holes side by side, one going the same way round as the outline, and a shape inside one.
+        "M0 0h10v6H0ZM1 1h3v4H1ZM6 1v4h3V1ZM7 2h1v1H7Z",
+        "M0 0h4v4H0Z",
+    ]
+    for d in shapes {
         for tolerance in [0.02f32, 0.1, 0.4] {
-            let points = outline(shape, tolerance)
-            let tris = triangles(points)
-            assert tris.len() == points.len() - 2
+            let parts = contours(d, tolerance)
+            let points: Vec<(f32, f32)> = []
+            let filled: f32 = 0.0
+            for i in 0..parts.len() {
+                let sign: f32 = if nesting(parts, i) % 2 == 0 { 1.0 } else { -1.0 }
+                filled += sign * std.f32.abs(area(parts[i]))
+                for p in parts[i] { points.push(p) }
+            }
             let sum: f32 = 0.0
-            for (i, j, k) in tris { sum += std.f32.abs(area([points[i], points[j], points[k]])) }
-            assert near(sum, std.f32.abs(area(points)), 0.05)
+            for (i, j, k) in cut_shapes(parts, points) { sum += std.f32.abs(area([points[i], points[j], points[k]])) }
+            assert near(sum, filled, 0.05)
         }
     }
 }
 
 test "the logo colours are the ones of their owners" {
-    assert logo_ink(.Claude, true) == 0xd97757 && logo_ink(.Claude, false) == 0xd97757
-    assert logo_ink(.GitHub, true) == 0x000000 && logo_ink(.GitHub, false) == 0xffffff
+    assert logo_layer(.Claude, true).rgb == 0xd97757 && logo_layer(.Claude, false).rgb == 0xd97757
+    for provider in [controls.SignInProvider.GitHub, .ChatGPT] {
+        assert logo_layer(provider, true).rgb == 0x000000 && logo_layer(provider, false).rgb == 0xffffff
+    }
 }
 
 test "the soft edge lies half inside and half outside the outline, so the logo does not grow" {
@@ -66,11 +147,11 @@ test "the soft edge lies half inside and half outside the outline, so the logo d
 }
 
 priv fn one_logo(s: controls.SignInProvider, mut v: ui.View<u64>) {
-    v.col("page", ui.Box {}) { mut v => brand_logo(mut v, "logo", s, 64.0, true) }
+    v.col("page", ui.Box {}) { mut v => brand_logo(mut v, "logo", s, 64.0, true, 1.0, 0xffffff) }
 }
 
 test "a logo is drawn with every triangle, also large" {
-    let brands: [controls.SignInProvider; 2] = [.GitHub, .Claude]
+    let brands: [controls.SignInProvider; 4] = [.GitHub, .Claude, .Google, .ChatGPT]
     for brand in brands {
         let w = ui.Scene.open<u64>(64, 200.0, 200.0)
         let sh = ui.FakeShell {}

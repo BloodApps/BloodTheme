@@ -36,6 +36,9 @@ FONTS = [
     ("atkinsonhyperlegiblemono", "AtkinsonHyperlegibleMono", {"AtkinsonHyperlegibleMono-Regular": ("AtkinsonHyperlegibleMono[wght].ttf", {"wght": 400})}),
     ("overpass", "Overpass", {f"Overpass-{n}": ("Overpass[wght].ttf", {"wght": w}) for n, w in (("Regular", 400), ("ExtraBold", 800))}),
     ("overpassmono", "OverpassMono", {"OverpassMono-Regular": ("OverpassMono[wght].ttf", {"wght": 400})}),
+    # No theme uses it: Google asks for it on its sign-in button (`controls.sign_in_button`).
+    # opsz 17 is the smallest size the file has, the nearest to the 14 point words of the button.
+    ("googlesans", "GoogleSans", {"GoogleSans-Medium": ("GoogleSans[GRAD,opsz,wght].ttf", {"wght": 500, "opsz": 17, "GRAD": 0})}),
 ]
 
 
