@@ -140,7 +140,7 @@ The issue forbids components beyond the reference. Existing extras (`brand_logo`
 
 ## Other "Done when" items
 
-- README and CHANGELOG name the website beautifului.dev (`/home/claude/bloodtheme/README.md:9,215`, `CHANGELOG.md:36-43`, `site/index.html:337`, `controls/beautiful_ui_LICENSE-MIT.txt:1`), not the reference repository `https://github.com/slev12397/beautiful-ui`. Add the repository link; small.
+- README and CHANGELOG name the website beautifului.dev (`README.md:9,215`, `CHANGELOG.md:36-43`, `site/index.html:337`, `controls/beautiful_ui_LICENSE-MIT.txt:1`), not the reference repository `https://github.com/slev12397/beautiful-ui`. Add the repository link; small.
 - The licence header file lists the derived controls; add every new control to it.
 - `site/` shows HTML mock-ups of the controls, so update them after the controls change.
 
