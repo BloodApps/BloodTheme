@@ -1,0 +1,401 @@
+/// A dialog that shows, back in the app, how a sign-in in the browser went: waiting for the browser,
+/// finishing, worked or failed.
+///
+/// It only draws and says what the user wants. The app opens the browser, finishes the sign-in, keeps
+/// the step, writes the address to the clipboard and moves the keyboard. The picture at the top is a
+/// line from the browser to the app: dashed while waiting, with arrows while finishing, whole with a
+/// check when it worked, and broken with a warning triangle when it failed.
+///
+/// A screen reader does not hear a change of step by itself: the app announces it, see
+/// `sign_in_announcement`.
+///
+/// ```blood
+/// // In the `v.stack` that holds the whole window, after everything else:
+/// if s.sign_in is .Some(step) {
+///     controls.sign_in_modal(mut v, "signin", step, words, look, window) { move action => .SignIn { action } }
+/// }
+/// ```
+namespace controls
+
+/// Where the sign-in stands.
+@derive(Eq, Show)
+pub enum SignInStep {
+    /// The browser was asked to open and the app waits for the user.
+    Waiting {
+        /// The address to open by hand if no browser opened. Empty shows no address and no copy button.
+        address: str,
+        /// `true` once the app has copied the address, so that the button says so.
+        copied: bool,
+    },
+    /// The browser is done and the app completes the sign-in.
+    Finishing,
+    /// The user is signed in.
+    Worked,
+    /// The sign-in did not work.
+    Failed {
+        /// Why, in words of the app. It can be long.
+        problem: str,
+    },
+}
+
+/// What the user wants.
+@derive(Copy, Eq, Show)
+pub enum SignInAction {
+    /// Stop the sign-in that runs, while waiting or finishing: the button, or Escape.
+    Cancel,
+    /// Put the address on the clipboard.
+    CopyAddress,
+    /// Start the sign-in again after it failed.
+    Retry,
+    /// Close the dialog of a sign-in that is over: the button, or Escape.
+    Close,
+}
+
+/// The words of the dialog, for an app in another language.
+pub struct SignInWords {
+    /// What is signed in to, such as "Sign in with Example".
+    pub title: str = "Sign in"
+    pub waiting: str = "Waiting for your browser"
+    pub waiting_hint: str = "Sign in there, then come back to this window."
+    /// Above the address.
+    pub address_hint: str = "No browser opened? Open this address yourself:"
+    pub copy: str = "Copy address"
+    pub copied: str = "Address copied"
+    pub finishing: str = "Finishing the sign-in"
+    pub finishing_hint: str = "This takes a moment."
+    pub worked: str = "You are signed in"
+    pub worked_hint: str = "You can carry on in the app."
+    /// The headline of a sign-in that failed. The app's `problem` stands below it.
+    pub failed: str = "Sign-in failed"
+    pub cancel: str = "Cancel"
+    pub retry: str = "Try again"
+    pub close: str = "Close"
+    /// The button that closes the dialog after it worked.
+    pub done: str = "Continue"
+}
+
+// The widest the dialog gets, and the room it leaves to the edge of the window.
+priv const SIGN_WIDE: f32 = 420.0
+priv const SIGN_EDGE: f32 = 8.0
+// The picture: its height, and the width of the browser and of the app at its ends.
+priv const SIGN_PICTURE: f32 = 56.0
+priv const SIGN_BROWSER: f32 = 44.0
+priv const SIGN_APP: f32 = 36.0
+// Room around the part that scrolls and around the buttons, for the focus ring.
+priv const SIGN_RING: f32 = 6.0
+// How many lines of the address show before it scrolls. The half line shows that there is more.
+priv const SIGN_ADDRESS_LINES: f32 = 3.5
+
+/// What a screen reader should be told when the dialog shows `step`: the headline and what stands
+/// below it, or `words.copied` once the address is copied.
+///
+/// `ui` does not announce changes in a window by itself. So the app passes this to
+/// `ui.Window.a11y_announce` when the dialog opens and each time the step changes.
+///
+/// ```blood
+/// let _ = sh.a11y_announce(controls.sign_in_announcement(step, words), true)
+/// ```
+pub fn sign_in_announcement(step: controls.SignInStep, words: controls.SignInWords) -> str {
+    if step is .Waiting { address: _, copied } && copied { return words.copied.clone() }
+    let (headline, detail) = sign_texts(step, words)
+    if detail.is_empty() { headline } else { "$headline. $detail" }
+}
+
+// The headline of a step and what stands below it.
+priv fn sign_texts(step: controls.SignInStep, words: controls.SignInWords) -> (str, str) {
+    match step {
+        .Waiting { .. } => (words.waiting.clone(), words.waiting_hint.clone()),
+        .Finishing => (words.finishing.clone(), words.finishing_hint.clone()),
+        .Worked => (words.worked.clone(), words.worked_hint.clone()),
+        .Failed { problem } => (words.failed.clone(), problem.clone()),
+    }
+}
+
+priv fn sign_panel_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("place").child("panel") }
+
+/// The `ui` id of the button for `action` in the open dialog `key`. `scope` is `v.scope_id()` where
+/// the dialog is drawn. A step only has the buttons that fit it.
+pub fn sign_in_button_id(scope: ui.Id, key: str, action: controls.SignInAction) -> ui.Id {
+    let panel = sign_panel_id(scope, key)
+    match action {
+        .CopyAddress => panel.child("buttons").child("set").child("copy").child("action"),
+        .Cancel => panel.child("buttons").child("set").child("cancel").child("action"),
+        .Retry => panel.child("buttons").child("set").child("retry").child("action"),
+        .Close => panel.child("buttons").child("set").child("close").child("action"),
+    }
+}
+
+/// The `ui` id of the button that gets the keyboard when the dialog shows `step`: the copy button or
+/// "Cancel" while waiting, "Cancel" while finishing, "Continue" after it worked and "Try again" after it
+/// failed. The app gives it the keyboard when the dialog opens and each time the step changes.
+pub fn sign_in_focus_id(scope: ui.Id, key: str, step: controls.SignInStep) -> ui.Id {
+    let action: controls.SignInAction = match step {
+        .Waiting { address, copied: _ } => if address.is_empty() { .Cancel } else { .CopyAddress },
+        .Finishing => .Cancel,
+        .Worked => .Close,
+        .Failed { problem: _ } => .Retry,
+    }
+    sign_in_button_id(scope, key, action)
+}
+
+/// The `ui` id of the part of the dialog above the buttons, as `sign_in_button_id`. It scrolls where
+/// the window is too low for a long problem. `ui` does not scroll it from the keyboard, so an app can
+/// do that with `ui.Scene.scroll_range_of` and `scroll_by` of the scene's `eph`.
+pub fn sign_in_body_id(scope: ui.Id, key: str) -> ui.Id { sign_panel_id(scope, key).child("body") }
+
+/// The open dialog, over the whole window. Draw it in the `v.stack` that holds the whole window,
+/// after everything else, so that it lies on top. `window` is the size of the window.
+///
+/// What is behind it cannot be pressed or reached with the keyboard, and a press beside the dialog does
+/// nothing, so that no sign-in is lost by accident. Escape sends `.Cancel` while the sign-in runs and
+/// `.Close` once it is over. A screen reader is told that this is a dialog with `words.title` as its
+/// name. For a change of step see `sign_in_announcement`.
+///
+/// The dialog fits a window of 320 by 320 points or more. In a much smaller one, such as 240 by 200,
+/// it reaches past the window. In low windows the text above the buttons scrolls.
+///
+/// The app moves the keyboard: it gives it to `sign_in_focus_id` when the dialog opens and when the
+/// step changes, and back to what had it before when the dialog closes (`ui.Cmds.focus` or
+/// `ui.Scene.focused`).
+pub fn sign_in_modal<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    step: controls.SignInStep,
+    words: controls.SignInWords,
+    look: controls.Look,
+    window: ui.Size,
+    send: |move controls.SignInAction| -> Msg,
+) {
+    let p = look.p
+    let line = look.d.line_width.to_f32()
+    let high = look.d.control_height.to_f32()
+    let pad = if window.w < controls.MEDIA_ROW_NARROW { look.d.space.m.to_f32() } else { look.d.space.l.to_f32() }
+    let gap = look.d.space.m.to_f32()
+    let wide = std.f32.max(std.f32.min(SIGN_WIDE, window.w - SIGN_EDGE * 2.0), 1.0)
+    let inner = std.f32.max(wide - pad * 2.0 - line * 2.0, 1.0)
+    let running = step is .Waiting { .. } || step is .Finishing
+    let leave: controls.SignInAction = if running { .Cancel } else { .Close }
+    // Two buttons stand side by side where their texts fit, otherwise one above the other.
+    let strong = font(look.strong, look.d.text_size.body, 1.3)
+    let longest = match step {
+        .Failed { .. } => std.f32.max(v.measure_text(words.close, strong), v.measure_text(words.retry, strong)),
+        .Waiting { address, copied: _ } => if address.is_empty() { 0.0 } else {
+            std.f32.max(v.measure_text(words.cancel, strong), std.f32.max(v.measure_text(words.copy, strong), v.measure_text(words.copied, strong)))
+        },
+        _ => 0.0,
+    }
+    let stacked = longest > 0.0 && longest + gap * 2.0 > (inner - gap) / 2.0
+    let buttons_high = if stacked { high * 2.0 + gap } else { high }
+    let around = pad + line - SIGN_RING
+    let body_most = std.f32.max(window.h - SIGN_EDGE * 2.0 - around * 2.0 - buttons_high - SIGN_RING * 2.0 - std.f32.max(gap - SIGN_RING * 2.0, 0.0), high)
+    v.stack(key, ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { overlay: true, blocks_input: true }) }) { mut v =>
+        v.key(.Escape, ui.Mods {}, send(leave))
+        v.rect("behind", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x000000, 0.55)), pad: ui.Insets.zero() }) })
+        v.decorative()
+        v.col("place", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            let panel = v.style(ui.Style {
+                overlay: true
+                bg: .Some(ink(p.panel))
+                border: .Some(ink(p.quiet))
+                border_w: line
+                radius: look.d.corners.large.to_f32()
+                shadow_blur: 24.0, shadow_dy: 10.0, shadow_alpha: 0.3
+            })
+            v.col("panel", ui.Box { w: .Fixed(wide), gap: std.f32.max(gap - SIGN_RING * 2.0, 0.0), pad: ui.Insets.all(around), style: panel }) { mut v =>
+                v.describe_dialog()
+                v.describe_label(words.title)
+                v.describe_pane_title(words.title)
+                v.scroll("body", ui.Box { w: .Fixed(inner + SIGN_RING * 2.0), gap, max_h: body_most, pad: ui.Insets.all(SIGN_RING) }) { mut v =>
+                    sign_text(mut v, "title", words.title, font(look.strong, look.d.text_size.small, 1.3), p.quiet, inner)
+                    sign_picture(mut v, "picture", step, look, inner)
+                    let (headline, detail) = sign_texts(step, words)
+                    sign_text(mut v, "headline", headline, font(look.strong, look.d.text_size.h3, 1.3), p.text, inner)
+                    // One node gives a screen reader the headline and the problem together.
+                    v.describe_label(if detail.is_empty() { headline.clone() } else { "$headline. $detail" })
+                    v.describe_heading()
+                    if !detail.is_empty() {
+                        sign_text(mut v, "detail", detail, font(look.text, look.d.text_size.body, 1.45), if step is .Failed { .. } { p.text } else { p.quiet }, inner)
+                        v.decorative()
+                    }
+                    if step is .Waiting { address, copied: _ } && !address.is_empty() { sign_address(mut v, address, words, look, inner) }
+                }
+                v.col("buttons", ui.Box { w: .Fixed(inner + SIGN_RING * 2.0), pad: ui.Insets.all(SIGN_RING) }) { mut v =>
+                    sign_buttons(mut v, step, words, look, inner, stacked, send)
+                }
+            }
+        }
+    }
+}
+
+priv fn sign_buttons<Msg>(mut v: ui.View<Msg>, step: controls.SignInStep, words: controls.SignInWords, look: controls.Look, inner: f32, stacked: bool, send: |move controls.SignInAction| -> Msg) {
+    let gap = look.d.space.m.to_f32()
+    let high = look.d.control_height.to_f32()
+    if step is .Failed { .. } {
+        if stacked {
+            v.col("set", ui.Box { w: .Fixed(inner), gap }) { mut v =>
+                sign_button(mut v, "retry", words.retry, look, inner, true, send(.Retry))
+                sign_button(mut v, "close", words.close, look, inner, false, send(.Close))
+            }
+        } else {
+            let half = std.f32.floor((inner - gap) / 2.0)
+            v.row("set", ui.Box { w: .Fixed(inner), h: .Fixed(high), gap }) { mut v =>
+                sign_button(mut v, "close", words.close, look, half, false, send(.Close))
+                sign_button(mut v, "retry", words.retry, look, half, true, send(.Retry))
+            }
+        }
+        return
+    }
+    if step is .Waiting { address, copied } && !address.is_empty() {
+        let label = if copied { words.copied.clone() } else { words.copy.clone() }
+        if stacked {
+            v.col("set", ui.Box { w: .Fixed(inner), gap }) { mut v =>
+                sign_button(mut v, "copy", label, look, inner, false, send(.CopyAddress))
+                sign_button(mut v, "cancel", words.cancel, look, inner, false, send(.Cancel))
+            }
+        } else {
+            let half = std.f32.floor((inner - gap) / 2.0)
+            v.row("set", ui.Box { w: .Fixed(inner), h: .Fixed(high), gap }) { mut v =>
+                sign_button(mut v, "cancel", words.cancel, look, half, false, send(.Cancel))
+                sign_button(mut v, "copy", label, look, half, false, send(.CopyAddress))
+            }
+        }
+        return
+    }
+    v.row("set", ui.Box { w: .Fixed(inner), h: .Fixed(high) }) { mut v =>
+        if step is .Worked { sign_button(mut v, "close", words.done, look, inner, true, send(.Close)) }
+        else { sign_button(mut v, "cancel", words.cancel, look, inner, false, send(.Cancel)) }
+    }
+}
+
+// The address in a box of its own, which scrolls when it is long. The button that copies all of it
+// stands with the other buttons, so that it can be reached however low the window is.
+priv fn sign_address<Msg>(mut v: ui.View<Msg>, address: str, words: controls.SignInWords, look: controls.Look, inner: f32) {
+    let p = look.p
+    let around = look.d.space.s.to_f32()
+    let small = font(look.text, look.d.text_size.small, 1.45)
+    let code = font(look.code, look.d.text_size.small, 1.45)
+    sign_text(mut v, "hint", words.address_hint, small, p.quiet, inner)
+    let frame = v.style(ui.Style { bg: .Some(ink(p.bg)), border: .Some(ink(p.line)), border_w: look.d.line_width.to_f32(), radius: look.d.corners.small.to_f32() })
+    v.col("frame", ui.Box { w: .Fixed(inner), pad: ui.Insets.all(around), style: frame }) { mut v =>
+        v.scroll("address", ui.Box { w: .Fixed(inner - around * 2.0), max_h: std.f32.ceil(code.line_height * SIGN_ADDRESS_LINES) }) { mut v =>
+            sign_text(mut v, "text", address, code, p.text, inner - around * 2.0)
+        }
+    }
+}
+
+// Text that wraps within `width`.
+priv fn sign_text<Msg>(mut v: ui.View<Msg>, key: str, text: str, f: ui.Font, colour: u32, width: f32) {
+    v.text_box(key, text, .Fixed(width), .Hug, v.style(ui.Style { font: f, color: .Some(ink(colour)) }))
+}
+
+// A button as wide as `width`. The main one is filled with the accent.
+priv fn sign_button<Msg>(mut v: ui.View<Msg>, key: str, label: str, look: controls.Look, width: f32, main: bool, move msg: Msg) {
+    let p = look.p
+    let high = look.d.control_height.to_f32()
+    let text = font(look.strong, look.d.text_size.body, 1.3)
+    let pad = look.d.space.s.to_f32()
+    let room = std.f32.max(width - pad * 2.0, 1.0)
+    let shown = std.f32.min(std.f32.ceil(v.measure_text(label, text)) + 1.0, room)
+    v.stack(key, ui.Box { w: .Fixed(width), h: .Fixed(high) }) { mut v =>
+        let style = v.style(ui.Style {
+            bg: .Some(ink(if main { p.accent } else { p.panel }))
+            hover_bg: .Some(if main { accent_moved(p, 0.12) } else { ink(p.raised) })
+            pressed_bg: .Some(if main { accent_moved(p, 0.24) } else { ink(p.raised) })
+            border_w: look.d.line_width.to_f32()
+            border: .Some(ink(if main { p.accent_text } else { p.quiet }))
+            pressed_border: .Some(ink(p.text))
+            radius: std.f32.min(look.d.corners.medium.to_f32(), high / 2.0)
+            pad: ui.Insets.zero()
+            focus_for: v.scope_id().child("action")
+        })
+        v.button_box("action", "", .Fill, .Fill, style, move msg)
+        v.describe_label(label)
+        v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            v.decorative()
+            write_cut(mut v, "text", label, text, if main { p.on_accent } else { p.text }, shown)
+        }
+    }
+}
+
+// The line from the browser to the app. What happens on it says the step by its shape, so that the
+// colour only repeats it.
+priv fn sign_picture<Msg>(mut v: ui.View<Msg>, key: str, step: controls.SignInStep, look: controls.Look, width: f32) {
+    let p = look.p
+    let quiet = ink(p.quiet)
+    let surface = ink(p.panel)
+    let ok = ink(p.ok)
+    let bad = ink(p.bad)
+    let accent = ink(p.accent_text)
+    let still = look.less_motion
+    // 0 waiting, 1 finishing, 2 worked, 3 failed.
+    let at: u32 = match step { .Waiting { .. } => 0, .Finishing => 1, .Worked => 2, .Failed { .. } => 3 }
+    v.canvas(key, ui.Size { w: width, h: SIGN_PICTURE }) { mut c, _t =>
+        let mid = SIGN_PICTURE / 2.0
+        let centre = std.f32.floor(width / 2.0)
+        let (from, to) = (SIGN_BROWSER + 8.0, width - SIGN_APP - 8.0)
+        let first = match at { 2 => ok, 3 => bad, _ => accent }
+        let second = match at { 2 => ok, 3 => bad, _ => quiet }
+        // The browser: a window with a bar and an address.
+        sign_box(mut c, 1.0, mid - 16.0, SIGN_BROWSER - 2.0, 32.0, first)
+        sign_line(mut c, 1.0, mid - 7.0, SIGN_BROWSER - 1.0, mid - 7.0, 2.0, first)
+        sign_line(mut c, 7.0, mid - 11.5, 8.0, mid - 11.5, 3.0, first)
+        sign_line(mut c, 13.0, mid - 11.5, 30.0, mid - 11.5, 2.0, first)
+        // The app: a square window with a mark in it.
+        let left = width - SIGN_APP + 1.0
+        sign_box(mut c, left, mid - 17.0, SIGN_APP - 2.0, 34.0, second)
+        sign_disc(mut c, left + (SIGN_APP - 2.0) / 2.0, mid, 7.0, second)
+        if at == 0 {
+            // Dashes of its own, because a dashed stroke shows as a whole line.
+            let dashes = std.f32.floor((to - from + 6.0) / 14.0).to_u64()
+            let each = (to - from + 6.0) / std.f32.max(dashes.to_f32(), 1.0)
+            for i in 0..dashes {
+                let x = from + each * i.to_f32()
+                sign_line(mut c, x, mid, x + each - 6.0, mid, 2.0, quiet)
+            }
+        } else if at == 1 {
+            // Arrows on their way to the app. They breathe one after the other, and stand still with less motion.
+            sign_line(mut c, from, mid, centre - 26.0, mid, 2.0, quiet)
+            sign_line(mut c, centre + 26.0, mid, to, mid, 2.0, quiet)
+            for i in 0..3u64 {
+                let x = centre - 18.0 + 14.0 * i.to_f32()
+                let drift: ui.canvas.Drift = if still { .Still } else { .Breathe { period_ns: 900_000_000 + i * 150_000_000, low: 0.35 } }
+                let arrow = ui.canvas.StrokeStyle { width: 3.5, ink: accent, drift }
+                c.line(ui.canvas.Pt.new(x, mid - 9.0), ui.canvas.Pt.new(x + 8.0, mid), arrow)
+                c.line(ui.canvas.Pt.new(x + 8.0, mid), ui.canvas.Pt.new(x, mid + 9.0), arrow)
+            }
+        } else if at == 2 {
+            sign_line(mut c, from, mid, to, mid, 4.0, ok)
+            sign_disc(mut c, centre, mid, 18.0, ok)
+            sign_line(mut c, centre - 8.0, mid + 0.5, centre - 2.5, mid + 6.0, 3.5, surface)
+            sign_line(mut c, centre - 2.5, mid + 6.0, centre + 8.5, mid - 6.0, 3.5, surface)
+        } else {
+            // Broken: the two halves stop short of the triangle and do not meet.
+            sign_line(mut c, from, mid, centre - 30.0, mid, 4.0, bad)
+            sign_line(mut c, centre + 30.0, mid, to, mid, 4.0, bad)
+            c.tri_solid(ui.canvas.Pt.new(centre, mid - 21.0), ui.canvas.Pt.new(centre + 22.0, mid + 17.0), ui.canvas.Pt.new(centre - 22.0, mid + 17.0), bad, 0u32)
+            sign_line(mut c, centre, mid - 8.0, centre, mid + 5.0, 4.0, surface)
+            sign_disc(mut c, centre, mid + 11.0, 2.5, surface)
+        }
+    }
+    v.decorative()
+}
+
+priv fn sign_line(mut c: ui.canvas.Ctx, x0: f32, y0: f32, x1: f32, y1: f32, width: f32, colour: ui.Color) {
+    c.line(ui.canvas.Pt.new(x0, y0), ui.canvas.Pt.new(x1, y1), ui.canvas.StrokeStyle { width, ink: colour })
+}
+
+priv fn sign_box(mut c: ui.canvas.Ctx, x: f32, y: f32, w: f32, h: f32, colour: ui.Color) {
+    sign_line(mut c, x, y, x + w, y, 2.0, colour)
+    sign_line(mut c, x + w, y, x + w, y + h, 2.0, colour)
+    sign_line(mut c, x + w, y + h, x, y + h, 2.0, colour)
+    sign_line(mut c, x, y + h, x, y, 2.0, colour)
+}
+
+priv fn sign_disc(mut c: ui.canvas.Ctx, x: f32, y: f32, r: f32, colour: ui.Color) {
+    let parts: u64 = 32
+    let turn = std.f32.PI * 2.0 / parts.to_f32()
+    for i in 0..parts {
+        let (a, b) = (turn * i.to_f32(), turn * (i + 1).to_f32())
+        c.tri_solid(ui.canvas.Pt.new(x, y), ui.canvas.Pt.new(x + r * std.f32.cos(a), y + r * std.f32.sin(a)), ui.canvas.Pt.new(x + r * std.f32.cos(b), y + r * std.f32.sin(b)), colour, 0u32)
+    }
+}
