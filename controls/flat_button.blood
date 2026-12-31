@@ -17,7 +17,7 @@ priv enum FlatFace {
 
 /// The signs of the buttons under an answer.
 @derive(Copy, Eq, Show)
-enum FlatSign { Copy, Again, Good, Bad, Ask, Cross, Left, Right, Microphone, Ticked, Unticked }
+enum FlatSign { Copy, Again, Good, Bad, Ask, Cross, Left, Right, Microphone, Ticked, Unticked, Minus, Plus }
 
 priv const FLAT_SIGN: f32 = 16.0
 
@@ -110,6 +110,11 @@ fn flat_sign<Msg>(mut v: ui.View<Msg>, key: str, which: controls.FlatSign, colou
             }
             .Left => flat_strokes(mut c, [(10.0, 4.0), (6.0, 8.0), (10.0, 12.0)], pen),
             .Right => flat_strokes(mut c, [(6.0, 4.0), (10.0, 8.0), (6.0, 12.0)], pen),
+            .Minus => flat_strokes(mut c, [(4.0, 8.0), (12.0, 8.0)], pen),
+            .Plus => {
+                flat_strokes(mut c, [(4.0, 8.0), (12.0, 8.0)], pen)
+                flat_strokes(mut c, [(8.0, 4.0), (8.0, 12.0)], pen)
+            }
             .Ticked | .Unticked => {
                 flat_strokes(mut c, [(3.0, 3.0), (13.0, 3.0), (13.0, 13.0), (3.0, 13.0), (3.0, 3.0)], pen)
                 if which == .Ticked { flat_strokes(mut c, [(5.5, 8.0), (7.5, 10.0), (11.0, 5.5)], ui.canvas.StrokeStyle { width: 2.0, ink: colour }) }

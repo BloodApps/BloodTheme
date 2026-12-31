@@ -1,0 +1,85 @@
+/// A window into what an assistant is doing: its name, whether it works, the last things it did and
+/// buttons to take over or stop.
+///
+/// It only draws and says what the user wants.
+///
+/// ```blood
+/// let s = controls.AgentScreen { name: "Helper", doing: "Filling the form", log: ["Opened the page"], working: true }
+/// controls.agent_screen(mut v, "screen", s, controls.ScreenWords {}, look, width) { move action => .Screen { action } }
+/// ```
+// Behaviour and design after the component of the same name in Beautiful UI
+// (https://www.beautifului.dev/), MIT License, Copyright (c) 2026 Shane Levine.
+// Written anew in Blood; see beautiful_ui_LICENSE-MIT.txt.
+namespace controls
+
+/// What the screen shows.
+pub struct AgentScreen {
+    pub name: str,
+    /// What happens now.
+    pub doing: str = "",
+    /// What happened, the newest last.
+    pub log: Vec<str> = [],
+    pub working: bool = false,
+}
+
+/// What the user wants.
+@derive(Copy, Eq, Show)
+pub enum ScreenAction { TakeOver, Stop }
+
+/// The words, for an app in another language.
+pub struct ScreenWords {
+    pub take_over: str = "Take over"
+    pub stop: str = "Stop"
+    pub working: str = "Working"
+    pub waiting: str = "Waiting"
+}
+
+/// The `ui` id of a button of the card `key`: "take_over" or "stop".
+pub fn screen_button_id(scope: ui.Id, key: str, name: str) -> ui.Id { scope.child(key).child("buttons").child(name).child("action") }
+
+/// The card, `width` points wide.
+pub fn agent_screen<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    screen: controls.AgentScreen,
+    words: controls.ScreenWords,
+    look: controls.Look,
+    width: f32,
+    send: |move controls.ScreenAction| -> Msg,
+) {
+    let p = look.p
+    let inner = card_inner(look, width)
+    let gap = look.d.space.s.to_f32()
+    let small = font(look.text, look.d.text_size.small, 1.3)
+    let code = font(look.code, look.d.text_size.small, 1.4)
+    let style = card_style(mut v, look)
+    v.col(key, ui.Box { w: .Fixed(width), h: .Hug, gap, pad: ui.Insets.all(look.d.space.m.to_f32() + look.d.line_width.to_f32()), style }) { mut v =>
+        v.row("head", ui.Box { w: .Fixed(inner), h: .Hug, gap, align: .Center }) { mut v =>
+            agent_avatar(mut v, "avatar", screen.name, if screen.working { .Working } else { .Idle }, look)
+            let room = std.f32.max(inner - AVATAR_SIZE - gap, 1.0)
+            let state = if screen.working { words.working.clone() } else { words.waiting.clone() }
+            v.col("words", ui.Box { w: .Fixed(room), h: .Hug }) { mut v =>
+                card_text(mut v, "name", screen.name, font(look.strong, look.d.text_size.body, 1.3), p.text, room)
+                v.describe_heading()
+                card_text(mut v, "state", state, small, p.quiet, room)
+            }
+        }
+        let frame = v.style(ui.Style { bg: .Some(ink(p.bg)), border: .Some(ink(p.line)), border_w: look.d.line_width.to_f32(), radius: look.d.corners.small.to_f32() })
+        let text = std.f32.max(inner - gap * 2.0, 1.0)
+        v.col("window", ui.Box { w: .Fixed(inner), h: .Hug, pad: ui.Insets.all(gap), style: frame }) { mut v =>
+            for i in 0..screen.log.len() { card_text(mut v, "log$i", screen.log[i], code, p.quiet, text) }
+            if !screen.doing.is_empty() { card_text(mut v, "doing", screen.doing, code, p.text, text) }
+        }
+        if card_fits(mut v, [words.stop.clone(), words.take_over.clone()], look, inner) {
+            v.row("buttons", ui.Box { w: .Fixed(inner), gap, justify: .End }) { mut v =>
+                card_button(mut v, "stop", words.stop, look, false, inner, send(.Stop))
+                card_button(mut v, "take_over", words.take_over, look, true, inner, send(.TakeOver))
+            }
+        } else {
+            v.col("buttons", ui.Box { w: .Fixed(inner), gap }) { mut v =>
+                card_button(mut v, "take_over", words.take_over, look, true, inner, send(.TakeOver))
+                card_button(mut v, "stop", words.stop, look, false, inner, send(.Stop))
+            }
+        }
+    }
+}

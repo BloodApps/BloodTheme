@@ -1,0 +1,57 @@
+/// A small picture for an assistant, made from its name: the same name gives the same pattern. A dot
+/// or an arc beside it says whether it works.
+///
+/// It only draws.
+///
+/// ```blood
+/// controls.agent_avatar(mut v, "who", "Helper", .Working, look)
+/// ```
+// Behaviour and design after the component of the same name in Beautiful UI
+// (https://www.beautifului.dev/), MIT License, Copyright (c) 2026 Shane Levine.
+// Written anew in Blood; see beautiful_ui_LICENSE-MIT.txt.
+namespace controls
+
+/// What the assistant is doing.
+@derive(Copy, Eq, Show)
+pub enum AvatarState { Idle, Working, Waiting }
+
+/// The side of the picture in points.
+pub const AVATAR_SIZE: f32 = 36.0
+
+// A number that stays the same for a name (FNV-1a).
+fn avatar_seed(name: str) -> u64 {
+    let seed: u64 = 14_695_981_039_346_656_037
+    for byte in std.bytes.of_str(name) { seed = (seed ^ byte.to_u64()).wrapping_mul(1_099_511_628_211) }
+    seed
+}
+
+/// The picture: a grid of five by five squares, mirrored left to right. It is only a picture: give the
+/// part around it the name.
+pub fn agent_avatar<Msg>(mut v: ui.View<Msg>, key: str, name: str, state: controls.AvatarState, look: controls.Look) {
+    let p = look.p
+    let seed = avatar_seed(name)
+    let tone = ink(p.accent_text)
+    let ground = ink(p.raised)
+    let quiet = ink(p.quiet)
+    let still = look.less_motion
+    v.canvas(key, ui.Size { w: AVATAR_SIZE, h: AVATAR_SIZE }) { mut c, _t =>
+        c.line(ui.canvas.Pt.new(0.0, 18.0), ui.canvas.Pt.new(AVATAR_SIZE, 18.0), ui.canvas.StrokeStyle { width: AVATAR_SIZE, ink: ground })
+        for row in 0..5u64 {
+            for column in 0..3u64 {
+                if (seed >> (row * 3 + column)) & 1 == 0 { continue }
+                let y = 7.0 + 5.0 * row.to_f32()
+                for x in [5.5 + 5.0 * column.to_f32(), 5.5 + 5.0 * (4 - column).to_f32()] {
+                    c.line(ui.canvas.Pt.new(x, y), ui.canvas.Pt.new(x + 5.0, y), ui.canvas.StrokeStyle { width: 5.0, ink: tone })
+                }
+            }
+        }
+        // The state has a shape of its own: an arc turns while it works, a dot waits.
+        if state == .Working {
+            let drift: ui.canvas.Drift = if still { .Still } else { .Spin { rad_per_s: 6.0 } }
+            c.arc(ui.canvas.Pt.new(30.0, 30.0), 4.0, 0.0, 4.4, ui.canvas.StrokeStyle { width: 2.0, ink: quiet, drift })
+        } else if state == .Waiting {
+            c.arc(ui.canvas.Pt.new(30.0, 30.0), 2.0, 0.0, std.f32.PI * 2.0, ui.canvas.StrokeStyle { width: 4.0, ink: quiet })
+        }
+    }
+    v.decorative()
+}
