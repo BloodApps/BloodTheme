@@ -1,5 +1,5 @@
 /// One row of a list of songs, or of other things that can be played: a button for the sound, the
-/// name, where it comes from, its format, length and size, and a link.
+/// name, where it comes from, its format, length and size, a link, and a bin.
 ///
 /// Below `MEDIA_ROW_NARROW`, such as on a phone that is held upright, a row keeps the button, the
 /// name, the length and the link: where it comes from is a sign before the second line, and the
@@ -56,6 +56,8 @@ pub enum RowAction {
     /// The format was pressed, see `MediaRow.choose_format`: show the choice, such as with
     /// `choice_menu`, at `media_format_id`.
     Format,
+    /// The bin was pressed, see `RowWords.delete`. The row is still there: deleting is the app's.
+    Delete,
 }
 
 /// What a row shows.
@@ -100,6 +102,10 @@ pub struct RowWords {
     pub loading: str = "Downloading"
     /// What the button of the format does.
     pub choose_format: str = "Choose the format"
+    /// What the bin does, such as "Delete". With it, every row has a bin after the link, and a
+    /// screen reader says the word with the title behind it. `.None`: rows have no bin. It is part
+    /// of the words so that the heads and the rows of a list always agree.
+    pub delete: Option<str> = .None
     /// For a length or a size that is not known.
     pub unknown: str = "unknown"
     // The column heads.
@@ -167,7 +173,8 @@ priv fn columns<Msg>(mut v: ui.View<Msg>, words: controls.RowWords, look: contro
     let size = if wide { column(SIZE, std.f32.max(v.measure_text(words.size, head), v.measure_text("999 MB", digits))) } else { 0.0 }
     let gaps = gap * (if wide { 6.0 } else { 5.0 })
     // A narrow row has only the button, the name, the length and the link.
-    let taken = if narrow { button * 2.0 + length + gap * 3.0 } else { button * 2.0 + source + format + length + size + gaps }
+    let cells = if narrow { button * 2.0 + length + gap * 3.0 } else { button * 2.0 + source + format + length + size + gaps }
+    let taken = if words.delete is .Some(_) { cells + button + gap } else { cells }
     let title = std.f32.floor(width - pad * 2.0 - taken)
     Columns { pad, gap, button, title: std.f32.max(title, 40.0), source, format, length, size, wide, narrow }
 }
@@ -185,6 +192,10 @@ pub fn media_sound_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child(
 /// The `ui` id of the button of the format of the row `key`, as `media_sound_id`. Only a row with
 /// `choose_format` has it.
 pub fn media_format_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("cells").child("format").child("choose").child("action") }
+
+/// The `ui` id of the bin of the row `key`, as `media_sound_id`. Only rows with `RowWords.delete`
+/// have it.
+pub fn media_delete_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("cells").child("delete").child("bin").child("action") }
 
 /// The `ui` id of the button that opens the link of the row `key`, as `media_sound_id`.
 pub fn media_link_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("cells").child("link").child("open").child("action") }
@@ -206,6 +217,8 @@ pub fn media_head<Msg>(mut v: ui.View<Msg>, key: str, words: controls.RowWords, 
             head_cell(mut v, "length", words.length, c.length, .End, f, p.quiet)
             if c.wide { head_cell(mut v, "size", words.size, c.size, .End, f, p.quiet) }
             head_cell(mut v, "link", words.link, c.button, .Center, f, p.quiet)
+            // The bins need no name over them.
+            if words.delete is .Some(_) { v.rect("delete", ui.Box { w: .Fixed(c.button), h: .Fixed(1.0) }) }
         }
         v.row("line", ui.Box { h: .Fixed(line), style: v.style(ui.Style { bg: .Some(ink(p.line)) }) }) { mut _v => }
     }
@@ -273,6 +286,9 @@ pub fn media_row<Msg: std.Clone>(
             v.row("link", ui.Box { w: .Fixed(c.button), h: .Fixed(c.button) }) { mut v =>
                 if m.link { link_button(mut v, "${words.open}: ${m.title}", look, current, send(.Open)) }
             }
+            if words.delete is .Some(word) {
+                v.row("delete", ui.Box { w: .Fixed(c.button), h: .Fixed(c.button) }) { mut v => bin_button(mut v, "$word: ${m.title}", look, current, send(.Delete)) }
+            }
         }
         v.row("line", ui.Box { h: .Fixed(line), style: v.style(ui.Style { bg: .Some(ink(p.line)) }) }) { mut _v => }
     }
@@ -321,6 +337,9 @@ priv fn narrow_row<Msg: std.Clone>(
             }
             v.row("link", ui.Box { w: .Fixed(c.button), h: .Fixed(c.button) }) { mut v =>
                 if m.link { link_button(mut v, "${words.open}: ${m.title}", look, current, send(.Open)) }
+            }
+            if words.delete is .Some(word) {
+                v.row("delete", ui.Box { w: .Fixed(c.button), h: .Fixed(c.button) }) { mut v => bin_button(mut v, "$word: ${m.title}", look, current, send(.Delete)) }
             }
         }
         v.row("line", ui.Box { h: .Fixed(line), style: v.style(ui.Style { bg: .Some(ink(p.line)) }) }) { mut _v => }
@@ -457,10 +476,19 @@ priv fn format_button<Msg: std.Clone>(mut v: ui.View<Msg>, m: controls.MediaRow,
     }
 }
 
+// The link, or the bin: a button that is only a sign, after the columns of a row.
 priv fn link_button<Msg: std.Clone>(mut v: ui.View<Msg>, name: str, look: controls.Look, current: bool, move msg: Msg) {
+    mark_button(mut v, "open", .Link, name, look, current, move msg)
+}
+
+priv fn bin_button<Msg: std.Clone>(mut v: ui.View<Msg>, name: str, look: controls.Look, current: bool, move msg: Msg) {
+    mark_button(mut v, "bin", .Bin, name, look, current, move msg)
+}
+
+priv fn mark_button<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, sign: controls.Icon, name: str, look: controls.Look, current: bool, move msg: Msg) {
     let p = look.p
     let high = look.d.control_height.to_f32()
-    v.stack("open", ui.Box { w: .Fixed(high), h: .Fixed(high) }) { mut v =>
+    v.stack(key, ui.Box { w: .Fixed(high), h: .Fixed(high) }) { mut v =>
         let clear = ui.Color.clear()
         // The current row is already raised, so its hover is the other way.
         let over = if current { p.bg } else { p.raised }
@@ -479,7 +507,7 @@ priv fn link_button<Msg: std.Clone>(mut v: ui.View<Msg>, name: str, look: contro
         v.describe_label(name)
         v.col("sign", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
             v.decorative()
-            icon(mut v, "icon", .Link, 16.0, ink(p.text))
+            icon(mut v, "icon", sign, 16.0, ink(p.text))
         }
     }
 }

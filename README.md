@@ -108,7 +108,7 @@ The button and the progress work with the mouse and the keyboard. A screen reade
 
 ### List rows
 
-One row per song, or per other thing that can be played: a button that plays, pauses or downloads it, the name, where it comes from, the format, the length, the size and a link.
+One row per song, or per other thing that can be played: a button that plays, pauses or downloads it, the name, where it comes from, the format, the length, the size, a link and, if the app wants it, a bin.
 
 ```blood
 controls.media_head(mut v, "head", controls.RowWords {}, look, width)
@@ -124,12 +124,14 @@ Every row needs a key of its own that stays with its song. Two rows with the sam
 | Part | What it does |
 |---|---|
 | `controls.MediaRow` | what a row shows. `sound` is `.Ready`, `.Playing`, `.Paused`, `.Missing`, `.Loading`, `.Failed` or `.Unavailable` |
-| `controls.RowAction` | what the user wants: `.Play`, `.Pause`, `.Download` or `.Open` (the link), and `.Format` to choose the format. `.Wait` is a press on a running download: there is nothing to do |
+| `controls.RowAction` | what the user wants: `.Play`, `.Pause`, `.Download`, `.Open` (the link), `.Delete` (the bin), and `.Format` to choose the format. `.Wait` is a press on a running download: there is nothing to do |
 | `controls.RowWords` | the words of the rows and the column heads, in English unless you set them |
 | `controls.media_head` | the names of the columns |
-| `controls.media_sound_id`, `controls.media_format_id`, `controls.media_link_id` | the `ui` ids of the buttons of a row, for an app that moves the keyboard itself and to place a menu |
+| `controls.media_sound_id`, `controls.media_format_id`, `controls.media_link_id`, `controls.media_delete_id` | the `ui` ids of the buttons of a row, for an app that moves the keyboard itself and to place a menu |
 | `controls.MEDIA_ROW_HEIGHT`, `controls.MEDIA_ROW_WIDE`, `controls.MEDIA_ROW_MIN_WIDTH` | a row is 56 points high and at least 320 wide. Below 860 it shows only the sign of the source and leaves out the size |
 | `controls.MEDIA_ROW_NARROW` | below 520 points, as on a phone, a row has no column heads: the name stands over the source and the second text of the row, then come the length (or the format button) and the link |
+
+Set `RowWords.delete`, such as to `.Some("Delete")`, for a bin at the end of every row. It sends `.Delete`; the row does not delete or ask anything itself.
 
 With `choose_format` the format is a button, for a song that can be had in more than one format. It sends `.Format`, and the app shows the choice with `choice_menu` below. With `warn` the second line shows a problem while the sound itself is fine, such as another format that did not arrive.
 
