@@ -13,6 +13,7 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 - The package `controls` with a music player bar in the look of every theme. `ui.sh` brings it to apps.
 - Rows for a list of songs in `controls`, with a button to play, pause or download, the source, format, length, size and a link. New signs for download, link and three sources.
 - A filter bar in `controls`, with a search field, menus and switches, for above a list.
+- A narrow layout for phones. Below 520 points a list row stands in two lines and the column heads are left out, and below 520 points the filter bar puts its chips into two or three columns.
 - A menu of choices in `controls`, at any button. The format of a list row can be a button that opens it, and a row can show a problem while its sound is fine.
 - `corners.round` in every theme, and `--radius-round` in the CSS file, for switches, thin bars and round buttons.
 - Every theme now has sizes for text, spacing and corners, line widths, shadows, control heights and movement, also as CSS custom properties.
