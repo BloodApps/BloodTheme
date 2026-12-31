@@ -252,7 +252,26 @@
     </div>
   </section>
   <section>
-    <h2><span class="num">08</span> <span data-de="Farben">Colours</span></h2>
+    <h2><span class="num">08</span> <span data-de="Tabellen">Tables</span></h2>
+    <div class="grid">
+      <div class="card pad wide">
+        <table>
+          <thead><tr><th aria-label="Selected"></th><th data-de="Titel ↑">Title ↑</th><th data-de="Künstler">Artist</th><th data-de="Länge">Length</th></tr></thead>
+          <tbody><tr><td><input type="checkbox" checked aria-label="Cold Start"></td><td>Cold Start</td><td>Night Shift</td><td>3:12</td></tr><tr><td><input type="checkbox" aria-label="Crimson Tide"></td><td>Crimson Tide</td><td>Red Room</td><td>2:47</td></tr></tbody>
+        </table>
+        <small data-de="1 ausgewählt">1 selected</small>
+      </div>
+      <div class="card pad wide">
+        <strong data-de="2 Änderungen prüfen">Review 2 changes</strong>
+        <table class="diff">
+          <tbody><tr><td data-de="Titel">Title</td><td><del>Cold start</del></td><td><ins>Cold Start</ins></td></tr><tr><td data-de="Künstler">Artist</td><td><del>night shift</del></td><td><ins>Night Shift</ins></td></tr></tbody>
+        </table>
+        <div class="row"><button type="button" class="btn" data-de="Verwerfen">Discard</button><button type="button" class="btn primary" data-de="Übernehmen">Apply</button></div>
+      </div>
+    </div>
+  </section>
+  <section>
+    <h2><span class="num">09</span> <span data-de="Farben">Colours</span></h2>
     <ul class="swatches" id="swatches"></ul>
   </section>
 </main>

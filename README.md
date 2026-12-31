@@ -260,6 +260,13 @@ Each sends what the user wants (`controls.QuestionAction` and so on) and has wor
 | `controls.search_palette` | a search field and the found lines under their groups, moved with Up and Down (`controls.SearchResult`) |
 | `controls.filter_table` | filters and a table with sortable columns, as cards where it gets narrow (`controls.DataTable`) |
 
+### Tables
+
+| Name | What it is |
+| --- | --- |
+| `controls.records_table` | records with sortable columns, selection and actions on the selected ones (`controls.Record`) |
+| `controls.diff_table` | old and new values side by side, to apply or discard (`controls.DiffRow`) |
+
 ## With Blood's window library
 
 The package holds only values and does not depend on `ui`. [`example/`](example/example.blood) shows how to turn a palette into a `ui.Style` for a button, a panel and a text:

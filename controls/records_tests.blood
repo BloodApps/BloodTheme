@@ -1,0 +1,109 @@
+/// Records and proposed changes as an app uses them, without a window.
+namespace controls
+
+@derive(Copy)
+priv enum RecordsMsg {
+    People { action: controls.RecordAction },
+    Diff { action: controls.DiffAction },
+}
+
+priv struct Records {
+    look: controls.Look = controls.Look.of(theme.find("vein"), false)
+    width: f32 = 560.0
+    left_out: bool = false
+    got: Vec<str> = []
+}
+
+priv fn draw_records(s: Records, mut v: ui.View<RecordsMsg>) {
+    v.scroll("root", ui.Box { w: .Fill, h: .Fill, gap: 8.0 }) { mut v =>
+        let records: Vec<controls.Record> = [
+            controls.Record { name: "Ada Example", tags: ["Editor", "Vinyl"], last: "4 days ago", strength: 4, selected: true },
+            controls.Record { name: "A very long name of a shop with many words in it", tags: ["Shop", "Wholesale", "Local"], last: "over 1 year ago" },
+        ]
+        controls.records_table(mut v, "people", records, controls.RecordWords {}, s.look, s.width) { move action => .People { action } }
+        let rows: Vec<controls.DiffRow> = [
+            controls.DiffRow { text: "Paper Boats" },
+            controls.DiffRow { text: "Night Shift", detail: "Draft → Done", mark: .Changed, left_out: s.left_out },
+            controls.DiffRow { text: "Night Shift (copy)", mark: .Removed },
+        ]
+        controls.diff_table(mut v, "clean", "Proposed tidy-up", rows, controls.DiffWords {}, s.look, s.width) { move action => .Diff { action } }
+    }
+}
+
+priv fn on_records(mut s: Records, move msg: RecordsMsg, move cmds: ui.Cmds<RecordsMsg>) -> ui.Cmds<RecordsMsg> {
+    match move msg {
+        .People { action } => match action {
+            .Sort { by } => s.got.push(if by == .Strength { "by strength" } else { "by other" }),
+            .Select { record } => s.got.push("select $record"),
+            .Open { record } => s.got.push("open $record"),
+        },
+        .Diff { action } => match action {
+            .Toggle { row } => {
+                s.left_out = !s.left_out
+                s.got.push("toggle $row")
+            }
+            .Apply => s.got.push("apply"),
+            .Discard => s.got.push("discard"),
+        },
+    }
+    move cmds
+}
+
+priv struct RecordsShown {
+    w: ui.Scene<RecordsMsg>
+    sh: ui.FakeShell
+}
+
+priv fn open_records(mut s: Records) -> RecordsShown {
+    let c = RecordsShown { w: ui.Scene.open<RecordsMsg>(1024, 600.0, 1000.0), sh: ui.FakeShell {} }
+    c.turn(mut s)
+    c
+}
+
+priv fn RecordsShown.turn(mut c: RecordsShown, mut s: Records) {
+    for _i in 0..3u64 {
+        c.w.invalidate()
+        let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, draw_records)
+    }
+}
+
+priv fn RecordsShown.press(mut c: RecordsShown, mut s: Records, id: ui.Id) {
+    let .Some(r) = c.w.rect_of(id) else { assert false; return }
+    let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    for ev in [ui.Input.Move { x, y }, ui.Input.Down { x, y }, ui.Input.Up { x, y }] {
+        c.w.input_with(mut s, ev, draw_records, on_records)
+        c.turn(mut s)
+    }
+}
+
+priv fn records_root() -> ui.Id { ui.Id.root().child("root") }
+
+test "a record can be sorted by, selected and opened" {
+    let s = Records {}
+    let c = open_records(mut s)
+    c.press(mut s, controls.record_sort_id(records_root(), "people", "strength"))
+    c.press(mut s, controls.record_select_id(records_root(), "people", 1))
+    c.press(mut s, controls.record_open_id(records_root(), "people", 0))
+    assert s.got == ["by strength", "select 1", "open 0"]
+}
+
+test "a change can be left out, and the rest applied" {
+    let s = Records {}
+    let c = open_records(mut s)
+    let row = controls.diff_row_id(records_root(), "clean", 1)
+    c.press(mut s, row)
+    assert s.left_out
+    c.press(mut s, controls.diff_button_id(records_root(), "clean", "apply"))
+    assert s.got == ["toggle 1", "apply"]
+}
+
+test "in every theme, wide and on a phone, records and changes stay inside" {
+    for t in theme.all() {
+        for width in [288.0f32, 560.0] {
+            let s = Records { look: controls.Look.of(t, false), width }
+            let c = open_records(mut s)
+            let found = ui.lint_layout(c.w, ui.LayoutLintConfig {})
+            assert found.is_empty()
+        }
+    }
+}
