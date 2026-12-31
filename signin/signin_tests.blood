@@ -100,10 +100,10 @@ test "takes an empty drawing as none" {
 
 test "rounds the default drawing as the theme does" {
     assert page(app: "BloodExample", theme: "vein", worked: true).contains("rx=\"100\"")
-    assert page(app: "BloodExample", theme: "monitor", worked: true).contains("rx=\"12\"")
+    assert page(app: "BloodExample", theme: "xray", worked: true).contains("rx=\"24\"")
 }
 
 test "draws a heading with letters its font lacks in the spare font" {
-    assert page(app: "BloodŐr", theme: "plasma", worked: true).contains("header{padding:30px 40px;font:700 29px/1.2 \"Nunito\"")
-    assert page(app: "BloodExample", theme: "plasma", worked: true).contains("header{padding:30px 40px;font:600 29px/1.2 \"Fredoka\"")
+    assert page(app: "BloodŐr", theme: "plasma", worked: true).contains("header{padding:16px 24px;font:700 20px/1.2 \"Nunito\"")
+    assert page(app: "BloodExample", theme: "plasma", worked: true).contains("header{padding:16px 24px;font:600 20px/1.2 \"Fredoka\"")
 }

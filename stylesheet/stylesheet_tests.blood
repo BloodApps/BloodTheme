@@ -19,7 +19,7 @@ test "writes every colour and the radius" {
     let text = css()
     assert text.contains("  --side-text: #f2f3f4;\n  --side-quiet: #a9adb3;")
     assert text.contains("  --on-accent: #ffffff;\n  --accent-text: #ff6b78;")
-    assert text.contains("  --radius: 12px;\n  color-scheme: dark;")
+    assert text.contains("  --radius: 10px;\n  color-scheme: dark;")
 }
 
 test "themes.css is up to date" {
@@ -31,13 +31,13 @@ test "themes.css is up to date" {
 
 test "writes sizes, movement and shadows" {
     let text = css()
-    assert text.contains("  --text-small: 13px;\n  --text-body: 15px;")
-    assert text.contains("  --line-height: 1.55;\n  --heading-weight: 700;")
+    assert text.contains("  --text-small: 13px;\n  --text-body: 14px;")
+    assert text.contains("  --line-height: 1.50;\n  --heading-weight: 700;")
     assert text.contains("  --ease: cubic-bezier(0.30, 0.70, 0.20, 1.00);")
     assert text.contains("  --ease: steps(3, end);")
-    assert text.contains("  --shadow-card: 0 2px 8px rgb(0 0 0 / 40%);")
+    assert text.contains("  --shadow-card: 0 1px 6px rgb(0 0 0 / 30%);")
     assert text.contains("  --shadow-card: none;")
-    assert text.contains("  --card-line-width: 0px;")
+    assert text.contains("  --card-line-width: 2px;")
 }
 
 test "names the fonts and finds every font file and its licence" {
