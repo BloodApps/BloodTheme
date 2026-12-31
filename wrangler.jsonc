@@ -1,0 +1,10 @@
+// Puts the showcase page online at https://bloodtheme.bloodapps.org/. Every push to main does that
+// through Workers Builds, with the build command `site/build.sh _site`.
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "bloodtheme",
+  "compatibility_date": "2026-12-17",
+  "assets": { "directory": "./_site" },
+  "previews": {},
+  "routes": [{ "pattern": "bloodtheme.bloodapps.org", "custom_domain": true }]
+}

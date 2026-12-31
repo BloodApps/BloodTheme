@@ -10,6 +10,8 @@ All themes but X-ray have calm, nearly neutral surfaces with a slight tint, and 
 
 Every theme has a dark and a light version with 15 colours each, and its own sizes, corners, shadows and movement. The tests keep all text at a contrast of at least 4.5:1 (WCAG 2.2), and 7:1 for X-ray.
 
+See them all on the showcase page: **[bloodtheme.bloodapps.org](https://bloodtheme.bloodapps.org/)**. Its source is in [`site/`](site); `site/build.sh <folder>` puts it together with the themes and fonts.
+
 | Id | Name | Look |
 |---|---|---|
 | `vein` | Vein | Blood red on neutral surfaces. **The default.** |
