@@ -2,8 +2,8 @@ namespace stylesheet
 
 test "gives Vein light without any attribute, and dark by mode" {
     let text = css()
-    assert text.contains(":root,\n[data-theme=\"vein\"] {\n  --bg: #ffffff;")
-    assert text.contains(":root[data-mode=\"dark\"],\n[data-theme=\"vein\"][data-mode=\"dark\"] {\n  --bg: #141413;")
+    assert text.contains(":root,\n[data-theme=\"vein\"] {\n  --bg: #f6f7f8;")
+    assert text.contains(":root[data-mode=\"dark\"],\n[data-theme=\"vein\"][data-mode=\"dark\"] {\n  --bg: #161718;")
 }
 
 test "writes every theme in both modes" {
@@ -17,7 +17,7 @@ test "writes every theme in both modes" {
 
 test "writes every colour and the radius" {
     let text = css()
-    assert text.contains("  --side-text: #ecebe8;\n  --side-quiet: #a3a19a;")
+    assert text.contains("  --side-text: #f2f3f4;\n  --side-quiet: #a9adb3;")
     assert text.contains("  --on-accent: #ffffff;\n  --accent-text: #ff6b78;")
     assert text.contains("  --radius: 12px;\n  color-scheme: dark;")
 }

@@ -30,19 +30,17 @@ test "falls back to Vein for an unknown id" {
     assert find("Oxygen").id == "vein"
 }
 
-test "keeps the palette of Rescue exactly" {
+test "keeps the orange and the Prussian blue of Rescue" {
     let t = find("rescue")
-    assert t.dark.bg == 0x14213d
-    assert t.dark.side == 0x0d172d
     assert t.dark.accent == 0xfca311
-    assert t.dark.text == 0xf0f1f4
-    assert t.dark.side_text == 0xffffff
+    assert t.light.accent == 0xfca311
+    assert t.light.accent_text == 0x14213d
 }
 
-test "keeps BloodRunner's look as Vein" {
+test "keeps BloodRunner's red as Vein" {
     let t = find("vein")
-    assert t.dark.bg == 0x141413
     assert t.dark.accent == 0xe01e37
+    assert t.light.accent == 0xd81a33
     assert t.dark.radius == 12
     assert t.light.radius == 12
 }

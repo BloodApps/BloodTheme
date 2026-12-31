@@ -7,6 +7,7 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 ### Changed
 
 - Rescue dark is Prussian blue instead of black.
+- The surfaces, borders and texts of all themes but X-ray are calm and nearly neutral. The theme shows mainly in its accent.
 
 ### Added
 

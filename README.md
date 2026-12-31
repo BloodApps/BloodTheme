@@ -6,17 +6,19 @@ It is for people who write apps in Blood, such as the BloodApps programs, and wa
 
 ## Themes
 
+All themes but X-ray have calm, nearly neutral surfaces with a slight tint, and show themselves mainly in the accent. The look follows [Beautiful UI](https://www.beautifului.dev/) by Shane Levine (MIT).
+
 Every theme has a dark and a light version with 15 colours each, and its own sizes, corners, shadows and movement. The tests keep all text at a contrast of at least 4.5:1 (WCAG 2.2), and 7:1 for X-ray.
 
 | Id | Name | Look |
 |---|---|---|
-| `vein` | Vein | Anthracite and blood red, the look of BloodRunner. **The default.** |
-| `arterial` | Arterial | Strong red on every surface |
+| `vein` | Vein | Blood red on neutral surfaces. **The default.** |
+| `arterial` | Arterial | Strong red on surfaces with a hint of red |
 | `plasma` | Plasma | Warm honey yellow with round corners |
-| `oxygen` | Oxygen | Cool blue, no red |
-| `monitor` | Monitor | A heart monitor: green on black, or pink ECG paper |
+| `oxygen` | Oxygen | Cool blue accent, no red |
+| `monitor` | Monitor | A heart monitor: green on dark, or red on light |
 | `xray` | X-ray | Highest contrast, black and white |
-| `rescue` | Rescue | Prussian blue, orange and light grey |
+| `rescue` | Rescue | Orange on surfaces with a hint of blue |
 
 | Function | Result |
 |---|---|
