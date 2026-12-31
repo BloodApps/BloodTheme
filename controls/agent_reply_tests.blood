@@ -1,0 +1,111 @@
+/// The loading line, the steps and the answer as an app uses them, without a window.
+namespace controls
+
+@derive(Copy)
+priv enum ReplyMsg { Toggle, Answer { action: controls.AnswerAction } }
+
+priv struct Reply {
+    look: controls.Look = controls.Look.of(theme.find("vein"), false)
+    open: bool = false
+    arriving: bool = false
+    rating: Option<bool> = .None
+    width: f32 = 420.0
+    got: Vec<controls.AnswerAction> = []
+}
+
+priv fn draw_reply(s: Reply, mut v: ui.View<ReplyMsg>) {
+    v.col("root", ui.Box { w: .Fill, h: .Fill, gap: 8.0 }) { mut v =>
+        controls.loading(mut v, "wait", "Looking for songs", .Some(4_300), .Grid, s.look, s.width)
+        let steps: Vec<controls.ThinkingStep> = [
+            controls.ThinkingStep { label: "Reading the briefs" },
+            controls.ThinkingStep { label: "Comparing notes", detail: "6 songs", state: .Active },
+            controls.ThinkingStep { label: "Writing the report", state: .Waiting },
+        ]
+        controls.thinking(mut v, "trace", "Thought for 4 seconds", steps, s.open, controls.ThinkingWords {}, s.look, s.width, .Toggle)
+        let passages: Vec<controls.Passage> = [controls.Passage {
+            text: "Paper Boats is the song that grew most this month, well ahead of all others on the list.\nThe next one is close.",
+            sources: ["example.org", "charts.example"],
+        }]
+        controls.streaming_text(mut v, "answer", passages, s.arriving, s.rating, ["Which songs do best in winter"], controls.AnswerWords {}, s.look, s.width) { move action => .Answer { action } }
+    }
+}
+
+priv fn on_reply(mut s: Reply, move msg: ReplyMsg, move cmds: ui.Cmds<ReplyMsg>) -> ui.Cmds<ReplyMsg> {
+    match move msg {
+        .Toggle => s.open = !s.open,
+        .Answer { action } => {
+            if action is .Rate { good } { s.rating = .Some(good) }
+            s.got.push(action)
+        }
+    }
+    move cmds
+}
+
+priv struct ReplyShown {
+    w: ui.Scene<ReplyMsg>
+    sh: ui.FakeShell
+}
+
+priv fn open_reply(mut s: Reply) -> ReplyShown {
+    let c = ReplyShown { w: ui.Scene.open<ReplyMsg>(512, 600.0, 700.0), sh: ui.FakeShell {} }
+    c.turn(mut s)
+    c
+}
+
+priv fn ReplyShown.turn(mut c: ReplyShown, mut s: Reply) {
+    for _i in 0..3u64 {
+        c.w.invalidate()
+        let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, draw_reply)
+    }
+}
+
+priv fn ReplyShown.press(mut c: ReplyShown, mut s: Reply, id: ui.Id) {
+    let .Some(r) = c.w.rect_of(id) else { assert false; return }
+    let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    c.w.input_with(mut s, .Down { x, y }, draw_reply, on_reply)
+    c.turn(mut s)
+    c.w.input_with(mut s, .Up { x, y }, draw_reply, on_reply)
+    c.turn(mut s)
+}
+
+priv fn reply_root() -> ui.Id { ui.Id.root().child("root") }
+
+test "a press on the line of the steps opens them, and a screen reader hears where each stands" {
+    let s = Reply {}
+    let c = open_reply(mut s)
+    let head = controls.thinking_toggle_id(reply_root(), "trace")
+    assert c.w.a11y.speak(head) == "Thought for 4 seconds, Show the steps, button"
+    c.press(mut s, head)
+    assert s.open
+    assert c.w.a11y.speak(head) == "Thought for 4 seconds, Hide the steps, button"
+}
+
+test "the buttons under an answer say what was wanted" {
+    let s = Reply {}
+    let c = open_reply(mut s)
+    c.press(mut s, controls.answer_action_id(reply_root(), "answer", "copy"))
+    c.press(mut s, controls.answer_action_id(reply_root(), "answer", "good"))
+    assert s.got == [.Copy, .Rate { good: true }]
+    assert s.rating == .Some(true)
+}
+
+test "while the answer arrives there are no buttons yet" {
+    let s = Reply { arriving: true }
+    let c = open_reply(mut s)
+    assert c.w.rect_of(controls.answer_action_id(reply_root(), "answer", "copy")) is .None
+}
+
+test "the time of the loading line" {
+    assert seconds(4_300) == "4.3 s"
+    assert seconds(65_000) == "1:05"
+}
+
+test "in every theme, wide and on a phone, everything stays inside and its texts fit" {
+    for t in theme.all() {
+        for width in [320.0f32, 560.0] {
+            let s = Reply { look: controls.Look.of(t, false), open: true, width }
+            let c = open_reply(mut s)
+            assert ui.lint_layout(c.w, ui.LayoutLintConfig {}).is_empty()
+        }
+    }
+}

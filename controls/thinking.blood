@@ -1,0 +1,119 @@
+/// What an assistant did before it answered: one line that opens into the steps.
+///
+/// It only draws and says what the user wants. The app keeps whether it is open and fills the steps
+/// while the work goes on.
+///
+/// ```blood
+/// controls.thinking(mut v, "trace", "Thought for 4 seconds", steps, open, controls.ThinkingWords {}, look, width, .ToggleTrace)
+/// ```
+// Behaviour and design after the component of the same name in Beautiful UI
+// (https://www.beautifului.dev/), MIT License, Copyright (c) 2026 Shane Levine.
+// Written anew in Blood; see beautiful_ui_LICENSE-MIT.txt.
+namespace controls
+
+/// How far a step is.
+@derive(Copy, Eq, Show)
+pub enum ThinkingState {
+    Done,
+    /// Being worked on.
+    Active,
+    Waiting,
+    /// A line of thought, which is no step and has no sign.
+    Note,
+}
+
+/// One step.
+pub struct ThinkingStep {
+    pub label: str,
+    /// A second, quieter line, such as "6 results". Empty: none.
+    pub detail: str = "",
+    pub state: controls.ThinkingState = .Done,
+    /// Writes the detail in the code font, for file names and commands.
+    pub code: bool = false,
+}
+
+/// The words for a screen reader, for an app in another language.
+pub struct ThinkingWords {
+    pub show: str = "Show the steps"
+    pub hide: str = "Hide the steps"
+    pub done: str = "Done"
+    pub active: str = "Working"
+    pub waiting: str = "To do"
+}
+
+/// The `ui` id of the line that opens and closes. `scope` is `v.scope_id()` where it is drawn.
+pub fn thinking_toggle_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("head").child("action") }
+
+priv const THINKING_SIGN: f32 = 16.0
+
+/// The line `title` and, if `open`, the steps under it, `width` points wide. While a step is active
+/// the sign of the line moves.
+pub fn thinking<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    title: str,
+    steps: Vec<controls.ThinkingStep>,
+    open: bool,
+    words: controls.ThinkingWords,
+    look: controls.Look,
+    width: f32,
+    move toggle: Msg,
+) {
+    let p = look.p
+    let gap = look.d.space.s.to_f32()
+    let high = look.d.control_height.to_f32()
+    let text = font(look.strong, look.d.text_size.body, 1.3)
+    let small = font(look.text, look.d.text_size.small, 1.4)
+    let code = font(look.code, look.d.text_size.small, 1.4)
+    let busy = false
+    for s in steps { if s.state == .Active { busy = true } }
+    let room = std.f32.max(width - (THINKING_SIGN + gap) * 2.0 - gap * 2.0, 1.0)
+    let wide = std.f32.min(std.f32.ceil(v.measure_text(title, text)) + 1.0, room)
+    v.col(key, ui.Box { w: .Fixed(width), h: .Hug, gap: look.d.space.xs.to_f32() }) { mut v =>
+        let name = "$title, ${if open { words.hide } else { words.show }}"
+        let head = FlatFace.Steps { title: title.clone(), wide, open, busy }
+        flat_button(mut v, "head", name, head, look, std.f32.min(wide + (THINKING_SIGN + gap) * 2.0 + gap, width), high, move toggle)
+        if open {
+            let inner = std.f32.max(width - THINKING_SIGN * 2.0 - gap, 1.0)
+            v.col("steps", ui.Box { w: .Fixed(width), h: .Hug, gap, pad: ui.Insets { left: THINKING_SIGN, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+                for i in 0..steps.len() {
+                    v.row("step$i", ui.Box { w: .Hug, h: .Hug, gap }) { mut v =>
+                        step_sign(mut v, "mark", steps[i].state, look)
+                        v.col("words", ui.Box { w: .Fixed(inner), h: .Hug }) { mut v =>
+                            let colour = if steps[i].state == .Waiting || steps[i].state == .Note { p.quiet } else { p.text }
+                            v.text_box("label", steps[i].label, .Fixed(inner), .Hug, v.style(ui.Style { font: small, color: .Some(ink(colour)) }))
+                            let said = match steps[i].state {
+                                .Done => words.done.clone(),
+                                .Active => words.active.clone(),
+                                .Waiting => words.waiting.clone(),
+                                .Note => "",
+                            }
+                            if !said.is_empty() { v.describe_label("${steps[i].label}, $said") }
+                            if !steps[i].detail.is_empty() {
+                                let f = if steps[i].code { code } else { small }
+                                v.text_box("detail", steps[i].detail, .Fixed(inner), .Hug, v.style(ui.Style { font: f, color: .Some(ink(p.quiet)) }))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn step_sign<Msg>(mut v: ui.View<Msg>, key: str, state: controls.ThinkingState, look: controls.Look) {
+    let p = look.p
+    v.col(key, ui.Box { w: .Fixed(THINKING_SIGN), h: .Hug }) { mut v =>
+        match state {
+            .Done => icon(mut v, "sign", .Check, THINKING_SIGN, ink(p.ok)),
+            .Active => loading_sign(mut v, "sign", .Orbit, look),
+            .Waiting => {
+                v.canvas("sign", ui.Size { w: THINKING_SIGN, h: THINKING_SIGN }) { mut c, _t =>
+                    c.arc(ui.canvas.Pt.new(8.0, 8.0), 4.0, 0.0, std.f32.PI * 2.0, ui.canvas.StrokeStyle { width: 1.5, ink: ink(p.quiet) })
+                }
+                v.decorative()
+            }
+            .Note => {}
+        }
+    }
+}
