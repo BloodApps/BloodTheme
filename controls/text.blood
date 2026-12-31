@@ -10,6 +10,40 @@ fn write_cut<Msg>(mut v: ui.View<Msg>, key: str, text: str, f: ui.Font, colour: 
     if !fits { v.describe_label(line) }
 }
 
+// At most `most` lines, broken between words. Text that does not fit is cut with "…", and a screen
+// reader still gets all of it.
+fn write_lines<Msg>(mut v: ui.View<Msg>, key: str, text: str, f: ui.Font, colour: u32, width: f32, most: u64) {
+    let whole = text.replace("\n", " ")
+    let lines: Vec<str> = []
+    let line = ""
+    for word in whole.split(" ") {
+        if word.is_empty() { continue }
+        let longer = if line.is_empty() { word.clone() } else { "$line $word" }
+        if line.is_empty() || v.measure_text(longer, f) <= width {
+            line = longer
+        } else {
+            lines.push(line)
+            line = word.clone()
+        }
+    }
+    if !line.is_empty() { lines.push(line) }
+    let shown = ""
+    let cut_off = lines.len() > most
+    for ix in 0..std.num.min(lines.len(), most) {
+        if ix > 0 { shown.push("\n") }
+        // The last line that shows also takes the start of the next one, so that "…" follows as
+        // much as fits. A single word wider than a line is cut wherever it is.
+        let rest = if ix + 1 == most && lines.len() > most { "${lines[ix]} ${lines[ix + 1]}" } else { lines[ix].clone() }
+        if v.measure_text(rest, f) <= width { shown.push(rest) }
+        else {
+            cut_off = true
+            shown.push(cut(mut v, rest, f, width))
+        }
+    }
+    v.text(key, shown, v.style(ui.Style { font: f, color: .Some(ink(colour)) }))
+    if cut_off { v.describe_label(whole) }
+}
+
 // The longest start of `text` that fits with "…" behind it.
 priv fn cut<Msg>(mut v: ui.View<Msg>, text: str, f: ui.Font, width: f32) -> str {
     let (fits, too_long): (u64, u64) = (0, text.len())
