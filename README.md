@@ -118,11 +118,13 @@ Every row needs a key of its own that stays with its song. Two rows with the sam
 | Part | What it does |
 |---|---|
 | `controls.MediaRow` | what a row shows. `sound` is `.Ready`, `.Playing`, `.Paused`, `.Missing`, `.Loading`, `.Failed` or `.Unavailable` |
-| `controls.RowAction` | what the user wants: `.Play`, `.Pause`, `.Download` or `.Open` (the link). `.Wait` is a press on a running download: there is nothing to do |
+| `controls.RowAction` | what the user wants: `.Play`, `.Pause`, `.Download` or `.Open` (the link), and `.Format` to choose the format. `.Wait` is a press on a running download: there is nothing to do |
 | `controls.RowWords` | the words of the rows and the column heads, in English unless you set them |
 | `controls.media_head` | the names of the columns |
-| `controls.media_sound_id`, `controls.media_link_id` | the `ui` ids of the two buttons of a row, for an app that moves the keyboard itself |
+| `controls.media_sound_id`, `controls.media_format_id`, `controls.media_link_id` | the `ui` ids of the buttons of a row, for an app that moves the keyboard itself and to place a menu |
 | `controls.MEDIA_ROW_HEIGHT`, `controls.MEDIA_ROW_WIDE`, `controls.MEDIA_ROW_MIN_WIDTH` | a row is 56 points high and at least 520 wide. Below 860 it shows only the sign of the source and leaves out the size |
+
+With `choose_format` the format is a button, for a song that can be had in more than one format. It sends `.Format`, and the app shows the choice with `choice_menu` below. With `warn` the second line shows a problem while the sound itself is fine, such as another format that did not arrive.
 
 The download button is there only while the sound is missing, or to try again after a download failed. A screen reader hears what each button does with the title, the name of the source also where only its sign shows, the length and size by name, and how far a download is. A button with the keyboard gets the focus ring of `ui`, so give `ui` the same mode, dark or light, as the rows. Put the rows into a list of `ui` to scroll them.
 
@@ -152,6 +154,27 @@ An app needs a window loop of its own with a `ui.Scene` for the menu:
 | `controls.filter_search_id`, `controls.filter_menu_id`, `controls.filter_toggle_id`, `controls.filter_item_id`, `controls.filter_list_id` | the `ui` ids of the parts |
 
 A menu that filters is filled with the accent and shows what is chosen. A switch that is on is filled too, and a screen reader hears it as checked. The bar is one line where everything fits, otherwise the search field stands above the chips. The chips stay in one line and cut their texts where the bar is too narrow: with four menus and a switch, give it 520 points or more. The menu opens below its button, or above it where there is more room, and a press beside it or Escape closes it.
+
+### Menu of choices
+
+A few choices at a button, such as the format of a download. One of them can be marked as the one in use.
+
+```blood
+// In the v.stack that holds the whole window, after everything else:
+let choices = [
+    controls.Choice { label: "WAV", on: .Some(true) },
+    controls.Choice { label: "Download MP3", on: .Some(false), sign: .Some(.Download) },
+]
+controls.choice_menu(mut v, "format", "Format", choices, look, at, window) { move action => .Format { action } }
+```
+
+It works like the menu of the filter bar above: the app keeps whether it is open, takes `at` from `ui.Scene.rect_of` of the button that opened it and moves the keyboard.
+
+| Part | What it does |
+|---|---|
+| `controls.Choice` | one line: a `label`, `on` (`.Some(true)` for the one in use, `.Some(false)` for another one, `.None` for a line that is no choice) and a `sign` at its end |
+| `controls.ChoiceAction` | what the user wants: `.Pick`, `.Close`, and `.Step` to move the keyboard |
+| `controls.choice_item_id`, `controls.choice_list_id` | the `ui` ids of a line and of the list, as for the filter menu above |
 
 ### Signs
 

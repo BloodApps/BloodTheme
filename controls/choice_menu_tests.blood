@@ -1,0 +1,139 @@
+/// The menu of choices as it is used, without a window: keys and a mouse from the test.
+namespace controls
+
+@derive(Copy)
+priv enum PickMsg { Choose { action: controls.ChoiceAction } }
+
+/// What an app does with the menu: it keeps whether it is open and where.
+priv struct Picker {
+    choices: Vec<controls.Choice>
+    look: controls.Look = controls.Look.of(theme.find("vein"), false)
+    open: bool = true
+    at: ui.Rect = ui.Rect { x: 40.0, y: 40.0, w: 60.0, h: 36.0 }
+    got: Vec<controls.ChoiceAction> = []
+}
+
+priv fn draw_picker(s: Picker, mut v: ui.View<PickMsg>) {
+    v.stack("root", ui.Box { h: .Fill }) { mut v =>
+        if s.open {
+            controls.choice_menu(mut v, "menu", "Format of Paper Boats", s.choices, s.look, s.at, ui.Size { w: 600.0, h: 400.0 }) { move action => .Choose { action } }
+        }
+    }
+}
+
+priv fn on_picker(mut s: Picker, move msg: PickMsg, move cmds: ui.Cmds<PickMsg>) -> ui.Cmds<PickMsg> {
+    match move msg {
+        .Choose { action } => {
+            if action is .Close || action is .Pick { .. } { s.open = false }
+            s.got.push(action)
+        }
+    }
+    move cmds
+}
+
+priv struct Shown {
+    w: ui.Scene<PickMsg>
+    sh: ui.FakeShell
+}
+
+priv fn picker() -> Picker {
+    Picker { choices: [
+        controls.Choice { label: "WAV", on: .Some(true) },
+        controls.Choice { label: "Download MP3", on: .Some(false), sign: .Some(.Download) },
+        controls.Choice { label: "Show the file" },
+    ] }
+}
+
+priv fn open_picker(mut s: Picker) -> Shown {
+    let c = Shown { w: ui.Scene.open<PickMsg>(256, 600.0, 400.0), sh: ui.FakeShell {} }
+    c.turn(mut s)
+    c
+}
+
+priv fn Shown.turn(mut c: Shown, mut s: Picker) {
+    for _i in 0..3u64 {
+        c.w.invalidate()
+        let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, draw_picker)
+    }
+}
+
+priv fn Shown.send(mut c: Shown, mut s: Picker, move ev: ui.Input) {
+    c.w.input_with(mut s, ev, draw_picker, on_picker)
+    c.turn(mut s)
+}
+
+priv fn Shown.rect(c: Shown, id: ui.Id) -> ui.Rect {
+    let .Some(r) = c.w.rect_of(id) else { assert false; return ui.Rect.zero() }
+    r
+}
+
+priv fn Shown.press(mut c: Shown, mut s: Picker, x: f32, y: f32) {
+    c.send(mut s, .Move { x, y })
+    c.send(mut s, .Down { x, y })
+    c.send(mut s, .Up { x, y })
+}
+
+priv fn choice(ix: u64) -> ui.Id { controls.choice_item_id(ui.Id.root().child("root"), "menu", ix) }
+
+test "the menu opens below its button, and a press on a line says which" {
+    let s = picker()
+    let c = open_picker(mut s)
+    let first = c.rect(choice(0))
+    assert first.y >= s.at.y + s.at.h
+    let second = c.rect(choice(1))
+    c.press(mut s, second.x + second.w / 2.0, second.y + second.h / 2.0)
+    assert s.got.len() == 1 && s.got[0] == controls.ChoiceAction.Pick { choice: 1 }
+}
+
+test "a screen reader hears which choice is in use, and an action is no choice" {
+    let s = picker()
+    let c = open_picker(mut s)
+    assert c.w.a11y.speak(choice(0)).contains("WAV, radio button, checked")
+    assert c.w.a11y.speak(choice(1)) == "Download MP3, radio button"
+    assert c.w.a11y.speak(choice(2)) == "Show the file, button"
+}
+
+test "the keyboard picks, moves and closes the menu" {
+    let s = picker()
+    let c = open_picker(mut s)
+    c.send(mut s, .Focus { id: choice(0) })
+    c.send(mut s, .Key { key: .Down })
+    c.send(mut s, .Key { key: .Up })
+    c.send(mut s, .Key { key: .Enter })
+    let wanted: [controls.ChoiceAction; 3] = [.Step { down: true }, .Step { down: false }, .Pick { choice: 0 }]
+    assert s.got.len() == 3
+    for i in 0..3u64 { assert s.got[i] == wanted[i] }
+    s.open = true
+    c.turn(mut s)
+    c.send(mut s, .Key { key: .Escape })
+    assert s.got[3] == controls.ChoiceAction.Close
+    assert c.w.rect_of(choice(0)) is .None
+}
+
+test "a press beside the menu closes it" {
+    let s = picker()
+    let c = open_picker(mut s)
+    c.press(mut s, 590.0, 390.0)
+    assert s.got.len() == 1 && s.got[0] == controls.ChoiceAction.Close
+}
+
+test "a menu whose button has no place yet is not drawn" {
+    let s = picker()
+    s.at = ui.Rect.zero()
+    let c = open_picker(mut s)
+    assert c.w.rect_of(choice(0)) is .None
+}
+
+test "in every theme the menu stays inside the window and its texts fit" {
+    for t in theme.all() {
+        let s = picker()
+        s.look = controls.Look.of(t, false)
+        s.at = ui.Rect { x: 560.0, y: 360.0, w: 36.0, h: 36.0 }
+        let c = open_picker(mut s)
+        for ix in 0..3u64 {
+            let r = c.rect(choice(ix))
+            assert r.x >= 0.0 && r.y >= 0.0 && r.x + r.w <= 600.0 && r.y + r.h <= 400.0
+        }
+        assert ui.lint_layout(c.w, ui.LayoutLintConfig {}).is_empty()
+    }
+}
