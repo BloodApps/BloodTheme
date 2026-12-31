@@ -9,6 +9,7 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 - Rescue dark is Prussian blue instead of black.
 - The surfaces, borders and texts of all themes but X-ray are calm and nearly neutral. The theme shows mainly in its accent.
 - All themes but X-ray share compact shapes: corners of 6, 10 and 14 points, borders of one point, soft short shadows, smaller texts and spacing, and controls 36 points high. Monitor is no longer square.
+- All themes but X-ray use the font Inter, and JetBrains Mono for code. The files of the other fonts are gone from `theme/fonts/`.
 
 ### Added
 
