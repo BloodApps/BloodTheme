@@ -13,6 +13,7 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Added
 
+- For chatting with an assistant in `controls`, after [Beautiful UI](https://www.beautifului.dev/): a conversation with tabs, the field to ask with attachments, suggestions and model, cards for looked-up knowledge and actions for a marked piece of text.
 - For the work of an assistant in `controls`, after [Beautiful UI](https://www.beautifului.dev/): the tools it used as compact lines, task rows with their states, a plan that is approved and then runs, and a code block with added and removed lines.
 - Four cards for apps with an assistant in `controls`, after [Beautiful UI](https://www.beautifului.dev/): a question with choices, a request for permission that can lapse, an ask with further asks waiting behind it, and a recommendation with its confidence.
 - Three controls after [Beautiful UI](https://www.beautifului.dev/) in `controls`: a loading line with a moving sign and the time, the steps an assistant took, which open and close, and an answer with its sources, buttons and follow-up questions.

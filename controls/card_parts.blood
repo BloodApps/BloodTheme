@@ -97,3 +97,40 @@ fn card_choice<Msg>(mut v: ui.View<Msg>, key: str, label: str, chosen: bool, loo
         }
     }
 }
+
+// A line that can be pressed, as wide as `width`.
+fn card_line<Msg>(mut v: ui.View<Msg>, key: str, label: str, look: controls.Look, width: f32, move msg: Msg) {
+    let text = font(look.text, look.d.text_size.body, 1.3)
+    let room = std.f32.max(width - look.d.space.s.to_f32() * 2.0, 1.0)
+    let shown = std.f32.min(std.f32.ceil(v.measure_text(label, text)) + 1.0, room)
+    flat_button(mut v, key, label.clone(), .Line { text: label.clone(), wide: shown, marked: false }, look, width, look.d.control_height.to_f32(), move msg)
+}
+
+// A tab: the chosen one is filled and underlined by its border.
+fn card_tab<Msg>(mut v: ui.View<Msg>, key: str, label: str, chosen: bool, look: controls.Look, width: f32, move msg: Msg) {
+    let p = look.p
+    let high = look.d.control_height.to_f32()
+    let text = font(look.strong, look.d.text_size.small, 1.3)
+    let room = std.f32.max(width - look.d.space.s.to_f32() * 2.0, 1.0)
+    let shown = std.f32.min(std.f32.ceil(v.measure_text(label, text)) + 1.0, room)
+    v.stack(key, ui.Box { w: .Fixed(width), h: .Fixed(high) }) { mut v =>
+        let style = v.style(ui.Style {
+            bg: .Some(if chosen { ink(p.raised) } else { ui.Color.clear() })
+            hover_bg: .Some(ink(p.raised))
+            pressed_bg: .Some(ink(p.raised))
+            border_w: look.d.line_width.to_f32()
+            border: .Some(if chosen { ink(p.quiet) } else { ui.Color.clear() })
+            pressed_border: .Some(ink(p.text))
+            radius: std.f32.min(look.d.corners.small.to_f32(), high / 2.0)
+            pad: ui.Insets.zero()
+            focus_for: v.scope_id().child("action")
+        })
+        v.button_box("action", "", .Fill, .Fill, style, move msg)
+        v.describe_label(label)
+        v.describe_switch(chosen)
+        v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            v.decorative()
+            write_cut(mut v, "text", label, text, if chosen { p.text } else { p.quiet }, shown)
+        }
+    }
+}
