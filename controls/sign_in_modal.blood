@@ -81,7 +81,7 @@ priv const SIGN_EDGE: f32 = 8.0
 priv const SIGN_PICTURE: f32 = 56.0
 priv const SIGN_BROWSER: f32 = 44.0
 priv const SIGN_APP: f32 = 36.0
-// Room around the part that scrolls, because it would cut off the focus ring of a button in it.
+// Room around the part that scrolls and around the buttons, for the focus ring.
 priv const SIGN_RING: f32 = 6.0
 // How many lines of the address show before it scrolls. The half line shows that there is more.
 priv const SIGN_ADDRESS_LINES: f32 = 3.5
