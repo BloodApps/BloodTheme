@@ -5,7 +5,7 @@ test "fills a button with the accent and writes on it in onAccent" {
     let s = button(p)
     assert s.bg == Option.Some(color(0xfca311))
     assert s.color == Option.Some(color(0x000000))
-    assert s.radius == 8.0
+    assert s.radius == 10.0
 }
 
 test "gives a panel its surface and a border" {

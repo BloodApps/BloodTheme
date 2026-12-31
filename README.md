@@ -14,7 +14,7 @@ Every theme has a dark and a light version with 15 colours each, and its own siz
 |---|---|---|
 | `vein` | Vein | Blood red on neutral surfaces. **The default.** |
 | `arterial` | Arterial | Strong red on surfaces with a hint of red |
-| `plasma` | Plasma | Warm honey yellow with round corners |
+| `plasma` | Plasma | Warm honey yellow |
 | `oxygen` | Oxygen | Cool blue accent, no red |
 | `monitor` | Monitor | A heart monitor: green on dark, or red on light |
 | `xray` | X-ray | Highest contrast, black and white |
@@ -49,7 +49,7 @@ A `theme.Theme` has `id`, `name`, `about`, `dark`, `light`, `dark_shadows`, `lig
 | `line_height` | in percent of the text size: `155` is 1.55 |
 | `heading_weight`, `small_heading_weight` | weight of large and of small headings |
 | `space` | distances `xs`, `s`, `m`, `l`, `xl`; `s` is the basic unit of the theme |
-| `corners` | `small`, `medium`, `large`. `medium` is the `radius` of the palette. `round` is for switches, thin bars and round buttons: 999 means fully round, and the square themes have a small radius |
+| `corners` | `small`, `medium`, `large`. `medium` is the `radius` of the palette. `round` is for switches, thin bars and round buttons: 999 means fully round, and X-ray has a small radius |
 | `line_width`, `card_line` | width of borders, and whether a card has one |
 | `control_height` | height of buttons and fields. On touch screens use at least 44 |
 | `motion` | `press_ms`, `switch_ms`, `open_ms`, `move_ms`, `curve`, `open_distance`, `press_scale` |

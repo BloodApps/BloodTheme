@@ -41,8 +41,8 @@ test "keeps BloodRunner's red as Vein" {
     let t = find("vein")
     assert t.dark.accent == 0xe01e37
     assert t.light.accent == 0xd81a33
-    assert t.dark.radius == 12
-    assert t.light.radius == 12
+    assert t.dark.radius == 10
+    assert t.light.radius == 10
 }
 
 test "gives no theme text under 13 points or a click area under 24 by 24" {
@@ -73,15 +73,15 @@ test "keeps the radius of a palette equal to the middle corner" {
 
 test "keeps the picked values of Vein and Monitor" {
     let vein = find("vein")
-    assert vein.design.text_size == Sizes { small: 13, body: 15, large: 17, h3: 20, h2: 26, h1: 36 }
+    assert vein.design.text_size == Sizes { small: 13, body: 14, large: 15, h3: 17, h2: 20, h1: 26 }
     assert vein.design.motion.curve == Curve.Bezier { x1: 30, y1: 70, x2: 20, y2: 100 }
-    assert vein.dark_shadows.card == Shadow { y: 2, blur: 8, alpha: 40 }
-    assert vein.light_shadows.window == Shadow { y: 16, blur: 40, alpha: 20 }
+    assert vein.dark_shadows.card == Shadow { y: 1, blur: 6, alpha: 30 }
+    assert vein.light_shadows.window == Shadow { y: 8, blur: 28, alpha: 14 }
     let monitor = find("monitor")
-    assert monitor.design.control_height == 34
+    assert monitor.design.control_height == 36
     assert monitor.design.motion.press_ms == 0
     assert monitor.design.motion.curve == Curve.Steps { count: 3 }
-    assert monitor.dark_shadows.window.alpha == 0
+    assert monitor.dark_shadows.window.alpha == 45
 }
 
 test "replaces single values and keeps the rest" {
@@ -111,9 +111,9 @@ test "gives code a monospace font and a monospace spare from the system" {
     }
 }
 
-test "parts that are round are fully round, except in the square themes" {
+test "parts that are round are fully round, except in X-ray" {
     for t in theme.all() {
-        let wanted: u32 = if t.id == "monitor" { 3 } else if t.id == "xray" { 6 } else { 999 }
+        let wanted: u32 = if t.id == "xray" { 6 } else { 999 }
         assert t.design.corners.round == wanted
     }
 }
