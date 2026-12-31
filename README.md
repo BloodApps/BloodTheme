@@ -267,6 +267,14 @@ Each sends what the user wants (`controls.QuestionAction` and so on) and has wor
 | `controls.records_table` | records with sortable columns, selection and actions on the selected ones (`controls.Record`) |
 | `controls.diff_table` | old and new values side by side, to apply or discard (`controls.DiffRow`) |
 
+### Insights and flows
+
+| Name | What it is |
+| --- | --- |
+| `controls.insight_cards` | one finding each: number, change and course (`controls.Insight`) |
+| `controls.flowchart` | the steps of an automation joined by lines, with branches (`controls.FlowStep`) |
+| `controls.automation_sentence` | a rule as a sentence whose parts are buttons (`controls.SentencePart`) |
+
 ## With Blood's window library
 
 The package holds only values and does not depend on `ui`. [`example/`](example/example.blood) shows how to turn a palette into a `ui.Style` for a button, a panel and a text:
