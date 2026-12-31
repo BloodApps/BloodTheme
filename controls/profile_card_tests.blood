@@ -121,6 +121,19 @@ test "a card without buttons takes no room for what it does not say" {
     assert std.f32.abs(c.rect(deck().child("p0")).h - controls.PROFILE_BADGE - pad * 2.0) < 0.5
 }
 
+test "buttons that do not fit side by side stand under each other, inside the card" {
+    let s = Team { cards: [controls.ProfileCard { name: "Bo", actions: ["Listen to the whole recording", "Edit this person"] }] }
+    let c = open_team(s)
+    let card = c.rect(deck().child("p0"))
+    let first = c.rect(controls.profile_action_id(deck(), "p0", 0))
+    let second = c.rect(controls.profile_action_id(deck(), "p0", 1))
+    assert second.y >= first.y + first.h
+    assert first.x + first.w <= card.x + card.w && second.y + second.h <= card.y + card.h
+    assert card.h > controls.profile_card_height(s.look)
+    c.click(mut s, second)
+    assert s.got == [(0u64, 1u64)]
+}
+
 test "initials are the first letters of the first and the last word" {
     assert controls.profile_initials("Ines Calder") == "IC"
     assert controls.profile_initials("  édith  van  berg ") == "ÉB"

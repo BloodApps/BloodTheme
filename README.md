@@ -197,7 +197,7 @@ controls.profile_card(mut v, "person$ix", card, look, width) { button => .Person
 | Part | What it does |
 |---|---|
 | `controls.ProfileCard` | what a card shows. On a card with buttons empty parts keep their room, so that cards in a row line up. `badge` colours the badge, and the letters on it are black or white, whichever reads better. `shadow` puts a theme shadow under the card |
-| `controls.profile_card_height` | how high every card with buttons is in a look. A card without buttons is as high as its text |
+| `controls.profile_card_height` | how high every card with buttons is in a look. A card without buttons is as high as its text, and one whose buttons do not fit side by side grows by their rows |
 | `controls.profile_action_id` | the `ui` id of a button, for an app that moves the keyboard itself |
 | `controls.profile_initials` | the letters on the badge |
 | `controls.PROFILE_CARD_MIN_WIDTH`, `controls.PROFILE_BADGE` | a card is at least 240 points wide, the badge is 44 across |

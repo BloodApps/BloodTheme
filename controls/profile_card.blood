@@ -3,7 +3,9 @@
 ///
 /// It only draws and says which button was pressed. Cards in one row are equally high: every card
 /// of the same look with buttons is `profile_card_height` high, whatever it says. A card without
-/// buttons is only as high as what it says, for example for a preview.
+/// buttons is only as high as what it says, for example for a preview. Buttons that do not fit side
+/// by side stand under each other, and the card grows by their rows. Cards with the same buttons and
+/// width stay equally high.
 ///
 /// ```blood
 /// let card = controls.ProfileCard { name: "Ada Example", subtitle: "Editor", text: s.about.clone(), actions: ["Edit"] }
@@ -99,7 +101,12 @@ pub fn profile_card<Msg: std.Clone>(
         radius: look.d.corners.medium.to_f32()
         shadow_blur: under.blur.to_f32(), shadow_dy: under.y.to_f32(), shadow_alpha: under.alpha.to_f32() / 100.0
     })
-    let high: ui.Sizing = if card.actions.is_empty() { .Hug } else { .Fixed(profile_card_height(look)) }
+    // Buttons that do not fit side by side stand under each other.
+    let needed: f32 = 0.0
+    for action in card.actions { needed += action_wide(mut v, action, look) + look.d.space.s.to_f32() }
+    let stacked = card.actions.len() > 1 && needed - look.d.space.s.to_f32() > inner
+    let more = if stacked { (look.d.control_height.to_f32() + look.d.space.s.to_f32()) * (card.actions.len() - 1).to_f32() } else { 0.0 }
+    let high: ui.Sizing = if card.actions.is_empty() { .Hug } else { .Fixed(profile_card_height(look) + more) }
     v.col(key, ui.Box { w: .Fixed(width), h: high, gap: look.d.space.s.to_f32(), pad: ui.Insets.all(pad + line), style }) { mut v =>
         v.row("head", ui.Box { h: .Fixed(PROFILE_BADGE), gap: PROFILE_BESIDE, align: .Center }) { mut v =>
             let fill = card.badge ?? p.raised
@@ -127,22 +134,30 @@ pub fn profile_card<Msg: std.Clone>(
                 if !card.note.is_empty() { write_cut(mut v, "text", card.note, strong, p.accent_text, inner) }
             }
         }
-        if !card.actions.is_empty() {
-            v.row("buttons", ui.Box { gap: look.d.space.s.to_f32() }) { mut v =>
-                for ix in 0..card.actions.len() {
-                    action_button(mut v, "button$ix", card.actions[ix], card.name, look, send(ix))
-                }
+        let apart = ui.Box { gap: look.d.space.s.to_f32() }
+        if stacked {
+            v.col("buttons", apart) { mut v =>
+                for ix in 0..card.actions.len() { action_button(mut v, "button$ix", card.actions[ix], card.name, look, inner, send(ix)) }
+            }
+        } else if !card.actions.is_empty() {
+            v.row("buttons", apart) { mut v =>
+                for ix in 0..card.actions.len() { action_button(mut v, "button$ix", card.actions[ix], card.name, look, inner, send(ix)) }
             }
         }
     }
 }
 
-// A button as wide as its text needs. A screen reader also hears whom it is about.
-priv fn action_button<Msg>(mut v: ui.View<Msg>, key: str, label: str, name: str, look: controls.Look, move msg: Msg) {
+// How wide a button has to be for its text.
+priv fn action_wide<Msg>(mut v: ui.View<Msg>, label: str, look: controls.Look) -> f32 {
+    std.f32.ceil(v.measure_text(label, font(look.strong, look.d.text_size.body, 1.3))) + look.d.space.m.to_f32() * 2.0 + 2.0
+}
+
+// A button as wide as its text needs, at most `most`. A screen reader also hears whom it is about.
+priv fn action_button<Msg>(mut v: ui.View<Msg>, key: str, label: str, name: str, look: controls.Look, most: f32, move msg: Msg) {
     let p = look.p
     let high = look.d.control_height.to_f32()
     let text = font(look.strong, look.d.text_size.body, 1.3)
-    let wide = std.f32.ceil(v.measure_text(label, text)) + look.d.space.m.to_f32() * 2.0 + 2.0
+    let wide = std.f32.min(action_wide(mut v, label, look), most)
     v.stack(key, ui.Box { w: .Fixed(wide), h: .Fixed(high) }) { mut v =>
         let style = v.style(ui.Style {
             bg: .Some(ink(p.panel))
