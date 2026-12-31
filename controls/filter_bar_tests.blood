@@ -196,6 +196,20 @@ test "the switch turns on and off, and says which it is" {
     assert !s.f.toggles[0].on
 }
 
+test "a switch that is on has a check, so that colour is not the only sign" {
+    for wide in [900.0f32, 390.0] {
+        let s = sifter()
+        s.wide = wide
+        let c = open_window(mut s)
+        let signs = c.w.slab.v.decl.canvases.len()
+        let place = c.rect(switch())
+        c.click(mut s, switch())
+        assert c.w.slab.v.decl.canvases.len() == signs + 1
+        // The bar does not move when the check comes.
+        assert c.rect(switch()).w == place.w && c.rect(switch()).x == place.x
+    }
+}
+
 test "the keyboard reaches the field, every menu and every switch, and shows where it is" {
     let s = sifter()
     let c = open_window(mut s)
@@ -267,6 +281,31 @@ test "a narrow bar stands its chips in a grid, under the same ids" {
     let told = std.text.from_utf8_lossy(c.w.a11y.curr.name_bytes())
     assert told.contains("Sound missing") && !told.contains("…")
     assert ui.lint_layout(c.w, ui.LayoutLintConfig {}).len() == 0
+}
+
+// Whether a drawn text was cut.
+priv fn cuts(w: ui.Scene<SiftMsg>) -> bool {
+    let decl = w.slab.v.decl
+    for i in 0..decl.len() {
+        if !(decl.kind[i] is .Text) { continue }
+        let at = decl.text_at[i].to_u64()
+        let text: Option<str> = try std.text.from_utf8_slice(decl.bytes.view_of()[at..at + decl.text_len[i].to_u64()])
+        if text is .Some(t) && t.contains("…") { return true }
+    }
+    false
+}
+
+test "the check of a switch does not cut its text on a small phone" {
+    // As wide as the bar of an app is on screens of 320 and 390 points.
+    let widths: [f32; 2] = [288.0, 358.0]
+    for wide in widths {
+        let s = sifter()
+        s.wide = wide
+        let c = open_window(mut s)
+        assert !cuts(c.w)
+        c.click(mut s, switch())
+        assert s.f.toggles[0].on && !cuts(c.w)
+    }
 }
 
 // A menu of twenty lines below "All", opened.
