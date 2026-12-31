@@ -10,6 +10,7 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Added
 
+- A sign-in dialog in `controls`, which shows that the app waits for the browser, that it finishes the sign-in, and that it worked or why it did not.
 - The package `controls` with a music player bar in the look of every theme. `ui.sh` brings it to apps.
 - Rows for a list of songs in `controls`, with a button to play, pause or download, the source, format, length, size and a link. New signs for download, link and three sources.
 - A filter bar in `controls`, with a search field, menus and switches, for above a list.

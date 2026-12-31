@@ -1,0 +1,227 @@
+/// The sign-in dialog as it is used, without a window: keys and a mouse from the test.
+namespace controls
+
+@derive(Copy)
+priv enum SignMsg { Do { action: controls.SignInAction }, Behind }
+
+/// What an app does with the dialog: it keeps the step and lays the dialog over its window.
+priv struct SignApp {
+    step: controls.SignInStep
+    words: controls.SignInWords = controls.SignInWords {}
+    look: controls.Look = controls.Look.of(theme.find("vein"), false)
+    open: bool = true
+    wide: f32 = 600.0
+    high: f32 = 600.0
+    got: Vec<controls.SignInAction> = []
+    behind: u64 = 0
+}
+
+priv fn draw_sign(s: SignApp, mut v: ui.View<SignMsg>) {
+    v.stack("root", ui.Box { h: .Fill }) { mut v =>
+        v.col("page", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            v.button_box("other", "Behind the dialog", .Fixed(200.0), .Fixed(36.0), ui.StyleId.none(), .Behind)
+        }
+        if s.open {
+            controls.sign_in_modal(mut v, "sign", s.step, s.words, s.look, ui.Size { w: s.wide, h: s.high }) { move action => .Do { action } }
+        }
+    }
+}
+
+priv fn on_sign(mut s: SignApp, move msg: SignMsg, move cmds: ui.Cmds<SignMsg>) -> ui.Cmds<SignMsg> {
+    match move msg {
+        .Do { action } => s.got.push(action),
+        .Behind => s.behind += 1,
+    }
+    move cmds
+}
+
+priv struct SignShown {
+    w: ui.Scene<SignMsg>
+    sh: ui.FakeShell
+}
+
+priv fn open_sign(mut s: SignApp) -> SignShown {
+    let c = SignShown { w: ui.Scene.open<SignMsg>(256, s.wide, s.high), sh: ui.FakeShell {} }
+    c.turn(mut s)
+    c
+}
+
+priv fn SignShown.turn(mut c: SignShown, mut s: SignApp) {
+    for _i in 0..3u64 {
+        c.w.invalidate()
+        let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, draw_sign)
+    }
+}
+
+priv fn SignShown.send(mut c: SignShown, mut s: SignApp, move ev: ui.Input) {
+    c.w.input_with(mut s, ev, draw_sign, on_sign)
+    c.turn(mut s)
+}
+
+priv fn SignShown.rect(c: SignShown, id: ui.Id) -> ui.Rect {
+    let .Some(r) = c.w.rect_of(id) else { assert false; return ui.Rect.zero() }
+    r
+}
+
+priv fn SignShown.press(mut c: SignShown, mut s: SignApp, x: f32, y: f32) {
+    c.send(mut s, .Move { x, y })
+    c.send(mut s, .Down { x, y })
+    c.send(mut s, .Up { x, y })
+}
+
+/// Whether a screen reader is given `text` anywhere.
+priv fn SignShown.tells(c: SignShown, text: str) -> bool {
+    std.text.from_utf8_lossy(c.w.a11y.curr.name_bytes()).contains(text)
+}
+
+priv fn sign_root() -> ui.Id { ui.Id.root().child("root") }
+
+priv fn button(action: controls.SignInAction) -> ui.Id { controls.sign_in_button_id(sign_root(), "sign", action) }
+
+// An invented address, as long as those of a real sign-in.
+priv fn long_address() -> str {
+    let out = "https://login.example.com/authorize?state="
+    for _i in 0..30u64 { out.push("abcdefghij0123456789") }
+    out
+}
+
+priv fn long_problem() -> str {
+    let out = "The server at login.example.com refused the sign-in."
+    for _i in 0..20u64 { out.push(" Check the clock of this computer and try once more.") }
+    out
+}
+
+priv fn every_step() -> Vec<controls.SignInStep> {
+    [
+        controls.SignInStep.Waiting { address: long_address(), copied: false },
+        controls.SignInStep.Finishing,
+        controls.SignInStep.Worked,
+        controls.SignInStep.Failed { problem: long_problem() },
+    ]
+}
+
+test "each step has its buttons, and a press on one says which" {
+    let s = SignApp { step: .Waiting { address: "https://login.example.com/x", copied: false } }
+    let c = open_sign(mut s)
+    for action in [controls.SignInAction.CopyAddress, controls.SignInAction.Cancel] {
+        let r = c.rect(button(action))
+        c.press(mut s, r.x + r.w / 2.0, r.y + r.h / 2.0)
+    }
+    assert c.w.rect_of(button(.Retry)) is .None && c.w.rect_of(button(.Close)) is .None
+    s.step = .Failed { problem: "No." }
+    c.turn(mut s)
+    for action in [controls.SignInAction.Retry, controls.SignInAction.Close] {
+        let r = c.rect(button(action))
+        c.press(mut s, r.x + r.w / 2.0, r.y + r.h / 2.0)
+    }
+    assert c.w.rect_of(button(.Cancel)) is .None && c.w.rect_of(button(.CopyAddress)) is .None
+    assert s.got.len() == 4
+    let wanted: [controls.SignInAction; 4] = [.CopyAddress, .Cancel, .Retry, .Close]
+    for i in 0..4u64 { assert s.got[i] == wanted[i] }
+}
+
+test "without an address there is nothing to copy, and Cancel gets the keyboard" {
+    let s = SignApp { step: .Waiting { address: "", copied: false } }
+    let c = open_sign(mut s)
+    assert c.w.rect_of(button(.CopyAddress)) is .None
+    assert controls.sign_in_focus_id(sign_root(), "sign", s.step) == button(.Cancel)
+    assert !c.tells("Open this address")
+}
+
+test "the button says that the address is copied" {
+    let s = SignApp { step: .Waiting { address: "https://login.example.com/x", copied: true } }
+    let c = open_sign(mut s)
+    assert c.w.a11y.speak(button(.CopyAddress)) == "Address copied, button"
+}
+
+test "Escape stops a running sign-in and closes one that is over" {
+    for step in every_step() {
+        let running = step is .Waiting { .. } || step is .Finishing
+        let s = SignApp { step: step.clone() }
+        let c = open_sign(mut s)
+        c.send(mut s, .Key { key: .Escape })
+        assert s.got.len() == 1
+        assert s.got[0] == if running { controls.SignInAction.Cancel } else { controls.SignInAction.Close }
+    }
+}
+
+test "the keyboard starts on the main button, presses it and stays in the dialog" {
+    for step in every_step() {
+        let s = SignApp { step: step.clone() }
+        let c = open_sign(mut s)
+        let start = controls.sign_in_focus_id(sign_root(), "sign", step)
+        c.send(mut s, .Focus { id: start })
+        c.send(mut s, .Key { key: .Enter })
+        assert s.got.len() == 1
+        for _i in 0..6u64 {
+            c.send(mut s, .Key { key: .Tab })
+            assert c.w.focused() != sign_root().child("page").child("other")
+        }
+        for _i in 0..6u64 {
+            c.send(mut s, .Key { key: .Tab, mods: ui.Mods { shift: true } })
+            assert c.w.focused() != sign_root().child("page").child("other")
+        }
+        assert s.behind == 0
+    }
+}
+
+test "what is behind cannot be pressed, and a press beside the dialog does nothing" {
+    let s = SignApp { step: .Finishing }
+    let c = open_sign(mut s)
+    c.press(mut s, 100.0, 18.0)
+    c.press(mut s, 590.0, 590.0)
+    assert s.behind == 0 && s.got.len() == 0
+    s.open = false
+    c.turn(mut s)
+    c.press(mut s, 100.0, 18.0)
+    assert s.behind == 1
+}
+
+test "a screen reader hears each outcome, with the problem" {
+    let s = SignApp { step: .Finishing }
+    let c = open_sign(mut s)
+    assert c.tells("Finishing the sign-in. This takes a moment.")
+    s.step = .Worked
+    c.turn(mut s)
+    assert c.tells("You are signed in. You can carry on in the app.")
+    s.step = .Failed { problem: "The server refused it." }
+    c.turn(mut s)
+    assert c.tells("Sign-in failed. The server refused it.")
+}
+
+test "the app's words replace the English ones" {
+    let s = SignApp { step: .Worked }
+    s.words = controls.SignInWords { title: "Bei Example anmelden", worked: "Angemeldet", worked_hint: "", done: "Weiter" }
+    let c = open_sign(mut s)
+    assert c.tells("Bei Example anmelden") && c.tells("Angemeldet") && c.tells("Weiter")
+    assert !c.tells("You are signed in")
+}
+
+test "in every theme, on a small phone and a low window, nothing leaves the window" {
+    let windows: [(f32, f32); 4] = [(600.0, 600.0), (360.0, 640.0), (320.0, 480.0), (640.0, 320.0)]
+    for t in theme.all() {
+        for light in [false, true] {
+            for step in every_step() {
+                for (wide, high) in windows {
+                    let s = SignApp { step: step.clone(), wide, high }
+                    s.look = controls.Look.of(t, light)
+                    let c = open_sign(mut s)
+                    let body = c.rect(controls.sign_in_body_id(sign_root(), "sign"))
+                    assert body.x >= 0.0 && body.y >= 0.0 && body.x + body.w <= wide && body.y + body.h <= high
+                    let main = if step is .Waiting { .. } { button(.Cancel) } else { controls.sign_in_focus_id(sign_root(), "sign", step) }
+                    let r = c.rect(main)
+                    assert r.x >= 0.0 && r.x + r.w <= wide && r.y >= body.y + body.h && r.y + r.h <= high
+                    assert ui.lint_layout(c.w, ui.LayoutLintConfig {}).is_empty()
+                }
+            }
+        }
+    }
+}
+
+test "long words of another language put the two buttons one above the other" {
+    let s = SignApp { step: .Failed { problem: "No." }, wide: 320.0, high: 640.0 }
+    s.words = controls.SignInWords { retry: "Anmeldung noch einmal versuchen", close: "Dialog wieder schliessen" }
+    let c = open_sign(mut s)
+    let (retry, close) = (c.rect(button(.Retry)), c.rect(button(.Close)))
+    assert retry.y + retry.h <= close.y && retry.x == close.x
+}
