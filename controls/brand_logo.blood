@@ -1,0 +1,373 @@
+/// The logos of the sign-in providers, drawn from their official path data.
+///
+/// TRADEMARKS. The Claude logo is a trademark of Anthropic, PBC. The GitHub Invertocat mark is a
+/// trademark of GitHub, Inc. Neither is covered by the MIT licence of BloodTheme (see `LICENSE`),
+/// and the licence gives no right to use them. Each owner's rules say what is allowed:
+///
+/// - Claude: https://platform.claude.com/docs/en/manage-claude/oauth-apps/buttons and
+///   https://www.anthropic.com/legal/linked-identity-terms
+/// - GitHub: https://brand.github.com/foundations/logo
+///
+/// The paths below are copied unchanged: Claude's from `claude-logo.svg` on the first page, GitHub's
+/// from `mark-github-24.svg` of GitHub's `@primer/octicons` 19.44.0. Do not edit them.
+///
+/// `ui` cannot fill a path, so the outline is followed here and filled with triangles. Their edges
+/// are not smoothed by `ui`, so a thin fading strip lies on the outline.
+namespace controls
+
+// Claude's logo file, on a 24 by 24 square.
+priv const CLAUDE_PATH: [str; 23] = [
+    "M11.376 24L10.776 23.544L10.44 22.8L10.776 21.312L11.16 19.392L11.472 17.856L11.76 15.96",
+    "L11.928 15.336L11.904 15.288L11.784 15.312L10.344 17.28L8.16 20.232L6.432 22.056",
+    "L6.024 22.224L5.304 21.864L5.376 21.192L5.784 20.616L8.16 17.568L9.6 15.672L10.536 14.592",
+    "L10.512 14.448H10.464L4.128 18.576L3 18.72L2.496 18.264L2.568 17.52L2.808 17.28L4.704 15.96",
+    "L9.432 13.32L9.504 13.08L9.432 12.96H9.192L8.4 12.912L5.712 12.84L3.384 12.744L1.104 12.624",
+    "L0.528 12.504L0 11.784L0.048 11.424L0.528 11.112L1.224 11.16L2.736 11.28L5.016 11.424",
+    "L6.672 11.52L9.12 11.784H9.504L9.552 11.616L9.432 11.52L9.336 11.424L6.96 9.84L4.416 8.16",
+    "L3.072 7.176L2.352 6.672L1.992 6.216L1.848 5.208L2.496 4.488L3.384 4.56L3.6 4.608",
+    "L4.488 5.304L6.384 6.768L8.88 8.616L9.24 8.904L9.408 8.808V8.736L9.24 8.472L7.896 6.024",
+    "L6.456 3.528L5.808 2.496L5.64 1.872C5.576 1.656 5.544 1.416 5.544 1.152L6.288 0.144001",
+    "L6.696 0L7.704 0.144001L8.112 0.504001L8.736 1.92L9.72 4.152L11.28 7.176L11.736 8.088",
+    "L11.976 8.904L12.072 9.168H12.24V9.024L12.36 7.296L12.6 5.208L12.84 2.52L12.912 1.752",
+    "L13.296 0.840001L14.04 0.360001L14.616 0.624001L15.096 1.32L15.024 1.752L14.76 3.6",
+    "L14.184 6.504L13.824 8.472H14.04L14.28 8.208L15.264 6.912L16.92 4.848L17.64 4.032",
+    "L18.504 3.12L19.056 2.688H20.088L20.832 3.816L20.496 4.992L19.44 6.336L18.552 7.464",
+    "L17.28 9.168L16.512 10.536L16.584 10.632H16.752L19.608 10.008L21.168 9.744L22.992 9.432",
+    "L23.832 9.816L23.928 10.2L23.592 11.016L21.624 11.496L19.32 11.952L15.888 12.768",
+    "L15.84 12.792L15.888 12.864L17.424 13.008L18.096 13.056H19.728L22.752 13.272L23.544 13.8",
+    "L24 14.424L23.928 14.928L22.704 15.528L21.072 15.144L17.232 14.232L15.936 13.92H15.744",
+    "V14.016L16.848 15.096L18.84 16.896L21.36 19.224L21.48 19.8L21.168 20.28L20.832 20.232",
+    "L18.624 18.552L17.76 17.808L15.84 16.2H15.72V16.368L16.152 17.016L18.504 20.544",
+    "L18.624 21.624L18.456 21.96L17.832 22.176L17.184 22.056L15.792 20.136L14.376 17.952",
+    "L13.224 16.008L13.104 16.104L12.408 23.352L12.096 23.712L11.376 24Z",
+]
+
+// The Invertocat, on a 24 by 24 square.
+priv const GITHUB_PATH: [str; 6] = [
+    "M10.226 17.284",
+    "c-2.965-.36-5.054-2.493-5.054-5.256 0-1.123.404-2.336 1.078-3.144-.292-.741-.247-2.314.09-2.965.898-.112 2.111.36 2.83 1.01.853-.269 1.752-.404 2.853-.404 1.1 0 1.999.135 2.807.382.696-.629 1.932-1.1 2.83-.988.315.606.36 2.179.067 2.942.72.854 1.101 2 1.101 3.167 0 2.763-2.089 4.852-5.098 5.234.763.494 1.28 1.572 1.28 2.807v2.336",
+    "c0 .674.561 1.056 1.235.786 4.066-1.55 7.255-5.615 7.255-10.646",
+    "C23.5 6.188 18.334 1 11.978 1 5.62 1 .5 6.188.5 12.545",
+    "c0 4.986 3.167 9.12 7.435 10.669.606.225 1.19-.18 1.19-.786V20.63a2.9 2.9 0 0 1-1.078.224",
+    "c-1.483 0-2.359-.808-2.987-2.313-.247-.607-.517-.966-1.034-1.033-.27-.023-.359-.135-.359-.27 0-.27.45-.471.898-.471.652 0 1.213.404 1.797 1.235.45.651.921.943 1.483.943.561 0 .92-.202 1.437-.719.382-.381.674-.718.944-.943",
+]
+
+// The logos are on a square of this many units.
+priv const LOGO_SQUARE: f32 = 24.0
+// How far a flattened curve may leave the true one, in points.
+priv const FLAT: f32 = 0.08
+// Width of the fading strip on the outline, in points: about a pixel.
+priv const SOFT: f32 = 0.6
+// A corner of the strip goes at most this many times its width outwards.
+priv const MITER: f32 = 2.0
+
+priv fn logo_path(provider: controls.SignInProvider) -> str {
+    let out = ""
+    match provider {
+        .Claude => for piece in CLAUDE_PATH { out.push(" "); out.push(piece) },
+        .GitHub => for piece in GITHUB_PATH { out.push(" "); out.push(piece) },
+    }
+    out
+}
+
+// Claude's logo has one colour. GitHub's mark is black on light and white on dark.
+priv fn logo_ink(provider: controls.SignInProvider, light: bool) -> u32 {
+    match provider {
+        .Claude => 0xd97757,
+        .GitHub => if light { 0x000000 } else { 0xffffff },
+    }
+}
+
+// The logo of `provider` in a square of `size` points. It is only a picture: the button has the name.
+priv fn brand_logo<Msg>(mut v: ui.View<Msg>, key: str, provider: controls.SignInProvider, size: f32, light: bool) {
+    let z = size / LOGO_SQUARE
+    let points: Vec<(f32, f32)> = []
+    for (x, y) in outline(logo_path(provider), FLAT / z) { points.push((x * z, y * z)) }
+    let rgb = logo_ink(provider, light)
+    let faces = softened(points, ink(rgb), ui.Color.from_rgb(rgb, 0.0))
+    v.stack(key, ui.Box { w: .Fixed(size), h: .Fixed(size) }) { mut v =>
+        // One canvas takes only so many triangles.
+        let most = ui.canvas.CTX_TRIS
+        for part in 0..(faces.len() + most - 1) / most {
+            v.canvas("part$part", ui.Size { w: size, h: size }) { mut c, _t =>
+                for i in part * most..std.num.min((part + 1) * most, faces.len()) {
+                    c.tri(at(1.0, faces[i].a.0, faces[i].a.1), at(1.0, faces[i].b.0, faces[i].b.1), at(1.0, faces[i].c.0, faces[i].c.1), faces[i].a.2, faces[i].b.2, faces[i].c.2, 0u32)
+                }
+            }
+        }
+    }
+    v.decorative()
+}
+
+// A triangle with a colour at each corner. Not `Copy`: it is 72 bytes.
+priv struct LogoTriangle {
+    a: (f32, f32, ui.Color)
+    b: (f32, f32, ui.Color)
+    c: (f32, f32, ui.Color)
+}
+
+// The triangles of the shape, shrunk by half the soft edge, then those of the edge, which fades from
+// `fill` to `clear` across the outline.
+priv fn softened(points: Vec<(f32, f32)>, fill: ui.Color, clear: ui.Color) -> Vec<controls.LogoTriangle> {
+    let faces: Vec<controls.LogoTriangle> = []
+    let (inner, outer) = edges(points, SOFT)
+    // Cut along the true outline: shrinking can make thin parts cross, which the cutting cannot handle.
+    for (i, j, k) in triangles(points) {
+        faces.push(controls.LogoTriangle { a: corner(inner[i], fill), b: corner(inner[j], fill), c: corner(inner[k], fill) })
+    }
+    for i in 0..points.len() {
+        let j = (i + 1) % points.len()
+        faces.push(controls.LogoTriangle { a: corner(inner[i], fill), b: corner(inner[j], fill), c: corner(outer[j], clear) })
+        faces.push(controls.LogoTriangle { a: corner(inner[i], fill), b: corner(outer[j], clear), c: corner(outer[i], clear) })
+    }
+    faces
+}
+
+// The outline moved half of `width` inwards, and the same outwards, corner by corner.
+priv fn edges(points: Vec<(f32, f32)>, width: f32) -> (Vec<(f32, f32)>, Vec<(f32, f32)>) {
+    let n = points.len()
+    let turn: f32 = if area(points) < 0.0 { -1.0 } else { 1.0 }
+    let inner: Vec<(f32, f32)> = []
+    let outer: Vec<(f32, f32)> = []
+    for i in 0..n {
+        let (p, q, r) = (points[(i + n - 1) % n], points[i], points[(i + 1) % n])
+        let (a, b) = (normal(p, q, turn), normal(q, r, turn))
+        let d = std.f32.max(1.0 + a.0 * b.0 + a.1 * b.1, 0.001)
+        let (x, y) = ((a.0 + b.0) / d, (a.1 + b.1) / d)
+        let long = std.f32.sqrt(x * x + y * y)
+        let by = width / 2.0 * (if long > MITER { MITER / long } else { 1.0 })
+        inner.push((q.0 - x * by, q.1 - y * by))
+        outer.push((q.0 + x * by, q.1 + y * by))
+    }
+    (inner, outer)
+}
+
+priv fn corner(p: (f32, f32), c: ui.Color) -> (f32, f32, ui.Color) { (p.0, p.1, c) }
+
+// The direction of length 1 that leaves the shape across the edge from `p` to `q`.
+priv fn normal(p: (f32, f32), q: (f32, f32), turn: f32) -> (f32, f32) {
+    let (x, y) = (q.0 - p.0, q.1 - p.1)
+    let long = std.f32.max(std.f32.sqrt(x * x + y * y), 0.000001)
+    (turn * y / long, -turn * x / long)
+}
+
+// The area inside the points, negative when they go round the other way.
+priv fn area(points: Vec<(f32, f32)>) -> f32 {
+    let sum: f32 = 0.0
+    for i in 0..points.len() {
+        let (p, q) = (points[i], points[(i + 1) % points.len()])
+        sum += p.0 * q.1 - q.0 * p.1
+    }
+    sum / 2.0
+}
+
+// Twice the area of a triangle, with the sign of `area`.
+priv fn cross(a: (f32, f32), b: (f32, f32), c: (f32, f32)) -> f32 {
+    (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0)
+}
+
+// Cuts the shape without holes into triangles, one corner after the other ("ear clipping").
+priv fn triangles(points: Vec<(f32, f32)>) -> Vec<(u64, u64, u64)> {
+    let turn: f32 = if area(points) < 0.0 { -1.0 } else { 1.0 }
+    let left: Vec<u64> = []
+    for i in 0..points.len() { left.push(i) }
+    let out: Vec<(u64, u64, u64)> = []
+    while left.len() > 3 {
+        let n = left.len()
+        let found: Option<u64> = .None
+        let flattest: u64 = 0
+        let flat: f32 = 1000000.0
+        for at in 0..n {
+            let (i, j, k) = (left[(at + n - 1) % n], left[at], left[(at + 1) % n])
+            let (a, b, c) = (points[i], points[j], points[k])
+            let bend = cross(a, b, c) * turn
+            if std.f32.abs(bend) < flat { flat = std.f32.abs(bend); flattest = at }
+            if bend <= 0.0 { continue }
+            let empty = for other in left {
+                if other == i || other == j || other == k { continue }
+                let p = points[other]
+                if cross(a, b, p) * turn >= 0.0 && cross(b, c, p) * turn >= 0.0 && cross(c, a, p) * turn >= 0.0 { break false }
+            } else {
+                true
+            }
+            if empty { found = .Some(at); break }
+        }
+        // Three points in a line leave no corner to cut: drop the middle one.
+        let at = found ?? flattest
+        out.push((left[(at + n - 1) % n], left[at], left[(at + 1) % n]))
+        let _ = left.remove(at) ?? 0
+    }
+    if left.len() == 3 { out.push((left[0], left[1], left[2])) }
+    out
+}
+
+// Reads the commands and numbers of a path.
+priv struct Reader {
+    text: str
+    at: u64 = 0
+}
+
+priv fn Reader.skip(mut r: controls.Reader) {
+    while r.at < r.text.len() {
+        let b = r.text.byte(r.at)
+        if b != ' ' && b != ',' && b != '\n' { break }
+        r.at += 1
+    }
+}
+
+// The command letter that comes next, or `None` when a number or the end comes.
+priv fn Reader.command(mut r: controls.Reader) -> Option<u8> {
+    r.skip()
+    if r.at >= r.text.len() { return .None }
+    let b = r.text.byte(r.at)
+    if !((b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')) { return .None }
+    r.at += 1
+    .Some(b)
+}
+
+// A number ends where the next sign or second point starts: "1.19-.18.5" is three numbers.
+priv fn Reader.number(mut r: controls.Reader) -> f32 {
+    r.skip()
+    let sign: f32 = 1.0
+    if r.at < r.text.len() && r.text.byte(r.at) == '-' { sign = -1.0; r.at += 1 }
+    let value: f32 = 0.0
+    let place: f32 = 0.0
+    while r.at < r.text.len() {
+        let b = r.text.byte(r.at)
+        if b >= '0' && b <= '9' {
+            let digit = (b - '0').to_f32()
+            if place == 0.0 { value = value * 10.0 + digit } else { value += digit * place; place /= 10.0 }
+        } else if b == '.' && place == 0.0 {
+            place = 0.1
+        } else {
+            break
+        }
+        r.at += 1
+    }
+    sign * value
+}
+
+// The corners of a path of one closed shape, with curves followed to within `tolerance` units. It knows
+// the commands M, L, H, V, C, S, A and Z.
+priv fn outline(d: str, tolerance: f32) -> Vec<(f32, f32)> {
+    let r = controls.Reader { text: d.clone() }
+    let out: Vec<(f32, f32)> = []
+    let (x, y): (f32, f32) = (0.0, 0.0)
+    // The second control point of the curve before, which "s" mirrors.
+    let before: Option<(f32, f32)> = .None
+    let command: u8 = 'M'
+    while true {
+        if r.command() is .Some(next) { command = next } else {
+            r.skip()
+            if r.at >= r.text.len() { break }
+        }
+        let small = command >= 'a'
+        let upper = if small { command - 32u8 } else { command }
+        let (ox, oy): (f32, f32) = if small { (x, y) } else { (0.0, 0.0) }
+        let mirrored = before
+        before = .None
+        if upper == 'Z' {
+            // Nothing follows the only shape.
+            break
+        } else if upper == 'M' || upper == 'L' {
+            x = ox + r.number()
+            y = oy + r.number()
+            add(mut out, x, y)
+            // More pairs after a move are lines.
+            command = if small { 'l' } else { 'L' }
+        } else if upper == 'H' {
+            x = ox + r.number()
+            add(mut out, x, y)
+        } else if upper == 'V' {
+            y = oy + r.number()
+            add(mut out, x, y)
+        } else if upper == 'C' || upper == 'S' {
+            let (ax, ay): (f32, f32) = if upper == 'C' {
+                let px = ox + r.number()
+                (px, oy + r.number())
+            } else if mirrored is .Some(m) {
+                (2.0 * x - m.0, 2.0 * y - m.1)
+            } else {
+                (x, y)
+            }
+            let bx = ox + r.number()
+            let by = oy + r.number()
+            let ex = ox + r.number()
+            let ey = oy + r.number()
+            cubic(mut out, (x, y), (ax, ay), (bx, by), (ex, ey), tolerance)
+            before = .Some((bx, by))
+            x = ex
+            y = ey
+        } else if upper == 'A' {
+            let rx = r.number()
+            let ry = r.number()
+            let tilt = r.number()
+            let large = r.number() != 0.0
+            let sweep = r.number() != 0.0
+            let ex = ox + r.number()
+            let ey = oy + r.number()
+            arc(mut out, (x, y), (ex, ey), rx, ry, tilt, large, sweep, tolerance)
+            x = ex
+            y = ey
+        } else {
+            assert false
+        }
+    }
+    // The last point of a closed shape is the first one again.
+    while out.len() > 1 && same(out[out.len() - 1], out[0]) { let _ = out.pop() ?? (0.0, 0.0) }
+    out
+}
+
+priv fn same(a: (f32, f32), b: (f32, f32)) -> bool { std.f32.abs(a.0 - b.0) < 0.002 && std.f32.abs(a.1 - b.1) < 0.002 }
+
+priv fn add(mut out: Vec<(f32, f32)>, x: f32, y: f32) {
+    if out.len() > 0 && same(out[out.len() - 1], (x, y)) { return }
+    out.push((x, y))
+}
+
+priv fn cubic(mut out: Vec<(f32, f32)>, a: (f32, f32), b: (f32, f32), c: (f32, f32), d: (f32, f32), tolerance: f32) {
+    // Wang's bound on how many straight pieces stay within the tolerance.
+    let (ux, uy) = (a.0 - 2.0 * b.0 + c.0, a.1 - 2.0 * b.1 + c.1)
+    let (wx, wy) = (b.0 - 2.0 * c.0 + d.0, b.1 - 2.0 * c.1 + d.1)
+    let bend = std.f32.sqrt(std.f32.max(ux * ux + uy * uy, wx * wx + wy * wy))
+    let n = std.num.clamp(std.f32.ceil(std.f32.sqrt(0.75 * bend / tolerance)).to_u64(), 1u64, 24u64)
+    for i in 1..=n {
+        let t = i.to_f32() / n.to_f32()
+        let s = 1.0 - t
+        let (p, q, r, e) = (s * s * s, 3.0 * s * s * t, 3.0 * s * t * t, t * t * t)
+        add(mut out, p * a.0 + q * b.0 + r * c.0 + e * d.0, p * a.1 + q * b.1 + r * c.1 + e * d.1)
+    }
+}
+
+// An arc given by its ends, as in SVG (appendix B.2.4 of the specification).
+priv fn arc(mut out: Vec<(f32, f32)>, from: (f32, f32), to: (f32, f32), radius_x: f32, radius_y: f32, tilt: f32, large: bool, sweep: bool, tolerance: f32) {
+    let (rx, ry) = (std.f32.abs(radius_x), std.f32.abs(radius_y))
+    if rx == 0.0 || ry == 0.0 || same(from, to) { return add(mut out, to.0, to.1) }
+    let turn = tilt * std.f32.PI / 180.0
+    let (cos, sin) = (std.f32.cos(turn), std.f32.sin(turn))
+    let (dx, dy) = ((from.0 - to.0) / 2.0, (from.1 - to.1) / 2.0)
+    let (px, py) = (cos * dx + sin * dy, cos * dy - sin * dx)
+    // Radii that are too small to reach are made larger.
+    let short = px * px / (rx * rx) + py * py / (ry * ry)
+    if short > 1.0 {
+        let grow = std.f32.sqrt(short)
+        rx *= grow
+        ry *= grow
+    }
+    let under = rx * rx * py * py + ry * ry * px * px
+    let k = std.f32.sqrt(std.f32.max((rx * rx * ry * ry - under) / under, 0.0)) * (if large == sweep { -1.0 } else { 1.0 })
+    let (mx, my) = (k * rx * py / ry, -k * ry * px / rx)
+    let (cx, cy) = (cos * mx - sin * my + (from.0 + to.0) / 2.0, sin * mx + cos * my + (from.1 + to.1) / 2.0)
+    let start = std.f32.atan2((py - my) / ry, (px - mx) / rx)
+    let span = std.f32.atan2((-py - my) / ry, (-px - mx) / rx) - start
+    if sweep && span < 0.0 { span += 2.0 * std.f32.PI }
+    if !sweep && span > 0.0 { span -= 2.0 * std.f32.PI }
+    let step = 2.0 * std.f32.acos(std.f32.max(1.0 - tolerance / std.f32.max(rx, ry), -1.0))
+    let n = std.num.clamp(std.f32.ceil(std.f32.abs(span) / std.f32.max(step, 0.05)).to_u64(), 1u64, 48u64)
+    for i in 1..n {
+        let a = start + span * (i.to_f32() / n.to_f32())
+        let (ex, ey) = (rx * std.f32.cos(a), ry * std.f32.sin(a))
+        add(mut out, cx + cos * ex - sin * ey, cy + sin * ex + cos * ey)
+    }
+    add(mut out, to.0, to.1)
+}

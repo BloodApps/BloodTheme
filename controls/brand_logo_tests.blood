@@ -1,0 +1,84 @@
+/// The logos of the providers: the official paths, and the triangles that draw them.
+namespace controls
+
+priv fn bounds(points: Vec<(f32, f32)>) -> (f32, f32, f32, f32) {
+    let (x0, y0, x1, y1): (f32, f32, f32, f32) = (1000.0, 1000.0, -1000.0, -1000.0)
+    for (x, y) in points {
+        x0 = std.f32.min(x0, x)
+        y0 = std.f32.min(y0, y)
+        x1 = std.f32.max(x1, x)
+        y1 = std.f32.max(y1, y)
+    }
+    (x0, y0, x1, y1)
+}
+
+priv fn near(a: f32, b: f32, by: f32) -> bool { std.f32.abs(a - b) <= by }
+
+test "a path with every command of the logos is followed to its points" {
+    // Relative and absolute, a repeated command, numbers that touch each other, and Z.
+    let p = outline("M1 1h2v.5.5L5 4l-1-1H2V2Z", 0.1)
+    let wanted: [(f32, f32); 7] = [(1.0, 1.0), (3.0, 1.0), (3.0, 1.5), (3.0, 2.0), (5.0, 4.0), (4.0, 3.0), (2.0, 3.0)]
+    for i in 0..wanted.len() { assert near(p[i].0, wanted[i].0, 0.001) && near(p[i].1, wanted[i].1, 0.001) }
+    assert p.len() == 8 && near(p[7].0, 2.0, 0.001) && near(p[7].1, 2.0, 0.001)
+    // A quarter circle as an arc, and curves end where they say.
+    let arc = outline("M2 0a2 2 0 0 1-2 2", 0.1)
+    for (x, y) in arc { assert near(std.f32.sqrt(x * x + y * y), 2.0, 0.01) && x >= -0.01 && y >= -0.01 }
+    let curve = outline("M0 0C0 1 1 1 1 0s1-1 1 0c0 1 1 1 1 0", 0.1)
+    assert near(curve[curve.len() - 1].0, 3.0, 0.001) && near(curve[curve.len() - 1].1, 0.0, 0.001)
+}
+
+test "Claude's outline fills the box of its logo file" {
+    let (x0, y0, x1, y1) = bounds(outline(logo_path(.Claude), 0.1))
+    assert near(x0, 0.0, 0.01) && near(y0, 0.0, 0.01) && near(x1, 24.0, 0.01) && near(y1, 24.0, 0.01)
+}
+
+test "the GitHub mark is the one of mark-github-24.svg" {
+    let (x0, y0, x1, y1) = bounds(outline(logo_path(.GitHub), 0.02))
+    assert near(x0, 0.5, 0.05) && near(y0, 1.0, 0.05) && near(x1, 23.5, 0.05) && y1 > 22.0 && y1 <= 24.0
+}
+
+test "the triangles cover a shape exactly once, also with curves and hollows" {
+    let shapes: [str; 3] = [logo_path(.Claude), logo_path(.GitHub), "M0 0h10c0 4-2 6-5 6a3 3 0 0 0-3 3v2H0Z"]
+    for shape in shapes {
+        for tolerance in [0.02f32, 0.1, 0.4] {
+            let points = outline(shape, tolerance)
+            let tris = triangles(points)
+            assert tris.len() == points.len() - 2
+            let sum: f32 = 0.0
+            for (i, j, k) in tris { sum += std.f32.abs(area([points[i], points[j], points[k]])) }
+            assert near(sum, std.f32.abs(area(points)), 0.05)
+        }
+    }
+}
+
+test "the logo colours are the ones of their owners" {
+    assert logo_ink(.Claude, true) == 0xd97757 && logo_ink(.Claude, false) == 0xd97757
+    assert logo_ink(.GitHub, true) == 0x000000 && logo_ink(.GitHub, false) == 0xffffff
+}
+
+test "the soft edge lies half inside and half outside the outline, so the logo does not grow" {
+    let square: Vec<(f32, f32)> = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)]
+    let (inner, outer) = edges(square, 0.6)
+    let (a, b, c, d) = bounds(inner)
+    assert near(a, 0.3, 0.001) && near(b, 0.3, 0.001) && near(c, 9.7, 0.001) && near(d, 9.7, 0.001)
+    let (e, f, g, h) = bounds(outer)
+    assert near(e, -0.3, 0.001) && near(f, -0.3, 0.001) && near(g, 10.3, 0.001) && near(h, 10.3, 0.001)
+}
+
+priv fn one_logo(s: controls.SignInProvider, mut v: ui.View<u64>) {
+    v.col("page", ui.Box {}) { mut v => brand_logo(mut v, "logo", s, 64.0, true) }
+}
+
+test "a logo is drawn with every triangle, also large" {
+    let brands: [controls.SignInProvider; 2] = [.GitHub, .Claude]
+    for brand in brands {
+        let w = ui.Scene.open<u64>(64, 200.0, 200.0)
+        let sh = ui.FakeShell {}
+        for _i in 0..3u64 {
+            w.invalidate()
+            let _ = w.step_with(brand, mut sh, ui.OutlineText {}, one_logo)
+        }
+        // A canvas that drops triangles is a finding.
+        assert ui.lint_layout(w, ui.LayoutLintConfig {}).is_empty()
+    }
+}
