@@ -1,0 +1,181 @@
+/// An answer that arrives piece by piece, with its sources in the text, and under it what one can do
+/// with it and what to ask next.
+///
+/// It only draws and says what the user wants. The app keeps the text and adds to it as it arrives.
+///
+/// ```blood
+/// let passages = [controls.Passage { text: s.answer.clone(), sources: ["example.org"] }]
+/// controls.streaming_text(mut v, "answer", passages, s.arriving, s.rating, s.next, controls.AnswerWords {}, look, width) { move action => .Answer { action } }
+/// ```
+// Behaviour and design after the component of the same name in Beautiful UI
+// (https://www.beautifului.dev/), MIT License, Copyright (c) 2026 Shane Levine.
+// Written anew in Blood; see beautiful_ui_LICENSE-MIT.txt.
+namespace controls
+
+/// A piece of the answer and the sources it rests on, which follow it in the text.
+pub struct Passage {
+    /// A line break starts a new line.
+    pub text: str,
+    pub sources: Vec<str> = [],
+}
+
+/// What the user wants.
+@derive(Copy, Eq, Show)
+pub enum AnswerAction {
+    /// Open the source: its place among all sources of all passages, from 0.
+    Source { source: u64 },
+    Copy,
+    /// Answer once more.
+    Again,
+    /// The answer was good or not.
+    Rate { good: bool },
+    /// Ask the follow-up at this place.
+    FollowUp { follow_up: u64 },
+}
+
+/// The words, for an app in another language.
+pub struct AnswerWords {
+    pub source: str = "Source"
+    pub copy: str = "Copy"
+    pub again: str = "Answer again"
+    pub good: str = "Good answer"
+    pub bad: str = "Bad answer"
+    pub follow_ups: str = "Follow-ups"
+}
+
+/// The `ui` id of the button `name` ("copy", "again", "good", "bad") under the answer `key`.
+pub fn answer_action_id(scope: ui.Id, key: str, name: str) -> ui.Id { scope.child(key).child("actions").child(name).child("action") }
+
+// One thing on a line: words, or the chip of a source.
+priv struct Piece {
+    text: str
+    source: Option<u64> = .None
+    wide: f32 = 0.0
+}
+
+priv const CHIP_PAD: f32 = 6.0
+
+/// The answer, `width` points wide. While `arriving`, a bar blinks behind the last word and the
+/// buttons and follow-ups are not there yet. `rating` is what the user said about the answer.
+pub fn streaming_text<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    passages: Vec<controls.Passage>,
+    arriving: bool,
+    rating: Option<bool>,
+    follow_ups: Vec<str>,
+    words: controls.AnswerWords,
+    look: controls.Look,
+    width: f32,
+    send: |move controls.AnswerAction| -> Msg,
+) {
+    let p = look.p
+    let gap = look.d.space.s.to_f32()
+    let text = font(look.text, look.d.text_size.body, 1.5)
+    let small = font(look.code, look.d.text_size.small, 1.3)
+    let lines = lay_out(mut v, passages, text, small, width)
+    v.col(key, ui.Box { w: .Fixed(width), h: .Hug, gap }) { mut v =>
+        v.col("answer", ui.Box { w: .Fixed(width), h: .Hug }) { mut v =>
+            for i in 0..lines.len() {
+                v.row("line$i", ui.Box { w: .Fixed(width), h: .Fixed(std.f32.ceil(text.line_height)), align: .Center, gap: 4.0 }) { mut v =>
+                    for j in 0..lines[i].len() {
+                        match lines[i][j].source {
+                            .None => v.text("part$j", lines[i][j].text.clone(), v.style(ui.Style { font: text, color: .Some(ink(p.text)) })),
+                            .Some(source) => {
+                                let shown = lines[i][j].text.clone()
+                                let wide = lines[i][j].wide
+                                let face = FlatFace.Chip { text: shown.clone(), wide: wide - CHIP_PAD }
+                                flat_button(mut v, "part$j", "${words.source}: $shown", face, look, wide, std.f32.ceil(small.line_height) + 2.0, send(.Source { source }))
+                            }
+                        }
+                    }
+                    if arriving && i + 1 == lines.len() { caret(mut v, "caret", look) }
+                }
+            }
+        }
+        if !arriving {
+            let side = look.d.control_height.to_f32()
+            v.row("actions", ui.Box { w: .Hug, h: .Fixed(side), gap: look.d.space.xs.to_f32() }) { mut v =>
+                flat_button(mut v, "copy", words.copy.clone(), .Sign { sign: .Copy, chosen: false }, look, side, side, send(.Copy))
+                flat_button(mut v, "again", words.again.clone(), .Sign { sign: .Again, chosen: false }, look, side, side, send(.Again))
+                flat_button(mut v, "good", words.good.clone(), .Sign { sign: .Good, chosen: rating == .Some(true) }, look, side, side, send(.Rate { good: true }))
+                v.describe_switch(rating == .Some(true))
+                flat_button(mut v, "bad", words.bad.clone(), .Sign { sign: .Bad, chosen: rating == .Some(false) }, look, side, side, send(.Rate { good: false }))
+                v.describe_switch(rating == .Some(false))
+            }
+            if !follow_ups.is_empty() {
+                v.text("next", words.follow_ups, v.style(ui.Style { font: small, color: .Some(ink(p.quiet)) }))
+                v.describe_heading()
+                for i in 0..follow_ups.len() {
+                    let high = look.d.control_height.to_f32()
+                    let label = follow_ups[i].clone()
+                    let body = font(look.text, look.d.text_size.body, 1.3)
+                    let room = std.f32.max(width - 16.0 - gap * 2.0, 1.0)
+                    let wide = std.f32.min(std.f32.ceil(v.measure_text(label, body)) + 1.0, room)
+                    flat_button(mut v, "follow$i", label.clone(), .Ask { text: label.clone(), wide }, look, width, high, send(.FollowUp { follow_up: i }))
+                }
+            }
+        }
+    }
+}
+
+// Words and chips put into lines no wider than `width`. Words that follow each other on a line are
+// one piece.
+priv fn lay_out<Msg>(mut v: ui.View<Msg>, passages: Vec<controls.Passage>, text: ui.Font, small: ui.Font, width: f32) -> Vec<Vec<Piece>> {
+    let lines: Vec<Vec<Piece>> = []
+    let line: Vec<Piece> = []
+    let used: f32 = 0.0
+    let run = ""
+    let next_source: u64 = 0
+    for passage in passages {
+        let first = true
+        for paragraph in passage.text.split("\n") {
+            if !first {
+                if !run.is_empty() { line.push(Piece { text: run.clone() }) }
+                run = ""
+                lines.push(std.mem.take(mut line))
+                used = 0.0
+            }
+            first = false
+            for word in paragraph.split(" ") {
+                if word.is_empty() { continue }
+                let joined = if run.is_empty() { "$word" } else { "$run $word" }
+                if used + v.measure_text(joined, text) <= width || (line.is_empty() && run.is_empty()) {
+                    run = joined
+                } else {
+                    if !run.is_empty() { line.push(Piece { text: run.clone() }) }
+                    lines.push(std.mem.take(mut line))
+                    used = 0.0
+                    run = "$word"
+                }
+            }
+        }
+        for name in passage.sources {
+            if !run.is_empty() {
+                used = used + v.measure_text(run, text) + 4.0
+                line.push(Piece { text: run.clone() })
+                run = ""
+            }
+            let wide = std.f32.min(std.f32.ceil(v.measure_text(name, small)) + CHIP_PAD * 2.0, width)
+            if used + wide > width && !line.is_empty() {
+                lines.push(std.mem.take(mut line))
+                used = 0.0
+            }
+            line.push(Piece { text: name.clone(), source: .Some(next_source), wide })
+            used = used + wide + 4.0
+            next_source = next_source + 1
+        }
+    }
+    if !run.is_empty() { line.push(Piece { text: run.clone() }) }
+    if !line.is_empty() { lines.push(line.clone()) }
+    lines
+}
+
+priv fn caret<Msg>(mut v: ui.View<Msg>, key: str, look: controls.Look) {
+    let colour = ink(look.p.accent_text)
+    let drift: ui.canvas.Drift = if look.less_motion { .Still } else { .Breathe { period_ns: 500_000_000, low: 0.0 } }
+    v.canvas(key, ui.Size { w: 6.0, h: 16.0 }) { mut c, _t =>
+        c.line(ui.canvas.Pt.new(3.0, 2.0), ui.canvas.Pt.new(3.0, 14.0), ui.canvas.StrokeStyle { width: 3.0, ink: colour, drift })
+    }
+    v.decorative()
+}

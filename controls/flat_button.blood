@@ -1,0 +1,120 @@
+/// A button without a frame, for the controls that lie on a surface.
+namespace controls
+
+/// What is seen on such a button.
+priv enum FlatFace {
+    /// The line that opens the steps.
+    Steps { title: str, wide: f32, open: bool, busy: bool },
+    /// The chip of a source.
+    Chip { text: str, wide: f32 },
+    /// A sign in the middle.
+    Sign { sign: controls.FlatSign, chosen: bool },
+    /// A follow-up question: an arrow and its text.
+    Ask { text: str, wide: f32 },
+}
+
+/// The signs of the buttons under an answer.
+@derive(Copy, Eq, Show)
+priv enum FlatSign { Copy, Again, Good, Bad, Ask }
+
+priv const FLAT_SIGN: f32 = 16.0
+
+// `name` is what a screen reader says. What is seen is not read.
+fn flat_button<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    name: str,
+    face: controls.FlatFace,
+    look: controls.Look,
+    w: f32,
+    h: f32,
+    move msg: Msg,
+) {
+    let p = look.p
+    v.stack(key, ui.Box { w: .Fixed(w), h: .Fixed(h) }) { mut v =>
+        let style = v.style(ui.Style {
+            bg: .Some(ui.Color.clear())
+            hover_bg: .Some(ink(p.raised))
+            pressed_bg: .Some(ink(p.raised))
+            pressed_border: .Some(ink(p.text))
+            border_w: look.d.line_width.to_f32()
+            border: .Some(ui.Color.clear())
+            radius: std.f32.min(look.d.corners.small.to_f32(), h / 2.0)
+            pad: ui.Insets.zero()
+            focus_for: v.scope_id().child("action")
+        })
+        v.button_box("action", "", .Fill, .Fill, style, move msg)
+        v.describe_label(name)
+        let justify: ui.Justify = match face { .Sign { .. } | .Chip { .. } => .Center, _ => .Start }
+        v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify, gap: look.d.space.s.to_f32() }) { mut v =>
+            v.decorative()
+            match face {
+                .Steps { title, wide, open, busy } => {
+                    if busy { loading_sign(mut v, "sign", .Grid, look) }
+                    else { icon(mut v, "sign", .Generated, FLAT_SIGN, ink(look.p.quiet)) }
+                    write_cut(mut v, "title", title.clone(), font(look.strong, look.d.text_size.body, 1.3), look.p.text, wide)
+                    flat_chevron(mut v, "chevron", open, ink(look.p.quiet))
+                }
+                .Chip { text, wide } => {
+                    let chip = v.style(ui.Style { bg: .Some(ink(look.p.raised)), radius: look.d.corners.small.to_f32() })
+                    v.col("chip", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, style: chip }) { mut v =>
+                        write_cut(mut v, "name", text.clone(), font(look.code, look.d.text_size.small, 1.3), look.p.quiet, wide)
+                    }
+                }
+                .Sign { sign, chosen } => flat_sign(mut v, "sign", sign, ink(if chosen { look.p.accent_text } else { look.p.quiet })),
+                .Ask { text, wide } => {
+                    flat_sign(mut v, "sign", .Ask, ink(look.p.quiet))
+                    write_cut(mut v, "text", text.clone(), font(look.text, look.d.text_size.body, 1.3), look.p.text, wide)
+                }
+            }
+        }
+    }
+}
+
+// Points up when open, down when closed.
+priv fn flat_chevron<Msg>(mut v: ui.View<Msg>, key: str, up: bool, colour: ui.Color) {
+    v.canvas(key, ui.Size { w: FLAT_SIGN, h: FLAT_SIGN }) { mut c, _t =>
+        let pen = ui.canvas.StrokeStyle { width: 1.6, ink: colour }
+        let (side, middle): (f32, f32) = if up { (10.0, 6.0) } else { (6.0, 10.0) }
+        flat_strokes(mut c, [(4.0, side), (8.0, middle), (12.0, side)], pen)
+    }
+    v.decorative()
+}
+
+priv fn flat_sign<Msg>(mut v: ui.View<Msg>, key: str, which: controls.FlatSign, colour: ui.Color) {
+    if which == .Again {
+        icon(mut v, key, .Again, FLAT_SIGN, colour)
+        return
+    }
+    v.canvas(key, ui.Size { w: FLAT_SIGN, h: FLAT_SIGN }) { mut c, _t =>
+        let pen = ui.canvas.StrokeStyle { width: 1.4, ink: colour }
+        match which {
+            .Copy => {
+                flat_strokes(mut c, [(5.5, 5.5), (13.5, 5.5), (13.5, 13.5), (5.5, 13.5), (5.5, 5.5)], pen)
+                flat_strokes(mut c, [(3.0, 10.5), (2.5, 10.5), (2.5, 2.5), (10.5, 2.5), (10.5, 3.0)], pen)
+            }
+            .Good => flat_thumb(mut c, false, pen),
+            .Bad => flat_thumb(mut c, true, pen),
+            .Ask => {
+                flat_strokes(mut c, [(13.0, 3.0), (13.0, 9.0), (3.5, 9.0)], pen)
+                flat_strokes(mut c, [(6.5, 6.0), (3.5, 9.0), (6.5, 12.0)], pen)
+            }
+            .Again => {}
+        }
+    }
+    v.decorative()
+}
+
+priv fn flat_thumb(mut c: ui.canvas.Ctx, down: bool, pen: ui.canvas.StrokeStyle) {
+    // Upside down for the thumb that points down.
+    let (base, turn): (f32, f32) = if down { (16.0, -1.0) } else { (0.0, 1.0) }
+    flat_strokes(mut c, [(2.0, base + turn * 7.0), (4.5, base + turn * 7.0), (4.5, base + turn * 14.0), (2.0, base + turn * 14.0), (2.0, base + turn * 7.0)], pen)
+    flat_strokes(mut c, [(4.5, base + turn * 7.5), (8.0, base + turn * 2.0), (9.5, base + turn * 3.0), (9.0, base + turn * 6.5), (14.0, base + turn * 6.5), (12.5, base + turn * 14.0), (4.5, base + turn * 14.0)], pen)
+}
+
+priv fn flat_strokes(mut c: ui.canvas.Ctx, points: Vec<(f32, f32)>, pen: ui.canvas.StrokeStyle) {
+    for i in 1..points.len() {
+        let ((x0, y0), (x1, y1)) = (points[i - 1], points[i])
+        c.line(ui.canvas.Pt.new(x0, y0), ui.canvas.Pt.new(x1, y1), pen)
+    }
+}

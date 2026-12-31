@@ -210,6 +210,19 @@ The buttons send their place in `actions`. They work with the mouse and the keyb
 
 `controls.icon` draws the signs of the controls: play, pause, play again, download, link, a menu that opens, a chosen line, and the three sources `.Generated` (a spark), `.Sequencer` (a grid of steps) and `.File` (a sheet with a note).
 
+### Loading, thinking and answers
+
+For apps with an assistant, after the components of [Beautiful UI](https://www.beautifului.dev/) (MIT, © 2026 Shane Levine, see [the licence](controls/beautiful_ui_LICENSE-MIT.txt)). All only draw: the app keeps the state.
+
+| Name | What it is |
+| --- | --- |
+| `controls.loading` | a moving sign (`controls.LoadingStyle`: `.Grid`, `.Dots` or `.Orbit`), what happens, and the time so far |
+| `controls.thinking` | one line that opens into the steps (`controls.ThinkingStep` with `.Done`, `.Active`, `.Waiting` or `.Note`) |
+| `controls.streaming_text` | an answer in passages (`controls.Passage`) with source chips; after it arrived, buttons to copy, answer again and rate, and follow-up questions |
+| `controls.ThinkingWords`, `controls.AnswerWords` | the words, in English unless you set them |
+
+The moving signs move by themselves and stand still with `Look.less_motion`.
+
 ## With Blood's window library
 
 The package holds only values and does not depend on `ui`. [`example/`](example/example.blood) shows how to turn a palette into a `ui.Style` for a button, a panel and a text:
