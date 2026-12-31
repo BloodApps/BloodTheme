@@ -1,0 +1,245 @@
+/// The sign-in buttons as they are used, without a window: keys and a mouse from the test.
+namespace controls
+
+@derive(Copy)
+priv enum Entry { Press { action: controls.SignInButtonAction } }
+
+priv struct Door {
+    b: controls.SignInButton = controls.SignInButton { provider: .GitHub, light: true }
+    words: controls.SignInButtonWords = controls.SignInButtonWords {}
+    got: Vec<controls.SignInButtonAction> = []
+}
+
+priv fn door_draw(s: Door, mut v: ui.View<Entry>) {
+    v.col("page", ui.Box { align: .Start, pad: ui.Insets.all(8.0) }) { mut v =>
+        controls.sign_in_button(mut v, "sign", s.b, s.words.clone()) { action => .Press { action } }
+    }
+}
+
+priv fn door_on(mut s: Door, move msg: Entry, move cmds: ui.Cmds<Entry>) -> ui.Cmds<Entry> {
+    match move msg { .Press { action } => s.got.push(action) }
+    move cmds
+}
+
+priv struct Porch {
+    w: ui.Scene<Entry>
+    sh: ui.FakeShell
+}
+
+priv fn porch(s: Door) -> Porch {
+    let c = Porch { w: ui.Scene.open<Entry>(64, 600.0, 200.0), sh: ui.FakeShell {} }
+    c.turn(s)
+    c
+}
+
+priv fn Porch.turn(mut c: Porch, s: Door) {
+    for _i in 0..3u64 {
+        c.w.invalidate()
+        let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, door_draw)
+    }
+}
+
+priv fn Porch.send(mut c: Porch, mut s: Door, move ev: ui.Input) {
+    c.w.input_with(mut s, ev, door_draw, door_on)
+    c.turn(s)
+}
+
+priv fn Porch.key(mut c: Porch, mut s: Door, move key: ui.KeyIn) { c.send(mut s, .Key { key }) }
+
+/// The button with its ring, as `ui` places it.
+priv fn Porch.place(c: Porch) -> ui.Rect {
+    let id = ui.Id.root().child("page").child("sign").child("action")
+    let .Some(r) = c.w.rect_of(id) else { assert false; return ui.Rect.zero() }
+    r
+}
+
+priv fn Porch.click(mut c: Porch, mut s: Door) {
+    let r = c.place()
+    let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    c.send(mut s, .Move { x, y })
+    c.send(mut s, .Down { x, y })
+    c.send(mut s, .Up { x, y })
+}
+
+priv fn Porch.said(c: Porch) -> str { c.w.a11y.speak(c.w.focused()) }
+
+priv fn Porch.tells(c: Porch, text: str) -> bool {
+    std.text.from_utf8_lossy(c.w.a11y.curr.name_bytes()).contains(text)
+}
+
+priv fn door(provider: controls.SignInProvider, state: controls.SignInState, light: bool) -> Door {
+    Door { b: controls.SignInButton { provider, state, light } }
+}
+
+priv fn both() -> [controls.SignInProvider; 2] { [.GitHub, .Claude] }
+
+test "a click, Enter and Space say that the button was pressed" {
+    for provider in both() {
+        let s = door(provider, .Ready, true)
+        let c = porch(s)
+        c.click(mut s)
+        c.key(mut s, .Tab)
+        c.key(mut s, .Enter)
+        c.key(mut s, .Space)
+        assert s.got.len() == 3
+        for a in s.got { assert a == controls.SignInButtonAction.SignIn }
+    }
+}
+
+test "while waiting it keeps the keyboard and says Wait, not SignIn" {
+    for provider in both() {
+        let s = door(provider, .Waiting, false)
+        let c = porch(s)
+        c.key(mut s, .Tab)
+        c.key(mut s, .Enter)
+        c.click(mut s)
+        assert s.got.len() == 2
+        for a in s.got { assert a == controls.SignInButtonAction.Wait }
+    }
+}
+
+test "a disabled button cannot be pressed or reached, and a screen reader hears why it does nothing" {
+    for provider in both() {
+        let s = door(provider, .Disabled, true)
+        let c = porch(s)
+        c.click(mut s)
+        c.key(mut s, .Tab)
+        c.key(mut s, .Enter)
+        assert s.got.is_empty()
+        assert c.said() == ""
+        assert c.tells("Sign in with ")
+        let id = ui.Id.root().child("page").child("sign").child("action")
+        assert c.w.a11y.speak(id).contains("dimmed")
+    }
+}
+
+test "a screen reader hears the words of the button, and nothing about the logo" {
+    let cases: [(controls.SignInProvider, str); 2] = [(.GitHub, "Sign in with GitHub, button"), (.Claude, "Sign in with Claude, button")]
+    for (provider, wanted) in cases {
+        let s = door(provider, .Ready, true)
+        let c = porch(s)
+        c.key(mut s, .Tab)
+        assert c.said() == wanted
+    }
+}
+
+test "while waiting a screen reader hears that too" {
+    let s = door(.GitHub, .Waiting, true)
+    let c = porch(s)
+    c.key(mut s, .Tab)
+    assert c.said() == "Waiting for GitHub, button"
+    let t = door(.Claude, .Waiting, true)
+    let d = porch(t)
+    d.key(mut t, .Tab)
+    // The words of the button stay: Claude fixes them.
+    assert d.said() == "Sign in with Claude, button, Waiting for Claude"
+}
+
+test "an app can show German words, and another phrase of Claude" {
+    let german = controls.SignInButtonWords {
+        github: "Mit GitHub anmelden"
+        github_waiting: "Warte auf GitHub"
+        claude: .ContinueWith
+        claude_waiting: "Warte auf Claude"
+    }
+    let s = door(.GitHub, .Ready, true)
+    s.words = german.clone()
+    let c = porch(s)
+    c.key(mut s, .Tab)
+    assert c.said() == "Mit GitHub anmelden, button"
+    let t = door(.Claude, .Waiting, true)
+    t.words = german.clone()
+    let d = porch(t)
+    d.key(mut t, .Tab)
+    assert d.said() == "Continue with Claude, button, Warte auf Claude"
+}
+
+test "Claude allows six phrases, spelled as on its page" {
+    let phrases: [(controls.ClaudePhrase, str); 6] = [
+        (.SignIn, "Sign in with Claude"), (.SignUp, "Sign up with Claude"), (.ContinueWith, "Continue with Claude"),
+        (.LogIn, "Log in with Claude"), (.LinkAccount, "Link your Claude account"), (.LinkIdentity, "Link your Claude identity"),
+    ]
+    for (phrase, wanted) in phrases { assert phrase.text() == wanted }
+}
+
+test "the Claude button has the colours of its page, light and dark" {
+    let light = button_paint(.Claude, .Ready, true)
+    assert light.fill == 0xffffff && light.hover == 0xf5f4ed && light.text == 0x141413 && light.border == 0x87867f
+    let dark = button_paint(.Claude, .Ready, false)
+    assert dark.fill == 0x141413 && dark.hover == 0x262624 && dark.text == 0xfaf9f5 && dark.border == 0x73726c
+    // The rules allow no other look, so waiting and disabled do not change it.
+    for light_on in [true, false] {
+        assert button_paint(.Claude, .Waiting, light_on) == button_paint(.Claude, .Ready, light_on)
+        assert button_paint(.Claude, .Disabled, light_on) == button_paint(.Claude, .Ready, light_on)
+    }
+}
+
+test "the GitHub button is black and white, and its words stay readable when disabled" {
+    for light in [true, false] {
+        let p = button_paint(.GitHub, .Ready, light)
+        assert p.fill == (if light { 0xffffff } else { 0x000000 })
+        assert p.text == (if light { 0x000000 } else { 0xffffff })
+        assert contrast(p.border, p.fill) >= 3.0
+        for state in [controls.SignInState.Ready, .Waiting, .Disabled] {
+            let q = button_paint(.GitHub, state, light)
+            assert contrast(q.text, q.fill) >= 4.5
+        }
+        let off = button_paint(.GitHub, .Disabled, light)
+        assert off.text != p.text && off.fill != p.fill && off.hover == off.fill
+    }
+}
+
+test "40 points high at 14 point text, with everything growing alike, and 4 points around for the ring" {
+    for provider in both() {
+        for size in [14.0f32, 21.0, 28.0] {
+            let s = door(provider, .Ready, true)
+            s.b.size = size
+            let c = porch(s)
+            assert std.f32.abs(c.place().h - (size * 40.0 / 14.0 + 8.0)) < 1.0
+        }
+    }
+}
+
+test "a width of the app is kept, and the button never gets narrower than its contents" {
+    let s = door(.GitHub, .Ready, true)
+    let hugged = porch(s).place().w
+    s.b.width = 320.0
+    assert porch(s).place().w == 328.0
+    s.b.width = 10.0
+    assert porch(s).place().w == hugged
+}
+
+test "both buttons put their logo before the words alike" {
+    let git = door(.GitHub, .Ready, true)
+    git.words.github = "Sign in with Claude"
+    git.words.github_waiting = "Sign in with Claude"
+    assert porch(door(.Claude, .Ready, true)).place().w == porch(git).place().w
+}
+
+test "the GitHub button does not jump in width when it starts to wait" {
+    let s = door(.GitHub, .Ready, true)
+    let before = porch(s).place().w
+    s.b.state = .Waiting
+    assert porch(s).place().w == before
+}
+
+test "nothing overflows, in any state, mode, size and language" {
+    for provider in both() {
+        for state in [controls.SignInState.Ready, .Waiting, .Disabled] {
+            for light in [true, false] {
+                for size in [14.0f32, 28.0] {
+                    let s = door(provider, state, light)
+                    s.b.size = size
+                    s.words.github = "Mit GitHub anmelden"
+                    s.words.github_waiting = "Warte auf GitHub"
+                    s.words.claude_waiting = "Warte auf Claude"
+                    let c = porch(s)
+                    let found = ui.lint_layout(c.w, ui.LayoutLintConfig {})
+                    let report = ""
+                    for f in found { report.push("$provider $state $size ${f.rule.slug()}: ${f.detail}; ") }
+                    assert report == ""
+                }
+            }
+        }
+    }
+}

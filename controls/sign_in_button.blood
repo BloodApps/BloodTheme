@@ -1,0 +1,206 @@
+/// The "Sign in with ..." button of a provider, in the look its owner asks for.
+///
+/// It only draws and says that it was pressed. Signing in stays in the app:
+///
+/// ```blood
+/// let b = controls.SignInButton { provider: .Claude, light: settings.light }
+/// controls.sign_in_button(mut v, "claude", b, controls.SignInButtonWords {}) { action => .Claude { action } }
+/// ```
+///
+/// Unlike the other controls it takes no theme: the colours belong to the provider, and only light or
+/// dark follows the app. To add a provider, add it to `SignInProvider`, its path to the logos and its
+/// colours to `button_paint`. `docs/signin-buttons.md` says what each provider allows.
+namespace controls
+
+/// Who the user signs in with.
+@derive(Copy, Eq, Show)
+pub enum SignInProvider {
+    GitHub,
+    Claude,
+}
+
+/// Whether the button can be pressed.
+@derive(Copy, Eq, Show)
+pub enum SignInState {
+    Ready,
+    /// The sign-in runs. A press sends `Wait`. The Claude button looks as in `Ready`, because its rules
+    /// allow no other look, and a line below it says that it waits.
+    Waiting,
+    /// It cannot be pressed or reached with the keyboard. The Claude button looks as in `Ready`, so say
+    /// nearby why it does nothing, or leave it out.
+    Disabled,
+}
+
+/// What the user wants.
+@derive(Copy, Eq, Show)
+pub enum SignInButtonAction {
+    /// Start the sign-in.
+    SignIn,
+    /// Pressed while it waits. There is usually nothing to do.
+    Wait,
+}
+
+/// The words that Claude allows on its button, in English only.
+@derive(Copy, Eq, Show)
+pub enum ClaudePhrase {
+    SignIn,
+    SignUp,
+    ContinueWith,
+    LogIn,
+    LinkAccount,
+    LinkIdentity,
+}
+
+/// The words as they stand on the button.
+pub fn ClaudePhrase.text(phrase: controls.ClaudePhrase) -> str {
+    match phrase {
+        .SignIn => "Sign in with Claude",
+        .SignUp => "Sign up with Claude",
+        .ContinueWith => "Continue with Claude",
+        .LogIn => "Log in with Claude",
+        .LinkAccount => "Link your Claude account",
+        .LinkIdentity => "Link your Claude identity",
+    }
+}
+
+/// What the button shows.
+@derive(Copy)
+pub struct SignInButton {
+    pub provider: controls.SignInProvider
+    /// Whether the app is light. It picks the light or the dark button.
+    pub light: bool
+    pub state: controls.SignInState = .Ready
+    /// Size of the words in points, at least 10. Everything but the edge and the focus ring grows with
+    /// it: at 14 the button is 40 points high.
+    pub size: f32 = 14.0
+    /// Width of the button in points. 0, or less than its contents need, makes it as wide as they are.
+    pub width: f32 = 0.0
+}
+
+/// The words an app can change, for another language. Claude fixes the words on its button, so there
+/// is only a choice of `ClaudePhrase`.
+pub struct SignInButtonWords {
+    pub github: str = "Sign in with GitHub"
+    /// On the GitHub button while it waits.
+    pub github_waiting: str = "Waiting for GitHub"
+    pub claude: controls.ClaudePhrase = .SignIn
+    /// Below the Claude button while it waits.
+    pub claude_waiting: str = "Waiting for Claude"
+}
+
+// The colours of a button, as `0xRRGGBB`.
+@derive(Copy, Eq, Show)
+priv struct ButtonPaint {
+    fill: u32
+    hover: u32
+    text: u32
+    border: u32
+}
+
+priv fn button_paint(provider: controls.SignInProvider, state: controls.SignInState, light: bool) -> controls.ButtonPaint {
+    match provider {
+        // From the table on Claude's page. No state changes them.
+        .Claude => if light {
+            controls.ButtonPaint { fill: 0xffffff, hover: 0xf5f4ed, text: 0x141413, border: 0x87867f }
+        } else {
+            controls.ButtonPaint { fill: 0x141413, hover: 0x262624, text: 0xfaf9f5, border: 0x73726c }
+        },
+        // GitHub has no fixed button. Black and white, the colours of its brand, with greys that are ours.
+        .GitHub => if state is .Disabled {
+            if light {
+                controls.ButtonPaint { fill: 0xf2f2f2, hover: 0xf2f2f2, text: 0x666666, border: 0xc8c8c8 }
+            } else {
+                controls.ButtonPaint { fill: 0x1a1a1a, hover: 0x1a1a1a, text: 0x999999, border: 0x404040 }
+            }
+        } else if light {
+            controls.ButtonPaint { fill: 0xffffff, hover: 0xf2f2f2, text: 0x000000, border: 0x8c8c8c }
+        } else {
+            controls.ButtonPaint { fill: 0x000000, hover: 0x262626, text: 0xffffff, border: 0x737373 }
+        },
+    }
+}
+
+// The sizes at 14 point words, from Claude's page. The GitHub button uses the same, so they line up.
+priv const WORDS: f32 = 14.0
+priv const HIGH: f32 = 40.0
+priv const SIDE: f32 = 12.0
+priv const LOGO: f32 = 20.0
+priv const BETWEEN: f32 = 10.0
+priv const ROUND: f32 = 8.0
+// The edge and the focus ring do not grow. The ring is 2 points wide and 2 points away.
+priv const EDGE: f32 = 1.0
+priv const RING: f32 = 2.0
+priv const AROUND: f32 = 4.0
+
+/// The button of `b.provider`. `send` turns what the user wants into a message of the app.
+///
+/// It takes 4 points more on every side than the button that is seen, for the focus ring, and a line
+/// below the Claude button while it waits. Enter, Space and a click press it. A screen reader hears
+/// the words; a logo is only a picture. It uses the system font, not the fonts of a theme.
+pub fn sign_in_button<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    key: str,
+    b: controls.SignInButton,
+    words: controls.SignInButtonWords,
+    send: |controls.SignInButtonAction| -> Msg,
+) {
+    let paint = button_paint(b.provider, b.state, b.light)
+    let size = std.f32.max(b.size, 10.0)
+    let k = size / WORDS
+    let waiting = b.state is .Waiting
+    let font = ui.Font { face: ui.FACE_MEDIUM, explicit_face: true, size_pt: size, line_height: size * 1.4286 }
+    let ready = match b.provider { .GitHub => words.github.clone(), .Claude => words.claude.text() }
+    let busy = match b.provider { .GitHub => words.github_waiting.clone(), .Claude => ready.clone() }
+    let shown = if waiting { busy.clone() } else { ready.clone() }
+    // Room for the longer of the two, so that the button does not jump when it starts to wait.
+    let text_wide = std.f32.ceil(std.f32.max(v.measure_text(ready, font), v.measure_text(busy, font)))
+    let side = SIDE * k + EDGE
+    let wide = std.f32.ceil(std.f32.max(b.width, side * 2.0 + (LOGO + BETWEEN) * k + text_wide))
+    let high = std.f32.ceil(HIGH * k)
+
+    let status = if waiting && b.provider is .Claude { words.claude_waiting.clone() } else { "" }
+    let small = ui.Font { size_pt: size * 12.0 / WORDS, line_height: size * 12.0 / WORDS * 1.4286, align: .Center }
+    let status_wide = if status == "" { 0.0 } else { std.f32.ceil(v.measure_text(status, small)) }
+    let outer = std.f32.max(wide + AROUND * 2.0, status_wide)
+
+    v.col(key, ui.Box { w: .Fixed(outer), align: .Center }) { mut v =>
+        let clear = ui.Color.clear()
+        // Around the button: nothing, until it has the keyboard. Then the ring, and the fill between.
+        let ring = v.style(ui.Style {
+            bg: .Some(clear)
+            hover_bg: .Some(clear)
+            pressed_bg: .Some(ink(paint.fill))
+            border_w: RING
+            border: .Some(clear)
+            pressed_border: .Some(ink(paint.text))
+            radius: ROUND * k + AROUND
+        })
+        v.col("action", ui.Box { w: .Fixed(wide + AROUND * 2.0), h: .Fixed(high + AROUND * 2.0), pad: ui.Insets.all(AROUND), style: ring }) { mut v =>
+            if b.state is .Disabled {
+                v.describe(ui.DISABLED, "")
+            } else {
+                v.on_click(send(if waiting { .Wait } else { .SignIn }))
+                if status != "" { v.describe(0u8, status) }
+            }
+            v.describe_label(shown)
+            let face = v.style(ui.Style {
+                bg: .Some(ink(paint.fill))
+                hover_bg: .Some(ink(paint.hover))
+                inherit_hover: true
+                border_w: EDGE
+                border: .Some(ink(paint.border))
+                radius: ROUND * k
+            })
+            v.row("face", ui.Box { w: .Fixed(wide), h: .Fixed(high), align: .Center, justify: .Center, gap: BETWEEN * k, pad: ui.Insets.xy(side, 0.0), style: face }) { mut v =>
+                brand_logo(mut v, "logo", b.provider, LOGO * k, b.light)
+                v.text("words", shown, v.style(ui.Style { font, color: .Some(ink(paint.text)) }))
+            }
+            v.decorative()
+        }
+        if status != "" {
+            v.text("status", status, v.style(ui.Style { font: small, color: .Some(ink(paint.text)) }))
+            // Already said on the button.
+            v.decorative()
+        }
+    }
+}
