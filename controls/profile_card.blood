@@ -2,7 +2,8 @@
 /// a highlighted line and buttons, such as for the members of a team.
 ///
 /// It only draws and says which button was pressed. Cards in one row are equally high: every card
-/// of the same look with buttons is `profile_card_height` high, whatever it says.
+/// of the same look with buttons is `profile_card_height` high, whatever it says. A card without
+/// buttons is only as high as what it says, for example for a preview.
 ///
 /// ```blood
 /// let card = controls.ProfileCard { name: "Ada Example", subtitle: "Editor", text: s.about.clone(), actions: ["Edit"] }
@@ -114,11 +115,17 @@ pub fn profile_card<Msg: std.Clone>(
                 if !card.subtitle.is_empty() { write_cut(mut v, "subtitle", card.subtitle, small, p.quiet, beside) }
             }
         }
-        v.col("about", ui.Box { h: .Fixed(body.line_height * PROFILE_LINES.to_f32()) }) { mut v =>
-            if !card.text.is_empty() { write_lines(mut v, "text", card.text, body, p.quiet, inner, PROFILE_LINES) }
+        // Where the cards line up, an empty part keeps its room.
+        let keeps = !card.actions.is_empty()
+        if keeps || !card.text.is_empty() {
+            v.col("about", ui.Box { h: if keeps { .Fixed(body.line_height * PROFILE_LINES.to_f32()) } else { .Hug } }) { mut v =>
+                if !card.text.is_empty() { write_lines(mut v, "text", card.text, body, p.quiet, inner, PROFILE_LINES) }
+            }
         }
-        v.col("note", ui.Box { h: .Fixed(strong.line_height) }) { mut v =>
-            if !card.note.is_empty() { write_cut(mut v, "text", card.note, strong, p.accent_text, inner) }
+        if keeps || !card.note.is_empty() {
+            v.col("note", ui.Box { h: .Fixed(strong.line_height) }) { mut v =>
+                if !card.note.is_empty() { write_cut(mut v, "text", card.note, strong, p.accent_text, inner) }
+            }
         }
         if !card.actions.is_empty() {
             v.row("buttons", ui.Box { gap: look.d.space.s.to_f32() }) { mut v =>
