@@ -1,0 +1,109 @@
+namespace signin
+
+priv fn has(text: str, part: str) -> u64 { std.text.split(text, part).len() - 1 }
+
+// Everything that could make a browser fetch something, and every address is a `data:` one.
+priv fn loads_nothing(html: str) -> bool {
+    for part in ["http:", "https:", "//", "url(", "@import", "@font-face", "<script", "<iframe", "<object", "srcset", "<base"] {
+        if html.contains(part) { return false }
+    }
+    has(html, "src=\"") == has(html, "src=\"data:") && has(html, "href=\"") == has(html, "href=\"data:")
+}
+
+priv const HOSTILE: str = "<svg xmlns=\"http://www.w3.org/2000/svg\" onload=\"alert(1)\">\"></img><script src=\"https://example.invalid/x.js\"></script><image href='http://example.invalid/p.png'/></svg>"
+
+test "says in German and English whether it worked" {
+    let good = page(app: "BloodExample", theme: "vein", worked: true)
+    assert good.contains("<h1>Anmeldung angekommen</h1>")
+    assert good.contains("in BloodExample weitermachen.")
+    assert good.contains("<section lang=\"en\"><h2>Sign-in received</h2><p>You can close this window and carry on in BloodExample.</p>")
+    assert good.contains("<svg class=\"ok\"")
+    assert !good.contains("<svg class=\"bad\"")
+    let failed = page(app: "BloodExample", theme: "vein", worked: false)
+    assert failed.contains("<h1>Anmeldung nicht geklappt</h1>")
+    assert failed.contains("<h2>Sign-in did not work</h2><p>Close this window and try again in BloodExample.</p>")
+    assert failed.contains("<svg class=\"bad\"")
+    assert !failed.contains("<svg class=\"ok\"")
+}
+
+test "escapes the app name everywhere it stands" {
+    for worked in [true, false] {
+        let html = page(app: "<b x=\"'&", theme: "vein", worked: worked)
+        let safe = "&lt;b x=&quot;&#39;&amp;"
+        assert has(html, safe) == 4
+        assert !html.contains("<b x")
+        assert html.contains("<title>")
+        assert html.contains("<header>$safe<b>.</b></header>")
+    }
+}
+
+test "an app name cannot bring an element that loads" {
+    let html = page(app: "</title></style><img src=x onerror=alert(1)>", theme: "vein", worked: true)
+    assert !html.contains("<img")
+    assert has(html, "</title>") == 1
+    assert has(html, "</style>") == 1
+}
+
+test "keeps a drawing inside a picture" {
+    let html = page(app: "BloodExample", theme: "vein", worked: true, drawing: .Some(HOSTILE))
+    let data = std.enc.base64_str(std.bytes.of_str(HOSTILE).view_of(), .Standard)
+    assert html.contains("<img class=\"art\" alt=\"\" src=\"data:image/svg+xml;base64,$data\">")
+    assert !html.contains("onload")
+    assert !html.contains("example.invalid")
+    // Its own drawing still gets the sign.
+    assert html.contains("<div class=\"words\"><svg class=\"ok\"")
+}
+
+test "loads nothing, whether it worked or not" {
+    for worked in [true, false] {
+        for t in theme.all() {
+            let drawings: Vec<Option<str>> = [.None, .Some(HOSTILE.clone())]
+            for drawing in drawings {
+                let html = page(app: "BloodExample", theme: t.id.clone(), worked: worked, drawing: drawing.clone())
+                assert loads_nothing(html)
+                assert html.contains("content=\"default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'\"")
+                assert html.contains("<link rel=\"icon\" href=\"data:,\">")
+            }
+        }
+    }
+}
+
+test "has the theme's colours for dark and light" {
+    for t in theme.all() {
+        let html = page(app: "BloodExample", theme: t.id.clone(), worked: true)
+        assert html.contains(":root{color-scheme:dark light;--bg:${theme.hex(t.dark.bg)};")
+        assert html.contains("@media (prefers-color-scheme:light){:root{--bg:${theme.hex(t.light.bg)};")
+        for p in [t.dark, t.light] {
+            assert html.contains("--text:${theme.hex(p.text)};")
+            assert html.contains("--accent:${theme.hex(p.accent_text)};--ok:${theme.hex(p.ok)};--bad:${theme.hex(p.bad)}")
+        }
+    }
+}
+
+test "keeps the address of the page to itself and fits a phone" {
+    let html = page(app: "BloodExample", theme: "vein", worked: true)
+    assert html.contains("<meta name=\"referrer\" content=\"no-referrer\">")
+    assert html.contains("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">")
+    // Only the policy is an `http-equiv`: a refresh would load another page.
+    assert has(html, "http-equiv") == 1
+}
+
+test "gives an unknown theme id Vein and leaves the id out" {
+    let unknown = page(app: "BloodExample", theme: "\"><script>", worked: true)
+    assert unknown == page(app: "BloodExample", theme: "vein", worked: true)
+}
+
+test "takes an empty drawing as none" {
+    let none = page(app: "BloodExample", theme: "vein", worked: false)
+    assert page(app: "BloodExample", theme: "vein", worked: false, drawing: .Some(" \n")) == none
+}
+
+test "rounds the default drawing as the theme does" {
+    assert page(app: "BloodExample", theme: "vein", worked: true).contains("rx=\"100\"")
+    assert page(app: "BloodExample", theme: "monitor", worked: true).contains("rx=\"12\"")
+}
+
+test "draws a heading with letters its font lacks in the spare font" {
+    assert page(app: "BloodŐr", theme: "plasma", worked: true).contains("header{padding:30px 40px;font:700 29px/1.2 \"Nunito\"")
+    assert page(app: "BloodExample", theme: "plasma", worked: true).contains("header{padding:30px 40px;font:600 29px/1.2 \"Fredoka\"")
+}

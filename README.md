@@ -72,6 +72,10 @@ let design = theme.Design { control_height: 56, ..t.design }
 
 Some accents, such as the orange of Rescue, are too pale to stand alone on a light surface. So **in every theme**, draw an edge in `accent_text` around switches that are on, progress bars, focus rings and the frame of a selected item. On the side bar, draw that edge in `side_text` instead: there `accent_text` can be invisible.
 
+## Sign-in page
+
+The package [`signin/`](signin) makes the page the browser shows after a sign-in, in the app's name and theme, with `caps: []` and no window. [How to use it](docs/signin-page.md).
+
 ## Controls
 
 The package [`controls/`](controls) has ready controls for Blood's window library in the look of the chosen theme, with `caps: []`. An app gets it with [`ui.sh`](ui.sh), together with `ui` and `theme` ([the guide](docs/window.md)). `blood pkg add` does not work for it.
