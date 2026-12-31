@@ -61,7 +61,7 @@ A `theme.Theme` has `id`, `name`, `about`, `dark`, `light`, `dark_shadows`, `lig
 
 `design.fonts` has `text`, `code`, `heading`, `small_heading` and `spare`, each a `theme.Font` with `family`, `weight`, `file` and `system`. The files are in [`theme/fonts/`](theme/fonts), one weight per file, all under the SIL Open Font License; ship their `-OFL.txt` files with your app. Ship the files next to your program, because a Blood program cannot carry them inside. With [`ui.sh`](ui.sh) they arrive in `build/deps/theme/fonts/`. With `blood pkg add` they are only in Blood's package cache, so copy them from `theme/fonts/` of the same commit. [`example.load_fonts`](example/example.blood) loads them into a window and uses the `system` font when a file is missing.
 
-Choose the font of a heading with `theme.heading_font(design.fonts, text)` or `theme.small_heading_font`. Plasma's Fredoka lacks letters such as č, ő or ş, and then the whole heading gets Nunito. In CSS, `themes.css` does this for pages in Czech, Croatian, Hungarian, Latvian, Lithuanian, Polish, Romanian, Slovak, Slovenian and Turkish (`lang` attribute). Mark a single heading with `data-font="spare"`.
+All themes but X-ray use Inter, and JetBrains Mono for code; X-ray keeps Atkinson Hyperlegible, which is made to be easy to read. Choose the font of a heading with `theme.heading_font(design.fonts, text)` or `theme.small_heading_font`: if the heading font of a theme lacks letters of the text, the theme's `spare` draws the whole heading. No theme needs one at the moment.
 
 To change single values, copy the rest:
 
