@@ -16,14 +16,14 @@ An app gets `controls` with `ui.sh`, see [The window library `ui`](window.md).
 
 ```blood
 let b = controls.SignInButton { provider: .Claude, light: settings.light }
-controls.sign_in_button(mut v, "claude", b, controls.SignInWords {}) { action =>
+controls.sign_in_button(mut v, "claude", b, controls.SignInButtonWords {}) { action =>
     .Claude { action }
 }
 ```
 
 `send` turns what the person wants into a message of your app:
 
-| `controls.SignInAction` | When | What to do |
+| `controls.SignInButtonAction` | When | What to do |
 |---|---|---|
 | `.SignIn` | Pressed while ready | Start the sign-in |
 | `.Wait` | Pressed while waiting | Usually nothing |
@@ -44,17 +44,17 @@ Claude [allows only size and light or dark to change](https://platform.claude.co
 
 ## Words and languages
 
-`controls.SignInWords` holds the words, English by default. For German:
+`controls.SignInButtonWords` holds the words, English by default. For German:
 
 ```blood
-let words = controls.SignInWords {
+let words = controls.SignInButtonWords {
     github: "Mit GitHub anmelden"
     github_waiting: "Warte auf GitHub"
     claude_waiting: "Warte auf Claude"
 }
 ```
 
-**The words on the Claude button stay English.** Claude fixes them, and its German page lists the same English phrases. You can only pick one with `SignInWords.claude`:
+**The words on the Claude button stay English.** Claude fixes them, and its German page lists the same English phrases. You can only pick one with `SignInButtonWords.claude`:
 
 | `controls.ClaudePhrase` | Words |
 |---|---|
@@ -103,4 +103,4 @@ In [`controls/`](../controls):
 
 1. Add it to `SignInProvider`.
 2. Add its official logo path and colour to `brand_logo.blood`, with its owner and source in the trademark note. The path must be one closed outline without holes.
-3. Add its colours to `button_paint` and its words to `SignInWords`.
+3. Add its colours to `button_paint` and its words to `SignInButtonWords`.

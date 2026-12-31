@@ -2,12 +2,12 @@
 namespace controls
 
 @derive(Copy)
-priv enum Entry { Press { action: controls.SignInAction } }
+priv enum Entry { Press { action: controls.SignInButtonAction } }
 
 priv struct Door {
     b: controls.SignInButton = controls.SignInButton { provider: .GitHub, light: true }
-    words: controls.SignInWords = controls.SignInWords {}
-    got: Vec<controls.SignInAction> = []
+    words: controls.SignInButtonWords = controls.SignInButtonWords {}
+    got: Vec<controls.SignInButtonAction> = []
 }
 
 priv fn door_draw(s: Door, mut v: ui.View<Entry>) {
@@ -82,7 +82,7 @@ test "a click, Enter and Space say that the button was pressed" {
         c.key(mut s, .Enter)
         c.key(mut s, .Space)
         assert s.got.len() == 3
-        for a in s.got { assert a == controls.SignInAction.SignIn }
+        for a in s.got { assert a == controls.SignInButtonAction.SignIn }
     }
 }
 
@@ -94,7 +94,7 @@ test "while waiting it keeps the keyboard and says Wait, not SignIn" {
         c.key(mut s, .Enter)
         c.click(mut s)
         assert s.got.len() == 2
-        for a in s.got { assert a == controls.SignInAction.Wait }
+        for a in s.got { assert a == controls.SignInButtonAction.Wait }
     }
 }
 
@@ -136,7 +136,7 @@ test "while waiting a screen reader hears that too" {
 }
 
 test "an app can show German words, and another phrase of Claude" {
-    let german = controls.SignInWords {
+    let german = controls.SignInButtonWords {
         github: "Mit GitHub anmelden"
         github_waiting: "Warte auf GitHub"
         claude: .ContinueWith

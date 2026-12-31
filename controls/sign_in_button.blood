@@ -4,7 +4,7 @@
 ///
 /// ```blood
 /// let b = controls.SignInButton { provider: .Claude, light: settings.light }
-/// controls.sign_in_button(mut v, "claude", b, controls.SignInWords {}) { action => .Claude { action } }
+/// controls.sign_in_button(mut v, "claude", b, controls.SignInButtonWords {}) { action => .Claude { action } }
 /// ```
 ///
 /// Unlike the other controls it takes no theme: the colours belong to the provider, and only light or
@@ -33,7 +33,7 @@ pub enum SignInState {
 
 /// What the user wants.
 @derive(Copy, Eq, Show)
-pub enum SignInAction {
+pub enum SignInButtonAction {
     /// Start the sign-in.
     SignIn,
     /// Pressed while it waits. There is usually nothing to do.
@@ -79,7 +79,7 @@ pub struct SignInButton {
 
 /// The words an app can change, for another language. Claude fixes the words on its button, so there
 /// is only a choice of `ClaudePhrase`.
-pub struct SignInWords {
+pub struct SignInButtonWords {
     pub github: str = "Sign in with GitHub"
     /// On the GitHub button while it waits.
     pub github_waiting: str = "Waiting for GitHub"
@@ -141,8 +141,8 @@ pub fn sign_in_button<Msg: std.Clone>(
     mut v: ui.View<Msg>,
     key: str,
     b: controls.SignInButton,
-    words: controls.SignInWords,
-    send: |controls.SignInAction| -> Msg,
+    words: controls.SignInButtonWords,
+    send: |controls.SignInButtonAction| -> Msg,
 ) {
     let paint = button_paint(b.provider, b.state, b.light)
     let size = std.f32.max(b.size, 10.0)
