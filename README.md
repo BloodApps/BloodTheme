@@ -154,7 +154,7 @@ An app needs a window loop of its own with a `ui.Scene` for the menu:
 | `controls.FilterWords` | the text of the empty search field and the word for "All" |
 | `controls.filter_search_id`, `controls.filter_menu_id`, `controls.filter_toggle_id`, `controls.filter_item_id`, `controls.filter_list_id` | the `ui` ids of the parts |
 
-A menu that filters is filled with the accent and shows what is chosen. A switch that is on is filled too, and a screen reader hears it as checked. The bar is one line where everything fits, otherwise the search field stands above the chips. From `controls.FILTER_NARROW` (520 points) the chips stay in one line and cut their texts where the bar is too narrow. Below it they stand in a grid under the search field, three to a line where every text is whole, else two. The menu opens below its button, or above it where there is more room, and a press beside it or Escape closes it.
+A menu that filters is filled with the accent and shows what is chosen. A switch that is on is filled too and has a check, and a screen reader hears it as checked. The bar is one line where everything fits, otherwise the search field stands above the chips. From `controls.FILTER_NARROW` (520 points) the chips stay in one line and cut their texts where the bar is too narrow. Below it they stand in a grid under the search field, three to a line where every text is whole, else two. The menu opens below its button, or above it where there is more room, and a press beside it or Escape closes it.
 
 ### Menu of choices
 

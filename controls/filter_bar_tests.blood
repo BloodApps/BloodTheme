@@ -196,6 +196,20 @@ test "the switch turns on and off, and says which it is" {
     assert !s.f.toggles[0].on
 }
 
+test "a switch that is on has a check, so that colour is not the only sign" {
+    for wide in [900.0f32, 390.0] {
+        let s = sifter()
+        s.wide = wide
+        let c = open_window(mut s)
+        let signs = c.w.slab.v.decl.canvases.len()
+        let place = c.rect(switch())
+        c.click(mut s, switch())
+        assert c.w.slab.v.decl.canvases.len() == signs + 1
+        // The bar does not move when the check comes.
+        assert c.rect(switch()).w == place.w && c.rect(switch()).x == place.x
+    }
+}
+
 test "the keyboard reaches the field, every menu and every switch, and shows where it is" {
     let s = sifter()
     let c = open_window(mut s)

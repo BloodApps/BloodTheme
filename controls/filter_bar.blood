@@ -117,7 +117,7 @@ pub fn filter_bar<Msg>(
     // What each chip would like to be.
     let wants: Vec<f32> = []
     for m in f.menus { wants.push(std.f32.min(std.f32.ceil(v.measure_text(shown(m), text)) + pad * 2.0 + CHIP_SIGN + 2.0, CHIP_MOST)) }
-    for t in f.toggles { wants.push(std.f32.min(std.f32.ceil(v.measure_text(t.label, text)) + pad * 2.0 + 2.0, CHIP_MOST)) }
+    for t in f.toggles { wants.push(std.f32.min(std.f32.ceil(v.measure_text(t.label, text)) + pad * 2.0 + CHIP_SIGN + 2.0, CHIP_MOST)) }
     let sum: f32 = 0.0
     for w in wants { sum += w }
     let gaps = gap * std.f32.max(wants.len().to_f32() - 1.0, 0.0)
@@ -167,7 +167,7 @@ priv fn chip_grid<Msg>(mut v: ui.View<Msg>, f: controls.Filters, words: controls
     let text = font(look.strong, look.d.text_size.body, 1.3)
     let most: f32 = 0.0
     for m in f.menus { most = std.f32.max(most, std.f32.ceil(v.measure_text(shown(m), text)) + gap * 2.0 + CHIP_SIGN + 2.0) }
-    for t in f.toggles { most = std.f32.max(most, std.f32.ceil(v.measure_text(t.label, text)) + gap * 2.0 + 2.0) }
+    for t in f.toggles { most = std.f32.max(most, std.f32.ceil(v.measure_text(t.label, text)) + gap * 2.0 + CHIP_SIGN + 2.0) }
     let third = std.f32.floor((width - gap * 2.0) / 3.0)
     let cell = if most <= third { third } else { std.f32.floor((width - gap) / 2.0) }
     let cols: [ui.GridTrack; 3] = [ui.GridTrack.fixed(cell), ui.GridTrack.fixed(cell), ui.GridTrack.fixed(cell)]
@@ -268,9 +268,12 @@ priv fn toggle_chip<Msg>(mut v: ui.View<Msg>, key: str, t: controls.FilterToggle
         v.button_box("action", "", .Fill, .Fill, style, move msg)
         v.describe_label(t.label)
         v.describe_switch(t.on)
-        v.col("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+        // On is a check and the accent, never the colour alone. The chip has room for the check
+        // also while it is off, so that the bar does not move.
+        v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 8.0 }) { mut v =>
             v.decorative()
-            write_cut(mut v, "text", t.label, text, if t.on { p.on_accent } else { p.text }, room)
+            if t.on { icon(mut v, "check", .Check, 16.0, ink(p.on_accent)) }
+            write_cut(mut v, "text", t.label, text, if t.on { p.on_accent } else { p.text }, if t.on { std.f32.max(room - CHIP_SIGN, 1.0) } else { room })
         }
     }
 }
