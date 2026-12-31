@@ -304,13 +304,13 @@ h1 { font: var(--heading-weight) var(--text-h1) var(--font-heading); }
 
 ## Add it to an app
 
-You need Blood 0.0.26, the version this package is built and tested with. There is no release or tag yet, so name the full commit you want. In the folder of your app's `package.blood`:
+You need Blood 0.0.26, the version this package is built and tested with. Name the full commit of the [release](https://github.com/BloodApps/BloodTheme/releases) you want. In the folder of your app's `package.blood`:
 
 ```sh
 blood pkg add https://github.com/BloodApps/BloodTheme.git --rev <full commit SHA> --path theme
 ```
 
-`--path theme` is required, because the package is in that folder. The command adds the dependency to `package.blood` and pins it in `package.lock`. No `Grant` is needed. `git ls-remote https://github.com/BloodApps/BloodTheme.git main` prints the newest commit. Then call it:
+`--path theme` is required, because the package is in that folder. The command adds the dependency to `package.blood` and pins it in `package.lock`. No `Grant` is needed. `git ls-remote https://github.com/BloodApps/BloodTheme.git 'refs/tags/v0.1.0^{}' refs/tags/v0.1.0` prints the commit of v0.1.0: take the line that ends in `^{}` if there is one. Then call it:
 
 ```blood
 let themes = theme.all()                 // for the settings
