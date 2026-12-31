@@ -24,4 +24,4 @@ Say so, and keep to these rules:
 - Private data never gets into a file, a commit, an issue or a pull request: no keys, names of real people, mail addresses or paths of a computer.
 - If `.githooks/install.sh` exists, run `sh .githooks/install.sh` once after cloning. Never use `--no-verify`.
 - Commit messages and pull request titles follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/).
-- Changes reach `main` only through a small pull request. Leave the merge to the maintainer.
+- Changes reach `main` only through a small pull request. A pull request is merged only after the maintainer's OK, even when every check is green. After that OK, the maintainer or you may squash-merge, once CI is green.
