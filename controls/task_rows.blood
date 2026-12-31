@@ -1,0 +1,126 @@
+/// Tasks that an assistant works on, each with its state: waiting, running, done or failed.
+///
+/// It only draws and says what the user wants. The app sets the states.
+///
+/// ```blood
+/// let tasks = [controls.TaskRow { title: "Read the files", detail: "3 files", state: .Running }]
+/// controls.task_rows(mut v, "tasks", tasks, controls.TaskWords {}, look, width) { move action => .Task { action } }
+/// ```
+// Behaviour and design after the component of the same name in Beautiful UI
+// (https://www.beautifului.dev/), MIT License, Copyright (c) 2026 Shane Levine.
+// Written anew in Blood; see beautiful_ui_LICENSE-MIT.txt.
+namespace controls
+
+/// Where a task is.
+@derive(Copy, Eq, Show)
+pub enum TaskState { Waiting, Running, Done, Failed }
+
+/// One task.
+pub struct TaskRow {
+    pub title: str,
+    /// At the end of the row, such as "12/12" or "68%".
+    pub detail: str = "",
+    pub state: controls.TaskState = .Waiting,
+}
+
+/// What the user wants.
+@derive(Copy, Eq, Show)
+pub enum TaskAction {
+    Open { task: u64 },
+    /// Try a failed task again.
+    Retry { task: u64 },
+}
+
+/// The words for a screen reader, for an app in another language.
+pub struct TaskWords {
+    pub waiting: str = "To do"
+    pub running: str = "Running"
+    pub done: str = "Done"
+    pub failed: str = "Failed"
+    pub retry: str = "Try again"
+}
+
+/// The `ui` id of the row of the task `task`.
+pub fn task_row_id(scope: ui.Id, key: str, task: u64) -> ui.Id { scope.child(key).child("task$task").child("row").child("action") }
+/// The `ui` id of the button that tries a failed task again.
+pub fn task_retry_id(scope: ui.Id, key: str, task: u64) -> ui.Id { scope.child(key).child("task$task").child("retry").child("action") }
+
+priv const TASK_SIGN: f32 = 16.0
+
+/// The rows, `width` points wide.
+pub fn task_rows<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    tasks: Vec<controls.TaskRow>,
+    words: controls.TaskWords,
+    look: controls.Look,
+    width: f32,
+    send: |move controls.TaskAction| -> Msg,
+) {
+    let p = look.p
+    let gap = look.d.space.s.to_f32()
+    let high = look.d.control_height.to_f32()
+    let text = font(look.text, look.d.text_size.body, 1.3)
+    let small = font(look.code, look.d.text_size.small, 1.3)
+    v.col(key, ui.Box { w: .Fixed(width), h: .Hug }) { mut v =>
+        for i in 0..tasks.len() {
+            let failed = tasks[i].state == .Failed
+            let retry = if failed { high + gap } else { 0.0 }
+            let row = std.f32.max(width - retry, 1.0)
+            let detail = tasks[i].detail.clone()
+            let detail_wide = if detail.is_empty() { 0.0 } else { std.f32.min(std.f32.ceil(v.measure_text(detail, small)) + 1.0, row * 0.35) }
+            let room = std.f32.max(row - TASK_SIGN - detail_wide - gap * 4.0, 1.0)
+            let title_wide = std.f32.min(std.f32.ceil(v.measure_text(tasks[i].title, text)) + 1.0, room)
+            let said = match tasks[i].state {
+                .Waiting => words.waiting.clone(),
+                .Running => words.running.clone(),
+                .Done => words.done.clone(),
+                .Failed => words.failed.clone(),
+            }
+            v.row("task$i", ui.Box { w: .Fixed(width), h: .Fixed(high), gap, align: .Center }) { mut v =>
+                v.stack("row", ui.Box { w: .Fixed(row), h: .Fixed(high) }) { mut v =>
+                    let style = v.style(ui.Style {
+                        bg: .Some(ui.Color.clear())
+                        hover_bg: .Some(ink(p.raised))
+                        pressed_bg: .Some(ink(p.raised))
+                        border_w: look.d.line_width.to_f32()
+                        border: .Some(ui.Color.clear())
+                        pressed_border: .Some(ink(p.text))
+                        radius: std.f32.min(look.d.corners.small.to_f32(), high / 2.0)
+                        pad: ui.Insets.zero()
+                        focus_for: v.scope_id().child("action")
+                    })
+                    v.button_box("action", "", .Fill, .Fill, style, send(.Open { task: i }))
+                    v.describe_label("${tasks[i].title}, $said, $detail")
+                    v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, gap, pad: ui.Insets { left: gap, top: 0.0, right: gap, bottom: 0.0 } }) { mut v =>
+                        v.decorative()
+                        task_sign(mut v, "sign", tasks[i].state, look)
+                        write_cut(mut v, "title", tasks[i].title, text, if tasks[i].state == .Waiting { p.quiet } else { p.text }, title_wide)
+                        v.col("space", ui.Box { w: .Fill }) { mut _v => }
+                        if !detail.is_empty() { write_cut(mut v, "detail", detail, small, if failed { p.bad } else { p.quiet }, detail_wide) }
+                    }
+                }
+                if failed {
+                    flat_button(mut v, "retry", "${words.retry}: ${tasks[i].title}", .Sign { sign: .Again, chosen: false }, look, high, high, send(.Retry { task: i }))
+                }
+            }
+        }
+    }
+}
+
+// Each state has a shape of its own, so that colour only repeats it.
+fn task_sign<Msg>(mut v: ui.View<Msg>, key: str, state: controls.TaskState, look: controls.Look) {
+    let p = look.p
+    if state == .Running { loading_sign(mut v, key, .Orbit, look); return }
+    if state == .Done { icon(mut v, key, .Check, TASK_SIGN, ink(p.ok)); return }
+    v.canvas(key, ui.Size { w: TASK_SIGN, h: TASK_SIGN }) { mut c, _t =>
+        if state == .Failed {
+            let pen = ui.canvas.StrokeStyle { width: 2.0, ink: ink(p.bad) }
+            c.line(ui.canvas.Pt.new(4.0, 4.0), ui.canvas.Pt.new(12.0, 12.0), pen)
+            c.line(ui.canvas.Pt.new(12.0, 4.0), ui.canvas.Pt.new(4.0, 12.0), pen)
+        } else {
+            c.arc(ui.canvas.Pt.new(8.0, 8.0), 4.0, 0.0, std.f32.PI * 2.0, ui.canvas.StrokeStyle { width: 1.5, ink: ink(p.quiet) })
+        }
+    }
+    v.decorative()
+}

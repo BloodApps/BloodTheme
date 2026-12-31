@@ -1,0 +1,125 @@
+/// A plan of an assistant: first it is approved, then the same card shows how it runs.
+///
+/// It only draws and says what the user wants. The app sets the states.
+///
+/// ```blood
+/// let plan = controls.TaskPlan { title: "Tidy the library", steps: [controls.PlanStep { label: "Find doubles" }] }
+/// controls.task_plan(mut v, "plan", plan, controls.PlanWords {}, look, width) { move action => .Plan { action } }
+/// ```
+// Behaviour and design after the component of the same name in Beautiful UI
+// (https://www.beautifului.dev/), MIT License, Copyright (c) 2026 Shane Levine.
+// Written anew in Blood; see beautiful_ui_LICENSE-MIT.txt.
+namespace controls
+
+/// One step of the plan.
+pub struct PlanStep {
+    pub label: str,
+    pub state: controls.TaskState = .Waiting,
+}
+
+/// Where the plan is.
+@derive(Copy, Eq, Show)
+pub enum PlanState { Proposed, Running, Done }
+
+/// What the card shows.
+pub struct TaskPlan {
+    pub title: str,
+    pub steps: Vec<controls.PlanStep> = [],
+    pub state: controls.PlanState = .Proposed,
+    /// What the running plan asks before it goes on. Empty: it asks nothing.
+    pub question: str = "",
+}
+
+/// What the user wants.
+@derive(Copy, Eq, Show)
+pub enum PlanAction {
+    /// Run the plan, or go on after its question.
+    Approve,
+    /// Drop the plan, or say no to its question.
+    Reject,
+    Stop,
+}
+
+/// The words, for an app in another language.
+pub struct PlanWords {
+    pub approve: str = "Run the plan"
+    pub reject: str = "Not this way"
+    pub yes: str = "Go on"
+    pub no: str = "No"
+    pub stop: str = "Stop"
+    pub running: str = "Running"
+    pub done: str = "Done"
+    pub step: str = "Step"
+    pub of: str = "of"
+    pub waiting: str = "To do"
+    pub failed: str = "Failed"
+}
+
+/// The `ui` id of a button of the card `key`: "approve", "reject" or "stop".
+pub fn plan_button_id(scope: ui.Id, key: str, name: str) -> ui.Id { scope.child(key).child("buttons").child(name).child("action") }
+
+/// The card, `width` points wide.
+pub fn task_plan<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    plan: controls.TaskPlan,
+    words: controls.PlanWords,
+    look: controls.Look,
+    width: f32,
+    send: |move controls.PlanAction| -> Msg,
+) {
+    let p = look.p
+    let inner = card_inner(look, width)
+    let gap = look.d.space.s.to_f32()
+    let head = font(look.strong, look.d.text_size.body, 1.3)
+    let body = font(look.text, look.d.text_size.body, 1.4)
+    let small = font(look.text, look.d.text_size.small, 1.3)
+    // The step it is at: the first that is not done.
+    let at: u64 = 0
+    while at < plan.steps.len() && plan.steps[at].state == .Done { at += 1 }
+    let style = card_style(mut v, look)
+    v.col(key, ui.Box { w: .Fixed(width), h: .Hug, gap, pad: ui.Insets.all(look.d.space.m.to_f32() + look.d.line_width.to_f32()), style }) { mut v =>
+        match plan.state {
+            .Proposed => {}
+            .Running => card_text(mut v, "state", "${words.running}, ${words.step} ${std.num.min(at + 1, plan.steps.len())} ${words.of} ${plan.steps.len()}", small, p.accent_text, inner),
+            .Done => card_text(mut v, "state", words.done.clone(), small, p.ok, inner),
+        }
+        card_text(mut v, "title", plan.title, head, p.text, inner)
+        v.describe_heading()
+        for i in 0..plan.steps.len() {
+            let state = plan.steps[i].state
+            let said = match state {
+                .Waiting => words.waiting.clone(),
+                .Running => words.running.clone(),
+                .Done => words.done.clone(),
+                .Failed => words.failed.clone(),
+            }
+            v.row("step$i", ui.Box { w: .Fixed(inner), h: .Hug, gap }) { mut v =>
+                task_sign(mut v, "sign", state, look)
+                let room = std.f32.max(inner - 16.0 - gap, 1.0)
+                card_text(mut v, "label", plan.steps[i].label, body, if state == .Waiting && plan.state != .Proposed { p.quiet } else { p.text }, room)
+                v.describe_label("${plan.steps[i].label}, $said")
+            }
+        }
+        if !plan.question.is_empty() { card_text(mut v, "question", plan.question, head, p.text, inner) }
+        let asks = plan.state == .Proposed || !plan.question.is_empty()
+        if asks {
+            let (no, yes) = if plan.state == .Proposed { (words.reject.clone(), words.approve.clone()) } else { (words.no.clone(), words.yes.clone()) }
+            if card_fits(mut v, [no.clone(), yes.clone()], look, inner) {
+                v.row("buttons", ui.Box { w: .Fixed(inner), gap, justify: .End }) { mut v =>
+                    card_button(mut v, "reject", no, look, false, inner, send(.Reject))
+                    card_button(mut v, "approve", yes, look, true, inner, send(.Approve))
+                }
+            } else {
+                v.col("buttons", ui.Box { w: .Fixed(inner), gap }) { mut v =>
+                    card_button(mut v, "approve", yes, look, true, inner, send(.Approve))
+                    card_button(mut v, "reject", no, look, false, inner, send(.Reject))
+                }
+            }
+        } else if plan.state == .Running {
+            v.row("buttons", ui.Box { w: .Fixed(inner), justify: .End }) { mut v =>
+                card_button(mut v, "stop", words.stop, look, false, inner, send(.Stop))
+            }
+        }
+    }
+}

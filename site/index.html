@@ -153,7 +153,51 @@
     </div>
   </section>
   <section>
-    <h2><span class="num">05</span> <span data-de="Farben">Colours</span></h2>
+    <h2><span class="num">05</span> <span data-de="Arbeit des Assistenten">The work of an assistant</span></h2>
+    <div class="grid">
+      <div class="card pad">
+        <details class="steps calls" open>
+          <summary data-de="4 Werkzeugaufrufe">4 tool calls</summary>
+          <ul>
+            <li><span data-de="Denkt nach">Thinking</span> <code data-de="Plant die Veröffentlichung">Planning the release</code></li>
+            <li><span data-de="204 Zeilen geschrieben">Wrote 204 lines</span> <code>schedule.blood</code></li>
+            <li><span data-de="Geprüft">Checked</span> <code>check.sh</code></li>
+            <li><span data-de="Bild gelesen">Read image</span> <code>chart.png</code></li>
+          </ul>
+        </details>
+      </div>
+      <div class="card pad">
+        <h3 data-de="Aufgaben">Tasks</h3>
+        <ul class="tasks">
+          <li class="done"><span data-de="Titelnummern abgleichen">Match the title numbers</span><code>12/12</code></li>
+          <li class="now"><span data-de="Exportdateien lesen">Read the export files</span><code data-de="3 Dateien">3 files</code></li>
+          <li class="failed"><span data-de="Cover hochladen">Upload the cover</span><code data-de="kein Netz">no network</code></li>
+          <li class="open"><span data-de="Notiz schreiben">Write the note</span></li>
+        </ul>
+      </div>
+      <div class="card pad">
+        <small data-de="Läuft, Schritt 2 von 3">Running, step 2 of 3</small>
+        <h3 data-de="Bibliothek aufräumen">Tidy the library</h3>
+        <ul class="tasks">
+          <li class="done"><span data-de="Doppelte Titel suchen">Look for titles that are there twice</span></li>
+          <li class="now"><span data-de="Ältere in den Papierkorb legen">Move the older ones to the trash</span></li>
+          <li class="open"><span data-de="Ergebnis melden">Report the result</span></li>
+        </ul>
+        <div class="row end"><button type="button" class="btn" data-de="Anhalten">Stop</button></div>
+      </div>
+      <div class="card pad">
+        <div class="row between"><code>schedule.blood</code><button type="button" class="btn" data-de="Kopieren">Copy</button></div>
+        <ol class="code">
+          <li><code>fn cold(slots: Vec&lt;Slot>) -> Vec&lt;Slot> {</code></li>
+          <li class="removed"><code>-   slots.filter(|s| s.temp &lt;= -12)</code></li>
+          <li class="added"><code>+   schedule(slots)</code></li>
+          <li><code>}</code></li>
+        </ol>
+      </div>
+    </div>
+  </section>
+  <section>
+    <h2><span class="num">06</span> <span data-de="Farben">Colours</span></h2>
     <ul class="swatches" id="swatches"></ul>
   </section>
 </main>
