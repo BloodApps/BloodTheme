@@ -18,6 +18,8 @@ and to the `deps` of the package that answers the browser:
 Dep { name: "signin" }
 ```
 
+If your code calls `theme` too, for example for `theme.hex` in [your own drawing](#your-own-drawing), add `Dep { name: "theme" }` there as well.
+
 A program without a window runs `ui.sh` with `BLOOD_NO_WINDOW=1`, which leaves out what only the window needs on Linux, and lists only the packages it uses.
 
 ## Make the page

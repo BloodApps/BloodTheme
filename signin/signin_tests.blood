@@ -73,7 +73,19 @@ test "has the theme's colours for dark and light" {
         let html = page(app: "BloodExample", theme: t.id.clone(), worked: true)
         assert html.contains(":root{color-scheme:dark light;--bg:${theme.hex(t.dark.bg)};")
         assert html.contains("@media (prefers-color-scheme:light){:root{--bg:${theme.hex(t.light.bg)};")
+        for p in [t.dark, t.light] {
+            assert html.contains("--text:${theme.hex(p.text)};")
+            assert html.contains("--accent:${theme.hex(p.accent_text)};--ok:${theme.hex(p.ok)};--bad:${theme.hex(p.bad)}")
+        }
     }
+}
+
+test "keeps the address of the page to itself and fits a phone" {
+    let html = page(app: "BloodExample", theme: "vein", worked: true)
+    assert html.contains("<meta name=\"referrer\" content=\"no-referrer\">")
+    assert html.contains("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">")
+    // Only the policy is an `http-equiv`: a refresh would load another page.
+    assert has(html, "http-equiv") == 1
 }
 
 test "gives an unknown theme id Vein and leaves the id out" {
