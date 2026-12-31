@@ -20,9 +20,7 @@ priv fn first(d: str, tolerance: f32) -> Vec<(f32, f32)> {
 }
 
 priv fn drawn(provider: controls.SignInProvider) -> str {
-    let layers = logo_layers(provider, true)
-    assert layers.len() == 1
-    layers[0].path.clone()
+    logo_layer(provider, true).path.clone()
 }
 
 test "a path with every command of the logos is followed to its points" {
@@ -54,19 +52,49 @@ test "the GitHub mark is the one of mark-github-24.svg" {
     assert near(x0, 0.5, 0.05) && near(y0, 1.0, 0.05) && near(x1, 23.5, 0.05) && y1 > 22.0 && y1 <= 24.0
 }
 
-test "the Google G has its four colours, each one shape, which together reach the sides of its square" {
-    let layers = logo_layers(.Google, true)
-    let wanted: [u32; 4] = [0xea4335, 0x4285f4, 0xfbbc05, 0x34a853]
-    assert layers.len() == 4 && logo_square(.Google) == 48.0
-    let all: Vec<(f32, f32)> = []
-    for i in 0..4 {
-        assert layers[i].rgb == wanted[i] && logo_layers(.Google, false)[i].rgb == wanted[i]
-        let shapes = contours(layers[i].path, 0.05)
-        assert shapes.len() == 1
-        for p in shapes[0] { all.push(p) }
+test "the Google G is one outline that fills the middle of Google's icon button" {
+    let shapes = contours(drawn(.Google), 0.02)
+    assert shapes.len() == 1 && logo_square(.Google) == 20.0 && logo_origin(.Google) == 10.0
+    let (x0, y0, x1, y1) = bounds(shapes[0])
+    assert near(x0, 10.0, 0.02) && near(y0, 10.0, 0.02) && near(x1, 29.57, 0.02) && near(y1, 30.0, 0.02)
+}
+
+// Whether two colours differ by at most `by` in each of red, green and blue, in steps of 255.
+priv fn alike(a: u32, b: u32, by: i64) -> bool {
+    for shift in [16u32, 8, 0] {
+        let d = ((a >> shift) & 0xff).to_i64() - ((b >> shift) & 0xff).to_i64()
+        if d > by || d < -by { return false }
     }
-    let (x0, y0, x1, y1) = bounds(all)
-    assert near(x0, 0.0, 0.05) && near(y0, 0.0, 0.05) && near(x1, 46.98, 0.05) && near(y1, 48.0, 0.05)
+    true
+}
+
+test "the colours of the Google G are those of Google's PNG" {
+    assert GOOGLE_COLOURS.len() == (GOOGLE_GRID + 1) * (GOOGLE_GRID + 1)
+    // Pixels of "PNG @4x" of the icon button, at their places in the square of the letter.
+    let pixels: [(f32, f32, u32); 6] = [
+        (10.125, 1.625, 0xfe4641), (2.125, 9.625, 0xffd110), (10.125, 18.125, 0x0ebc5f),
+        (17.625, 10.125, 0x3186ff), (12.625, 9.125, 0x3186ff), (3.625, 15.625, 0x7cc506),
+    ]
+    for (x, y, c) in pixels { assert alike(google_colour(x, y), c, 6) }
+}
+
+test "the triangles of the Google G are small, cover the same area and take the colour of their place" {
+    let z: f32 = 3.0
+    let white = ui.Color.from_rgb(0xffffff, 1.0)
+    let whole: Vec<LogoTriangle> = [LogoTriangle { a: (0.0, 0.0, white), b: (60.0, 0.0, white), c: (0.0, 30.0, white) }]
+    let parts = shade(whole, z, 1.0, 0xffffff)
+    let sum: f32 = 0.0
+    for t in parts {
+        sum += std.f32.abs(area([(t.a.0, t.a.1), (t.b.0, t.b.1), (t.c.0, t.c.1)]))
+        for (p, q) in [(t.a, t.b), (t.b, t.c), (t.c, t.a)] {
+            assert (q.0 - p.0) * (q.0 - p.0) + (q.1 - p.1) * (q.1 - p.1) <= GOOGLE_STEP * GOOGLE_STEP * z * z + 0.001
+        }
+        for p in [t.a, t.b, t.c] {
+            let c = ui.Color.from_rgb(google_colour(p.0 / z, p.1 / z), 1.0)
+            assert near(p.2.r, c.r, 0.001) && near(p.2.g, c.g, 0.001) && near(p.2.b, c.b, 0.001) && p.2.a == 1.0
+        }
+    }
+    assert near(sum, 900.0, 0.5)
 }
 
 test "the ChatGPT logo is one outline with seven holes, as in OpenAI's file" {
@@ -102,21 +130,10 @@ test "the triangles cover every shape exactly once and leave its holes, also wit
     }
 }
 
-test "every part of the Google G is cut exactly once" {
-    for part in logo_layers(.Google, true) {
-        let points = first(part.path, 0.1)
-        let tris = triangles(points)
-        assert tris.len() == points.len() - 2
-        let sum: f32 = 0.0
-        for (i, j, k) in tris { sum += std.f32.abs(area([points[i], points[j], points[k]])) }
-        assert near(sum, std.f32.abs(area(points)), 0.05)
-    }
-}
-
 test "the logo colours are the ones of their owners" {
-    assert logo_layers(.Claude, true)[0].rgb == 0xd97757 && logo_layers(.Claude, false)[0].rgb == 0xd97757
+    assert logo_layer(.Claude, true).rgb == 0xd97757 && logo_layer(.Claude, false).rgb == 0xd97757
     for provider in [controls.SignInProvider.GitHub, .ChatGPT] {
-        assert logo_layers(provider, true)[0].rgb == 0x000000 && logo_layers(provider, false)[0].rgb == 0xffffff
+        assert logo_layer(provider, true).rgb == 0x000000 && logo_layer(provider, false).rgb == 0xffffff
     }
 }
 
@@ -144,19 +161,5 @@ test "a logo is drawn with every triangle, also large" {
         }
         // A canvas that drops triangles is a finding.
         assert ui.lint_layout(w, ui.LayoutLintConfig {}).is_empty()
-    }
-}
-
-test "a logo with colours that touch keeps its size, one of one colour is shrunk by half its edge" {
-    let square: Vec<(f32, f32)> = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)]
-    for (touching, from) in [(true, 0.0f32), (false, 0.3)] {
-        let faces: Vec<LogoTriangle> = []
-        let edge: Vec<LogoTriangle> = []
-        soften(mut faces, mut edge, [square.clone()], ui.Color.from_rgb(0, 1.0), ui.Color.from_rgb(0, 0.0), touching)
-        let used: Vec<(f32, f32)> = []
-        for f in faces { used.push((f.a.0, f.a.1)); used.push((f.b.0, f.b.1)); used.push((f.c.0, f.c.1)) }
-        let (x0, _, x1, _) = bounds(used)
-        assert near(x0, from, 0.001) && near(x1, 10.0 - from, 0.001)
-        assert edge.len() == 8
     }
 }

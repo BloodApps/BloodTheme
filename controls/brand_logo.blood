@@ -16,7 +16,9 @@
 /// - Claude: `claude-logo.svg` of its button page.
 /// - GitHub: `mark-github-24.svg` of GitHub's `@primer/octicons` 19.44.0, under the MIT licence in
 ///   `brand_logo_LICENSE-octicons.txt`, Copyright (c) 2026 GitHub Inc.
-/// - Google: the four paths of the button code that the configurator on Google's page writes.
+/// - Google: the outline of the gradient "G" is the mask path of the square icon button in the files of
+///   the branding page (`signin-assets.zip`, "Android + Web"). Its colours are read from the PNG of four
+///   times that size. `tools/google_g.py` writes both into `brand_logo_google.blood`.
 /// - ChatGPT: `CHATGPT_MARK_PATH` in `packages/core/src/client/brand.ts` of OpenAI's
 ///   https://github.com/openai/auth-javascript at commit 39f0c91e9c3ffae71a64469fb1ce0d9542e6a837,
 ///   which names it the official mark. That repository is under the Apache License 2.0, whose text is in
@@ -61,24 +63,6 @@ priv const GITHUB_PATH: [str; 6] = [
     "C23.5 6.188 18.334 1 11.978 1 5.62 1 .5 6.188.5 12.545",
     "c0 4.986 3.167 9.12 7.435 10.669.606.225 1.19-.18 1.19-.786V20.63a2.9 2.9 0 0 1-1.078.224",
     "c-1.483 0-2.359-.808-2.987-2.313-.247-.607-.517-.966-1.034-1.033-.27-.023-.359-.135-.359-.27 0-.27.45-.471.898-.471.652 0 1.213.404 1.797 1.235.45.651.921.943 1.483.943.561 0 .92-.202 1.437-.719.382-.381.674-.718.944-.943",
-]
-
-// Google's "G" on a 48 by 48 square: red, blue, yellow and green.
-priv const GOOGLE_RED: [str; 2] = [
-    "M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22",
-    "l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z",
-]
-priv const GOOGLE_BLUE: [str; 2] = [
-    "M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6",
-    "c4.51-4.18 7.09-10.36 7.09-17.65z",
-]
-priv const GOOGLE_YELLOW: [str; 2] = [
-    "M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24",
-    "c0 3.88.92 7.54 2.56 10.78l7.97-6.19z",
-]
-priv const GOOGLE_GREEN: [str; 2] = [
-    "M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91",
-    "l-7.98 6.19C6.51 42.62 14.62 48 24 48z",
 ]
 
 // The ChatGPT logo, on a 21 by 21 square: one outline and seven holes in it.
@@ -130,7 +114,7 @@ priv const CHATGPT_PATH: [str; 46] = [
     "C12.8959 4.00315 12.3935 4.12442 11.9661 4.36697L8.70904 6.23808",
     "C8.59354 6.31892 8.53579 6.42865 8.53579 6.56725V8.0572L12.7284 5.6317Z",
 ]
-// One colour of a logo and the path of its shapes.
+// The path of a logo and its one colour. Google's "G" has its colours in `GOOGLE_COLOURS`.
 priv struct LogoLayer {
     path: str
     rgb: u32
@@ -142,32 +126,92 @@ priv fn layer(pieces: [str], between: str, rgb: u32) -> controls.LogoLayer {
     controls.LogoLayer { path, rgb }
 }
 
-// The logo of `provider` in the colours of its owner. Claude's has one colour, the "G" four, and GitHub's
-// and ChatGPT's are black on light and white on dark.
-priv fn logo_layers(provider: controls.SignInProvider, light: bool) -> Vec<controls.LogoLayer> {
+// The logo of `provider` in the colour of its owner. GitHub's and ChatGPT's are black on light and white
+// on dark.
+priv fn logo_layer(provider: controls.SignInProvider, light: bool) -> controls.LogoLayer {
     let plain: u32 = if light { 0x000000 } else { 0xffffff }
-    let out: Vec<controls.LogoLayer> = []
     match provider {
-        .Claude => out.push(layer(CLAUDE_PATH, " ", 0xd97757)),
-        .GitHub => out.push(layer(GITHUB_PATH, " ", plain)),
-        .Google => {
-            out.push(layer(GOOGLE_RED, "", 0xea4335))
-            out.push(layer(GOOGLE_BLUE, "", 0x4285f4))
-            out.push(layer(GOOGLE_YELLOW, "", 0xfbbc05))
-            out.push(layer(GOOGLE_GREEN, "", 0x34a853))
-        }
+        .Claude => layer(CLAUDE_PATH, " ", 0xd97757),
+        .GitHub => layer(GITHUB_PATH, " ", plain),
+        .Google => layer(GOOGLE_PATH, "", 0),
         // Cut into lines between two commands, so nothing goes between the pieces.
-        .ChatGPT => out.push(layer(CHATGPT_PATH, "", plain)),
+        .ChatGPT => layer(CHATGPT_PATH, "", plain),
     }
-    out
 }
 
 // The side of the square that the path of `provider` is drawn on, in units of the path.
 priv fn logo_square(provider: controls.SignInProvider) -> f32 {
     match provider {
         .Claude | .GitHub => 24.0,
-        .Google => 48.0,
+        .Google => 20.0,
         .ChatGPT => 21.0,
+    }
+}
+
+// Where that square begins, the same from the left and from the top.
+priv fn logo_origin(provider: controls.SignInProvider) -> f32 {
+    match provider {
+        .Google => 10.0,
+        .Claude | .GitHub | .ChatGPT => 0.0,
+    }
+}
+
+// One of red, green and blue of a grid point of `GOOGLE_COLOURS`.
+priv fn channel(n: u64, shift: u32) -> f32 { ((GOOGLE_COLOURS[n] >> shift) & 0xff).to_f32() }
+
+// The colour of Google's "G" at a place of its square of 20 by 20.
+priv fn google_colour(x: f32, y: f32) -> u32 {
+    let step = 20.0 / GOOGLE_GRID.to_f32()
+    let (u, w) = (std.f32.min(std.f32.max(x / step, 0.0), GOOGLE_GRID.to_f32()), std.f32.min(std.f32.max(y / step, 0.0), GOOGLE_GRID.to_f32()))
+    let (i, j) = (std.num.min(u.to_u64(), GOOGLE_GRID - 1), std.num.min(w.to_u64(), GOOGLE_GRID - 1))
+    let k = j * (GOOGLE_GRID + 1) + i
+    let (right, down) = (u - i.to_f32(), w - j.to_f32())
+    let out: u32 = 0
+    for shift in [16u32, 8, 0] {
+        let top = channel(k, shift) + (channel(k + 1, shift) - channel(k, shift)) * right
+        let low = channel(k + GOOGLE_GRID + 1, shift) + (channel(k + GOOGLE_GRID + 2, shift) - channel(k + GOOGLE_GRID + 1, shift)) * right
+        out = out | ((top + (low - top) * down + 0.5).to_u32() << shift)
+    }
+    out
+}
+
+// The longest side of a triangle of the "G", in units of its square.
+priv const GOOGLE_STEP: f32 = 1.25
+
+priv fn painted(p: (f32, f32, ui.Color), z: f32, strength: f32, under: u32) -> (f32, f32, ui.Color) {
+    let c = mix(under, google_colour(p.0 / z, p.1 / z), strength)
+    (p.0, p.1, ui.Color { r: c.r, g: c.g, b: c.b, a: p.2.a })
+}
+
+// The square of the length from `p` to `q`.
+priv fn side(p: (f32, f32, ui.Color), q: (f32, f32, ui.Color)) -> f32 { (q.0 - p.0) * (q.0 - p.0) + (q.1 - p.1) * (q.1 - p.1) }
+
+// The point halfway from `p` to `q`, as see-through as halfway.
+priv fn halfway(p: (f32, f32, ui.Color), q: (f32, f32, ui.Color)) -> (f32, f32, ui.Color) {
+    ((p.0 + q.0) / 2.0, (p.1 + q.1) / 2.0, ui.Color { r: p.2.r, g: p.2.g, b: p.2.b, a: (p.2.a + q.2.a) / 2.0 })
+}
+
+// `ui` blends the colours of the corners across a triangle, so the triangles of the "G" are halved until
+// no side is longer than `GOOGLE_STEP`, and each corner gets the colour of its place. `z` is the size of
+// one unit in points. Halving the longest side also halves it in the neighbour, so no gap opens.
+priv fn shade(todo: Vec<controls.LogoTriangle>, z: f32, strength: f32, under: u32) -> Vec<controls.LogoTriangle> {
+    let out: Vec<controls.LogoTriangle> = []
+    for t in todo { halve(t, mut out, z, strength, under) }
+    out
+}
+
+priv fn halve(t: controls.LogoTriangle, mut out: Vec<controls.LogoTriangle>, z: f32, strength: f32, under: u32) {
+    let (ab, bc, ca) = (side(t.a, t.b), side(t.b, t.c), side(t.c, t.a))
+    let long = std.f32.max(ab, std.f32.max(bc, ca))
+    let longest = GOOGLE_STEP * z
+    if long <= longest * longest {
+        out.push(controls.LogoTriangle { a: painted(t.a, z, strength, under), b: painted(t.b, z, strength, under), c: painted(t.c, z, strength, under) })
+    } else {
+        // Turned so that the longest side is the first.
+        let (a, b, c) = if ab == long { (t.a, t.b, t.c) } else { if bc == long { (t.b, t.c, t.a) } else { (t.c, t.a, t.b) } }
+        let m = halfway(a, b)
+        halve(controls.LogoTriangle { a, b: m, c }, mut out, z, strength, under)
+        halve(controls.LogoTriangle { a: m, b, c }, mut out, z, strength, under)
     }
 }
 
@@ -183,23 +227,24 @@ priv const MITER: f32 = 2.0
 // triangles overlap. It is only a picture: the button has the name.
 priv fn brand_logo<Msg>(mut v: ui.View<Msg>, key: str, provider: controls.SignInProvider, size: f32, light: bool, strength: f32, under: u32) {
     let z = size / logo_square(provider)
-    let layers = logo_layers(provider, light)
-    // Colours that lie against each other must not shrink, or what is behind shows between them.
-    let touching = layers.len() > 1
+    let origin = logo_origin(provider)
+    let part = logo_layer(provider, light)
+    let shapes: Vec<Vec<(f32, f32)>> = []
+    for shape in contours(part.path, FLAT / z) {
+        let points: Vec<(f32, f32)> = []
+        for (x, y) in shape { points.push(((x - origin) * z, (y - origin) * z)) }
+        shapes.push(move points)
+    }
+    let fill = mix(under, part.rgb, strength)
     let faces: Vec<controls.LogoTriangle> = []
     let edge: Vec<controls.LogoTriangle> = []
-    for part in layers {
-        let shapes: Vec<Vec<(f32, f32)>> = []
-        for shape in contours(part.path, FLAT / z) {
-            let points: Vec<(f32, f32)> = []
-            for (x, y) in shape { points.push((x * z, y * z)) }
-            shapes.push(move points)
-        }
-        let fill = mix(under, part.rgb, strength)
-        soften(mut faces, mut edge, shapes, fill, ui.Color { r: fill.r, g: fill.g, b: fill.b, a: 0.0 }, touching)
-    }
-    // The edges last, so that the edge of one colour lies on the next one.
+    soften(mut faces, mut edge, shapes, fill, ui.Color { r: fill.r, g: fill.g, b: fill.b, a: 0.0 })
+    // The edges last, so that they lie on the area.
     for f in edge { faces.push(controls.LogoTriangle { a: f.a, b: f.b, c: f.c }) }
+    if provider is .Google {
+        let small = shade(faces, z, strength, under)
+        faces = move small
+    }
     v.stack(key, ui.Box { w: .Fixed(size), h: .Fixed(size) }) { mut v =>
         // One canvas takes only so many triangles.
         let most = ui.canvas.CTX_TRIS
@@ -223,22 +268,20 @@ priv struct LogoTriangle {
 
 // Adds to `faces` the triangles of the filled area of `shapes`, and to `edge` those of the strips that
 // fade from `fill` to `clear` across each outline. The area is shrunk by half the strip, which lies half
-// inside and half outside. When other colours are `touching`, the area keeps its size and the strip
-// lies outside.
-priv fn soften(mut faces: Vec<controls.LogoTriangle>, mut edge: Vec<controls.LogoTriangle>, shapes: Vec<Vec<(f32, f32)>>, fill: ui.Color, clear: ui.Color, touching: bool) {
+// inside and half outside.
+priv fn soften(mut faces: Vec<controls.LogoTriangle>, mut edge: Vec<controls.LogoTriangle>, shapes: Vec<Vec<(f32, f32)>>, fill: ui.Color, clear: ui.Color) {
     let points: Vec<(f32, f32)> = []
     let inner: Vec<(f32, f32)> = []
     for i in 0..shapes.len() {
         // Out of a hole is into the filled area.
         let (near_side, far_side) = edges(shapes[i], if nesting(shapes, i) % 2 == 0 { SOFT } else { -SOFT })
         for k in 0..shapes[i].len() {
-            let p = if touching { shapes[i][k] } else { near_side[k] }
             points.push(shapes[i][k])
-            inner.push(p)
+            inner.push(near_side[k])
         }
         for k in 0..shapes[i].len() {
             let j = (k + 1) % shapes[i].len()
-            let (a, b) = if touching { (shapes[i][k], shapes[i][j]) } else { (near_side[k], near_side[j]) }
+            let (a, b) = (near_side[k], near_side[j])
             edge.push(controls.LogoTriangle { a: corner(a, fill), b: corner(b, fill), c: corner(far_side[j], clear) })
             edge.push(controls.LogoTriangle { a: corner(a, fill), b: corner(far_side[j], clear), c: corner(far_side[k], clear) })
         }
