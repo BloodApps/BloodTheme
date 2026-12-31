@@ -63,6 +63,11 @@ priv fn Page.click(mut c: Page, mut s: Table, r: ui.Rect) {
     c.send(mut s, .Up { x, y })
 }
 
+priv fn Page.rect_of_focused(c: Page) -> ui.Rect {
+    let .Some(r) = c.w.rect_of(c.w.focused()) else { assert false; return ui.Rect.zero() }
+    r
+}
+
 /// What a screen reader says on the part that has the keyboard.
 priv fn Page.said(c: Page) -> str { c.w.a11y.speak(c.w.focused()) }
 
@@ -204,6 +209,7 @@ test "in every theme and at every width, everything stays inside the row" {
                 s.look = controls.Look.of(t, (sound is .Playing))
                 s.wide = wide
                 s.m.link = true
+                s.m.choose_format = true
                 s.m.title = "Paper Boats over the Quiet Harbour, the Long Version"
                 s.m.subtitle = "The Example Band and Its Many Friends"
                 s.m.length = "1:02:03"
@@ -331,4 +337,31 @@ test "in every theme what is done of a download can be seen on the row" {
             assert contrast(l.p.accent_text, l.p.raised) >= 3.0
         }
     }
+}
+
+test "the format is a button where the app offers a choice of it, and says so" {
+    let s = table(.Ready)
+    let c = open_rows(s)
+    assert reached(table(.Ready)) == 1
+    s.m.choose_format = true
+    c.turn(s)
+    let scope = ui.Id.root().child("list")
+    let _ = c.tab(mut s)
+    let _ = c.tab(mut s)
+    assert c.w.focused() == controls.media_format_id(scope, "row")
+    assert c.said() == "Choose the format: Paper Boats, WAV, button"
+    c.key(mut s, .Enter)
+    let r = c.rect_of_focused()
+    c.click(mut s, r)
+    assert s.got.len() == 2
+    for a in s.got { assert a == controls.RowAction.Format }
+}
+
+test "a row can show a problem in its second line while its sound is there" {
+    let s = table(.Ready)
+    s.m.subtitle = "The other format did not come"
+    s.m.warn = true
+    let c = open_rows(s)
+    assert c.tells("The other format did not come")
+    assert c.tells("Play: Paper Boats")
 }
