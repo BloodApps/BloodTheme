@@ -13,6 +13,7 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Added
 
+- Four cards for apps with an assistant in `controls`, after [Beautiful UI](https://www.beautifului.dev/): a question with choices, a request for permission that can lapse, an ask with further asks waiting behind it, and a recommendation with its confidence.
 - Three controls after [Beautiful UI](https://www.beautifului.dev/) in `controls`: a loading line with a moving sign and the time, the steps an assistant took, which open and close, and an answer with its sources, buttons and follow-up questions.
 - A profile card in `controls`, with a badge with initials, the name, a text, a highlighted line and buttons, for people such as the members of a team.
 - A showcase page of all themes at [bloodtheme.bloodapps.org](https://bloodtheme.bloodapps.org/), dark and light, in English and German.

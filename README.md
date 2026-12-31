@@ -223,6 +223,17 @@ For apps with an assistant, after the components of [Beautiful UI](https://www.b
 
 The moving signs move by themselves and stand still with `Look.less_motion`.
 
+### Approvals and questions
+
+| Name | What it is |
+| --- | --- |
+| `controls.question_card` | a question with choices, a field for something else, skip and continue (`controls.Question`) |
+| `controls.request_card` | a request for permission: waiting with the time left, expired, failed, approved or declined (`controls.Request`) |
+| `controls.agent_ask` | one ask at a time, with an edge for each of up to two that wait (`controls.AgentAsk`) |
+| `controls.recommendation_card` | a suggestion with its confidence, a button to take it and other options (`controls.Recommendation`) |
+
+Each sends what the user wants (`controls.QuestionAction` and so on) and has words that an app in another language sets (`controls.QuestionWords` and so on).
+
 ## With Blood's window library
 
 The package holds only values and does not depend on `ui`. [`example/`](example/example.blood) shows how to turn a palette into a `ui.Style` for a button, a panel and a text:

@@ -15,7 +15,7 @@ priv enum FlatFace {
 
 /// The signs of the buttons under an answer.
 @derive(Copy, Eq, Show)
-priv enum FlatSign { Copy, Again, Good, Bad, Ask }
+priv enum FlatSign { Copy, Again, Good, Bad, Ask, Cross, Left, Right }
 
 priv const FLAT_SIGN: f32 = 16.0
 
@@ -100,6 +100,12 @@ priv fn flat_sign<Msg>(mut v: ui.View<Msg>, key: str, which: controls.FlatSign, 
                 flat_strokes(mut c, [(6.5, 6.0), (3.5, 9.0), (6.5, 12.0)], pen)
             }
             .Again => {}
+            .Cross => {
+                flat_strokes(mut c, [(4.0, 4.0), (12.0, 12.0)], pen)
+                flat_strokes(mut c, [(12.0, 4.0), (4.0, 12.0)], pen)
+            }
+            .Left => flat_strokes(mut c, [(10.0, 4.0), (6.0, 8.0), (10.0, 12.0)], pen),
+            .Right => flat_strokes(mut c, [(6.0, 4.0), (10.0, 8.0), (6.0, 12.0)], pen),
         }
     }
     v.decorative()

@@ -1,0 +1,126 @@
+/// The cards of an assistant as an app uses them, without a window.
+namespace controls
+
+priv enum CardsMsg {
+    Ask { action: controls.QuestionAction },
+    Order { action: controls.RequestAction },
+    Access { action: controls.AgentAskAction },
+    Tip { action: controls.RecommendationAction },
+}
+
+priv struct Cards {
+    look: controls.Look = controls.Look.of(theme.find("vein"), false)
+    width: f32 = 420.0
+    chosen: Option<u64> = .None
+    expired: bool = false
+    open: bool = false
+    got: Vec<str> = []
+}
+
+priv fn draw_cards(s: Cards, mut v: ui.View<CardsMsg>) {
+    v.scroll("root", ui.Box { w: .Fill, h: .Fill, gap: 8.0 }) { mut v =>
+        let q = controls.Question { question: "How many songs should the next release have?", options: ["Three", "Five", "Just one"], chosen: s.chosen, other: .Some(""), step: 1, steps: 3 }
+        controls.question_card(mut v, "ask", q, controls.QuestionWords {}, s.look, s.width) { move action => .Ask { action } }
+        let state: controls.RequestState = if s.expired { .Expired } else { .Waiting { left_s: 10 } }
+        let r = controls.Request { question: "Send the order to the print shop?", detail: "12 posters, 8 covers", why: "Only 2 posters are left.", asked: "14:41", state }
+        controls.request_card(mut v, "order", r, controls.RequestWords {}, s.look, s.width) { move action => .Order { action } }
+        let ask = controls.AgentAsk { title: "Let the assistant read your files", text: "You pasted many links this month, and it cannot open any of them yet.", accept: "Connect", waiting: 2 }
+        controls.agent_ask(mut v, "access", ask, controls.AgentAskWords {}, s.look, s.width) { move action => .Access { action } }
+        let tip = controls.Recommendation { question: "Release it on Friday?", text: "Songs released on Fridays were played more.", confidence: .High, others: ["Wait a week"], open: s.open }
+        controls.recommendation_card(mut v, "tip", tip, controls.RecommendationWords {}, s.look, s.width) { move action => .Tip { action } }
+    }
+}
+
+priv fn on_cards(mut s: Cards, move msg: CardsMsg, move cmds: ui.Cmds<CardsMsg>) -> ui.Cmds<CardsMsg> {
+    match move msg {
+        .Ask { action } => match action {
+            .Pick { option } => {
+                s.chosen = .Some(option)
+                s.got.push("pick $option")
+            }
+            .Continue => s.got.push("continue"),
+            .Skip => s.got.push("skip"),
+            .Close => s.got.push("close"),
+            _ => {}
+        },
+        .Order { action } => s.got.push(if action == .Approve { "approve" } else if action == .AskAgain { "again" } else { "decline" }),
+        .Access { action } => s.got.push(if action == .Later { "later" } else { "accept" }),
+        .Tip { action } => {
+            if action == .Others { s.open = !s.open }
+            s.got.push(if action == .Others { "others" } else { "tip" })
+        }
+    }
+    move cmds
+}
+
+priv struct CardsShown {
+    w: ui.Scene<CardsMsg>
+    sh: ui.FakeShell
+}
+
+priv fn open_cards(mut s: Cards) -> CardsShown {
+    let c = CardsShown { w: ui.Scene.open<CardsMsg>(512, 600.0, 1400.0), sh: ui.FakeShell {} }
+    c.turn(mut s)
+    c
+}
+
+priv fn CardsShown.turn(mut c: CardsShown, mut s: Cards) {
+    for _i in 0..3u64 {
+        c.w.invalidate()
+        let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, draw_cards)
+    }
+}
+
+priv fn CardsShown.press(mut c: CardsShown, mut s: Cards, id: ui.Id) {
+    let .Some(r) = c.w.rect_of(id) else { assert false; return }
+    let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    for ev in [ui.Input.Move { x, y }, ui.Input.Down { x, y }, ui.Input.Up { x, y }] {
+        c.w.input_with(mut s, ev, draw_cards, on_cards)
+        c.turn(mut s)
+    }
+}
+
+priv fn cards_root() -> ui.Id { ui.Id.root().child("root") }
+
+test "a question can be continued only once a line is chosen" {
+    let s = Cards {}
+    let c = open_cards(mut s)
+    let go_on = controls.question_button_id(cards_root(), "ask", "go_on")
+    assert c.w.rect_of(go_on) is .None
+    let five = controls.question_option_id(cards_root(), "ask", 1)
+    c.press(mut s, five)
+    assert c.w.a11y.speak(five) == "Five, radio button, checked"
+    c.press(mut s, go_on)
+    assert s.got == ["pick 1", "continue"]
+}
+
+test "a waiting request can be answered, a lapsed one asked again" {
+    let s = Cards {}
+    let c = open_cards(mut s)
+    c.press(mut s, controls.request_button_id(cards_root(), "order", "approve"))
+    s.expired = true
+    c.turn(mut s)
+    assert c.w.rect_of(controls.request_button_id(cards_root(), "order", "approve")) is .None
+    c.press(mut s, controls.request_button_id(cards_root(), "order", "again"))
+    assert s.got == ["approve", "again"]
+}
+
+test "an ask and a recommendation say which button was pressed" {
+    let s = Cards {}
+    let c = open_cards(mut s)
+    c.press(mut s, controls.agent_ask_button_id(cards_root(), "access", "later"))
+    c.press(mut s, controls.recommendation_button_id(cards_root(), "tip", "others"))
+    assert s.open
+    assert s.got == ["later", "others"]
+}
+
+test "in every theme, wide and on a phone, the cards stay inside and their texts fit" {
+    for t in theme.all() {
+        for width in [288.0f32, 560.0] {
+            let s = Cards { look: controls.Look.of(t, false), open: true, width }
+            let c = open_cards(mut s)
+            let found = ui.lint_layout(c.w, ui.LayoutLintConfig {})
+            assert found.is_empty()
+        }
+    }
+}
