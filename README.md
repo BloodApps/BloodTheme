@@ -82,7 +82,7 @@ The package [`signin/`](signin) makes the page the browser shows after a sign-in
 
 The package [`controls/`](controls) has ready controls for Blood's window library in the look of the chosen theme, with `caps: []`. An app gets it with [`ui.sh`](ui.sh), together with `ui` and `theme` ([the guide](docs/window.md)). `blood pkg add` does not work for it.
 
-So far it has the music player bar, the rows of a list of songs and a filter bar. They only draw and say what the user wants. Playing and downloading stay in the app.
+So far it has the music player bar, the rows of a list of songs, a filter bar, a menu of choices and profile cards. They only draw and say what the user wants. Playing and downloading stay in the app.
 
 ### Music player bar
 
@@ -182,6 +182,25 @@ It works like the menu of the filter bar above: the app keeps whether it is open
 | `controls.Choice` | one line: a `label`, `on` (`.Some(true)` for the one in use, `.Some(false)` for another one, `.None` for a line that is no choice) and a `sign` at its end |
 | `controls.ChoiceAction` | what the user wants: `.Pick`, `.Close`, and `.Step` to move the keyboard |
 | `controls.choice_item_id`, `controls.choice_list_id` | the `ui` ids of a line and of the list, as for the filter menu above |
+
+### Profile card
+
+A card about one person or thing: a round badge with initials, the name, a second line, a text of up to three lines, a highlighted line and buttons, such as for the members of a team.
+
+```blood
+let card = controls.ProfileCard { name: "Ada Example", subtitle: "Editor", text: s.about.clone(), note: "Early riser", actions: ["Edit"] }
+controls.profile_card(mut v, "person$ix", card, look, width) { button => .Person { ix, button } }
+```
+
+| Part | What it does |
+|---|---|
+| `controls.ProfileCard` | what a card shows. Empty parts keep their room, so that cards in a row line up. `badge` colours the badge, and the letters on it are black or white, whichever reads better. `shadow` puts a theme shadow under the card |
+| `controls.profile_card_height` | how high every card with buttons is in a look. A card without buttons is as high as its text |
+| `controls.profile_action_id` | the `ui` id of a button, for an app that moves the keyboard itself |
+| `controls.profile_initials` | the letters on the badge |
+| `controls.PROFILE_CARD_MIN_WIDTH`, `controls.PROFILE_BADGE` | a card is at least 240 points wide, the badge is 44 across |
+
+The buttons send their place in `actions`. They work with the mouse and the keyboard, and a screen reader hears the name with them ("Edit: Ada Example") and gets a cut text in full. A button with the keyboard gets the focus ring of `ui`, so give `ui` the same mode, dark or light, as the cards.
 
 ### Signs
 
