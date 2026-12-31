@@ -1,0 +1,180 @@
+/// A card about one person or thing: a round badge with initials, the name, a second line, a text,
+/// a highlighted line and buttons, such as for the members of a team.
+///
+/// It only draws and says which button was pressed. Cards in one row are equally high: every card
+/// of the same look with buttons is `profile_card_height` high, whatever it says. A card without
+/// buttons is only as high as what it says, for example for a preview. Buttons that do not fit side
+/// by side stand under each other, and the card grows by their rows. Cards with the same buttons and
+/// width stay equally high.
+///
+/// ```blood
+/// let card = controls.ProfileCard { name: "Ada Example", subtitle: "Editor", text: s.about.clone(), actions: ["Edit"] }
+/// controls.profile_card(mut v, "person$ix", card, look, width) { button => .Person { ix, button } }
+/// ```
+///
+/// A button that has the keyboard gets the focus ring of `ui`, in the colour of `ui`'s own theme. So
+/// give `ui` the same mode, dark or light, as the card.
+namespace controls
+
+/// What a card shows.
+pub struct ProfileCard {
+    pub name: str = ""
+    /// The line under the name, such as what somebody does.
+    pub subtitle: str = ""
+    /// A few sentences. Three lines show, the rest is cut with "…".
+    pub text: str = ""
+    /// One line that stands out, in the accent colour.
+    pub note: str = ""
+    /// The colour of the badge as `0xRRGGBB`. `.None` draws it in the raised colour of the theme.
+    pub badge: Option<u32> = .None
+    /// The words of the buttons, from the left.
+    pub actions: Vec<str> = []
+    /// The shadow under the card, such as `theme.find(id).dark_shadows.card`.
+    pub shadow: Option<theme.Shadow> = .None
+}
+
+/// The narrowest width a card is made for.
+pub const PROFILE_CARD_MIN_WIDTH: f32 = 240.0
+/// The diameter of the badge.
+pub const PROFILE_BADGE: f32 = 44.0
+
+priv const PROFILE_LINES: u64 = 3
+// The room between the badge and the name.
+priv const PROFILE_BESIDE: f32 = 12.0
+
+/// How high a card with buttons is in `look`.
+pub fn profile_card_height(look: controls.Look) -> f32 {
+    let line = look.d.line_width.to_f32()
+    let text = font(look.text, look.d.text_size.body, look.d.line_height.to_f32() / 100.0)
+    let small = font(look.strong, look.d.text_size.small, 1.3)
+    look.d.space.m.to_f32() * 2.0 + PROFILE_BADGE + text.line_height * PROFILE_LINES.to_f32() + small.line_height
+        + look.d.control_height.to_f32() + look.d.space.s.to_f32() * 3.0 + line * 2.0
+}
+
+/// The `ui` id of the button `ix` of the card `key`, for an app that moves the keyboard itself.
+/// `scope` is `v.scope_id()` where the card is drawn.
+pub fn profile_action_id(scope: ui.Id, key: str, ix: u64) -> ui.Id { scope.child(key).child("buttons").child("button$ix").child("action") }
+
+/// Up to two letters for a badge: the first ones of the first and the last word.
+pub fn profile_initials(name: str) -> str {
+    let words: Vec<str> = []
+    for word in name.split(" ") { if !word.trim().is_empty() { words.push(word.trim()) } }
+    if words.is_empty() { return "?" }
+    let first = first_letter(words[0])
+    if words.len() == 1 { return first }
+    "$first${first_letter(words[words.len() - 1])}"
+}
+
+priv fn first_letter(word: str) -> str {
+    let end: u64 = 1
+    while end < word.len() && !word.is_char_boundary(end) { end += 1 }
+    std.text.upper(word[0..end])
+}
+
+// The letters on a badge of `fill`: black or white, whichever reads better.
+priv fn badge_letters(fill: u32) -> u32 { if contrast(fill, 0x000000) >= contrast(fill, 0xffffff) { 0x000000 } else { 0xffffff } }
+
+/// A card `width` points wide, at least `PROFILE_CARD_MIN_WIDTH`. `send` turns the place of a
+/// pressed button in `ProfileCard.actions` into a message of the app. Every card needs a key of its
+/// own that stays with its person.
+pub fn profile_card<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    key: str,
+    card: controls.ProfileCard,
+    look: controls.Look,
+    width: f32,
+    send: |u64| -> Msg,
+) {
+    let p = look.p
+    let line = look.d.line_width.to_f32()
+    let pad = look.d.space.m.to_f32()
+    let inner = std.f32.max(width - pad * 2.0 - line * 2.0, 1.0)
+    let name = font(look.strong, look.d.text_size.body, 1.3)
+    let small = font(look.text, look.d.text_size.small, 1.3)
+    let strong = font(look.strong, look.d.text_size.small, 1.3)
+    let body = font(look.text, look.d.text_size.body, look.d.line_height.to_f32() / 100.0)
+    let under = card.shadow ?? theme.Shadow { y: 0, blur: 0, alpha: 0 }
+    let style = v.style(ui.Style {
+        bg: .Some(ink(p.panel))
+        border: .Some(if look.d.card_line { ink(p.line) } else { ui.Color.clear() })
+        border_w: line
+        radius: look.d.corners.medium.to_f32()
+        shadow_blur: under.blur.to_f32(), shadow_dy: under.y.to_f32(), shadow_alpha: under.alpha.to_f32() / 100.0
+    })
+    // Buttons that do not fit side by side stand under each other.
+    let needed: f32 = 0.0
+    for action in card.actions { needed += action_wide(mut v, action, look) + look.d.space.s.to_f32() }
+    let stacked = card.actions.len() > 1 && needed - look.d.space.s.to_f32() > inner
+    let more = if stacked { (look.d.control_height.to_f32() + look.d.space.s.to_f32()) * (card.actions.len() - 1).to_f32() } else { 0.0 }
+    let high: ui.Sizing = if card.actions.is_empty() { .Hug } else { .Fixed(profile_card_height(look) + more) }
+    v.col(key, ui.Box { w: .Fixed(width), h: high, gap: look.d.space.s.to_f32(), pad: ui.Insets.all(pad + line), style }) { mut v =>
+        v.row("head", ui.Box { h: .Fixed(PROFILE_BADGE), gap: PROFILE_BESIDE, align: .Center }) { mut v =>
+            let fill = card.badge ?? p.raised
+            let letters = if card.badge is .Some(colour) { badge_letters(colour) } else { p.text }
+            v.row("badge", ui.Box { w: .Fixed(PROFILE_BADGE), h: .Fixed(PROFILE_BADGE), align: .Center, justify: .Center, style: v.style(ui.Style { bg: .Some(ink(fill)), border: .Some(ink(p.quiet)), border_w: line, corners: .Circle }) }) { mut v =>
+                v.text("text", profile_initials(card.name), v.style(ui.Style { font: name, color: .Some(ink(letters)) }))
+            }
+            v.decorative()
+            let beside = std.f32.max(inner - PROFILE_BADGE - PROFILE_BESIDE, 1.0)
+            v.col("who", ui.Box { w: .Fixed(beside) }) { mut v =>
+                write_cut(mut v, "name", card.name, name, p.text, beside)
+                v.describe_heading()
+                if !card.subtitle.is_empty() { write_cut(mut v, "subtitle", card.subtitle, small, p.quiet, beside) }
+            }
+        }
+        // Where the cards line up, an empty part keeps its room.
+        let keeps = !card.actions.is_empty()
+        if keeps || !card.text.is_empty() {
+            v.col("about", ui.Box { h: if keeps { .Fixed(body.line_height * PROFILE_LINES.to_f32()) } else { .Hug } }) { mut v =>
+                if !card.text.is_empty() { write_lines(mut v, "text", card.text, body, p.quiet, inner, PROFILE_LINES) }
+            }
+        }
+        if keeps || !card.note.is_empty() {
+            v.col("note", ui.Box { h: .Fixed(strong.line_height) }) { mut v =>
+                if !card.note.is_empty() { write_cut(mut v, "text", card.note, strong, p.accent_text, inner) }
+            }
+        }
+        let apart = ui.Box { gap: look.d.space.s.to_f32() }
+        if stacked {
+            v.col("buttons", apart) { mut v =>
+                for ix in 0..card.actions.len() { action_button(mut v, "button$ix", card.actions[ix], card.name, look, inner, send(ix)) }
+            }
+        } else if !card.actions.is_empty() {
+            v.row("buttons", apart) { mut v =>
+                for ix in 0..card.actions.len() { action_button(mut v, "button$ix", card.actions[ix], card.name, look, inner, send(ix)) }
+            }
+        }
+    }
+}
+
+// How wide a button has to be for its text.
+priv fn action_wide<Msg>(mut v: ui.View<Msg>, label: str, look: controls.Look) -> f32 {
+    std.f32.ceil(v.measure_text(label, font(look.strong, look.d.text_size.body, 1.3))) + look.d.space.m.to_f32() * 2.0 + 2.0
+}
+
+// A button as wide as its text needs, at most `most`. A screen reader also hears whom it is about.
+priv fn action_button<Msg>(mut v: ui.View<Msg>, key: str, label: str, name: str, look: controls.Look, most: f32, move msg: Msg) {
+    let p = look.p
+    let high = look.d.control_height.to_f32()
+    let text = font(look.strong, look.d.text_size.body, 1.3)
+    let wide = std.f32.min(action_wide(mut v, label, look), most)
+    v.stack(key, ui.Box { w: .Fixed(wide), h: .Fixed(high) }) { mut v =>
+        let style = v.style(ui.Style {
+            bg: .Some(ink(p.panel))
+            hover_bg: .Some(ink(p.raised))
+            pressed_bg: .Some(ink(p.raised))
+            border_w: look.d.line_width.to_f32()
+            border: .Some(ink(p.quiet))
+            pressed_border: .Some(ink(p.text))
+            radius: std.f32.min(look.d.corners.medium.to_f32(), high / 2.0)
+            pad: ui.Insets.zero()
+            focus_for: v.scope_id().child("action")
+        })
+        v.button_box("action", "", .Fill, .Fill, style, move msg)
+        v.describe_label("$label: $name")
+        v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            v.decorative()
+            v.text("text", label, v.style(ui.Style { font: text, color: .Some(ink(p.text)) }))
+        }
+    }
+}

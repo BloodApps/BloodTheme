@@ -1,0 +1,142 @@
+/// The cards as they are used, without a window: keys and a mouse from the test.
+namespace controls
+
+@derive(Copy)
+priv enum TeamMsg { Press { person: u64, button: u64 } }
+
+priv struct Team {
+    cards: Vec<controls.ProfileCard>
+    look: controls.Look = controls.Look.of(theme.find("vein"), false)
+    got: Vec<(u64, u64)> = []
+}
+
+priv fn draw_team(s: Team, mut v: ui.View<TeamMsg>) {
+    v.row("list", ui.Box { gap: 16.0 }) { mut v =>
+        for ix in 0..s.cards.len() {
+            controls.profile_card(mut v, "p$ix", s.cards[ix].clone(), s.look, 260.0) { button => .Press { person: ix, button } }
+        }
+    }
+}
+
+priv fn on_team(mut s: Team, move msg: TeamMsg, move cmds: ui.Cmds<TeamMsg>) -> ui.Cmds<TeamMsg> {
+    match move msg { .Press { person, button } => s.got.push((person, button)) }
+    move cmds
+}
+
+priv struct Deck {
+    w: ui.Scene<TeamMsg>
+    sh: ui.FakeShell
+}
+
+priv fn open_team(s: Team) -> Deck {
+    let c = Deck { w: ui.Scene.open<TeamMsg>(256, 600.0, 400.0), sh: ui.FakeShell {} }
+    c.turn(s)
+    c
+}
+
+priv fn Deck.turn(mut c: Deck, s: Team) {
+    for _i in 0..3u64 {
+        c.w.invalidate()
+        let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, draw_team)
+    }
+}
+
+priv fn Deck.send(mut c: Deck, mut s: Team, move ev: ui.Input) {
+    c.w.input_with(mut s, ev, draw_team, on_team)
+    c.turn(s)
+}
+
+priv fn Deck.key(mut c: Deck, mut s: Team, move key: ui.KeyIn) { c.send(mut s, .Key { key }) }
+
+priv fn Deck.rect(c: Deck, id: ui.Id) -> ui.Rect {
+    let .Some(r) = c.w.rect_of(id) else { assert false; return ui.Rect.zero() }
+    r
+}
+
+priv fn Deck.click(mut c: Deck, mut s: Team, r: ui.Rect) {
+    let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    c.send(mut s, .Move { x, y })
+    c.send(mut s, .Down { x, y })
+    c.send(mut s, .Up { x, y })
+}
+
+/// Whether a screen reader is given `text` anywhere.
+priv fn Deck.tells(c: Deck, text: str) -> bool {
+    let all = std.text.from_utf8_lossy(c.w.a11y.curr.name_bytes())
+    all.contains(text)
+}
+
+priv const ABOUT: str = "Grew up above a repair shop and learned every tool there before the first song was written, then moved to the coast and kept a notebook of words that the sea could not wash away. The last line is here."
+
+priv fn team() -> Team {
+    Team { cards: [
+        controls.ProfileCard { name: "Ada Example", subtitle: "Editor", text: ABOUT, note: "Early riser", actions: ["Listen", "Edit"] },
+        controls.ProfileCard { name: "Bo", actions: ["Listen", "Edit"] },
+    ] }
+}
+
+priv fn deck() -> ui.Id { ui.Id.root().child("list") }
+
+test "Tab reaches every button of every card, and Enter presses it" {
+    let s = team()
+    let c = open_team(s)
+    for (person, button) in [(0u64, 0u64), (0u64, 1u64), (1u64, 0u64), (1u64, 1u64)] {
+        c.key(mut s, .Tab)
+        assert c.w.focused() == controls.profile_action_id(deck(), "p$person", button)
+        c.key(mut s, .Enter)
+        assert s.got[s.got.len() - 1] == (person, button)
+    }
+}
+
+test "a click presses the button under it" {
+    let s = team()
+    let c = open_team(s)
+    c.click(mut s, c.rect(controls.profile_action_id(deck(), "p1", 1)))
+    assert s.got == [(1u64, 1u64)]
+}
+
+test "cards are equally high, whatever they say" {
+    let s = team()
+    let c = open_team(s)
+    let (full, bare) = (c.rect(deck().child("p0")), c.rect(deck().child("p1")))
+    assert std.f32.abs(full.h - controls.profile_card_height(s.look)) < 0.5
+    assert std.f32.abs(full.h - bare.h) < 0.5
+    let first = c.rect(controls.profile_action_id(deck(), "p0", 0))
+    let second = c.rect(controls.profile_action_id(deck(), "p1", 0))
+    assert std.f32.abs(first.y - second.y) < 0.5
+}
+
+test "a screen reader hears whom a button is about and gets the whole text" {
+    let s = team()
+    let c = open_team(s)
+    c.key(mut s, .Tab)
+    assert c.w.a11y.speak(c.w.focused()).contains("Listen: Ada Example")
+    assert c.tells(ABOUT)
+}
+
+test "a card without buttons takes no room for what it does not say" {
+    let s = Team { cards: [controls.ProfileCard { name: "Bo", subtitle: "Editor" }] }
+    let c = open_team(s)
+    let pad = s.look.d.space.m.to_f32() + s.look.d.line_width.to_f32()
+    assert std.f32.abs(c.rect(deck().child("p0")).h - controls.PROFILE_BADGE - pad * 2.0) < 0.5
+}
+
+test "buttons that do not fit side by side stand under each other, inside the card" {
+    let s = Team { cards: [controls.ProfileCard { name: "Bo", actions: ["Listen to the whole recording", "Edit this person"] }] }
+    let c = open_team(s)
+    let card = c.rect(deck().child("p0"))
+    let first = c.rect(controls.profile_action_id(deck(), "p0", 0))
+    let second = c.rect(controls.profile_action_id(deck(), "p0", 1))
+    assert second.y >= first.y + first.h
+    assert first.x + first.w <= card.x + card.w && second.y + second.h <= card.y + card.h
+    assert card.h > controls.profile_card_height(s.look)
+    c.click(mut s, second)
+    assert s.got == [(0u64, 1u64)]
+}
+
+test "initials are the first letters of the first and the last word" {
+    assert controls.profile_initials("Ines Calder") == "IC"
+    assert controls.profile_initials("  édith  van  berg ") == "ÉB"
+    assert controls.profile_initials("Bo") == "B"
+    assert controls.profile_initials("  ") == "?"
+}

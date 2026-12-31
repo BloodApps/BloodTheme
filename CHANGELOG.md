@@ -13,6 +13,7 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Added
 
+- A profile card in `controls`, with a badge with initials, the name, a text, a highlighted line and buttons, for people such as the members of a team.
 - A showcase page of all themes at [bloodtheme.bloodapps.org](https://bloodtheme.bloodapps.org/), dark and light, in English and German.
 - Sign-in buttons for Google, ChatGPT, GitHub and Claude in `controls`, in light and dark, with the logo and look of each provider, alone or several in one size. Google's button font, Google Sans Medium, is in `theme/fonts/`. [How to use them](docs/signin-buttons.md).
 - A sign-in dialog in `controls`, which shows that the app waits for the browser, that it finishes the sign-in, and that it worked or why it did not.
