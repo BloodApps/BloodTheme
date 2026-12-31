@@ -177,6 +177,34 @@ test "a narrow row leaves out the size, and still says where it comes from" {
     assert d.tells("Generator") && !d.tells("33 MB") && !d.tells("Size")
 }
 
+test "below the narrow width a row keeps the name, the length and the link, and has no heads" {
+    let s = table(.Ready)
+    s.wide = 360.0
+    s.m.link = true
+    let c = open_rows(s)
+    assert c.tells("Paper Boats") && c.tells("Length: 3:09") && c.tells("Generator")
+    assert !c.tells("33 MB") && !c.tells("Size") && !c.tells("WAV")
+    let scope = ui.Id.root().child("list")
+    let _ = c.tab(mut s)
+    assert c.w.focused() == controls.media_sound_id(scope, "row")
+    let _ = c.tab(mut s)
+    assert c.w.focused() == controls.media_link_id(scope, "row")
+    assert c.said() == "Open in the browser: Paper Boats, button"
+}
+
+test "a narrow row whose format can be chosen shows that button in place of the length" {
+    let s = table(.Ready)
+    s.wide = 360.0
+    s.m.choose_format = true
+    let c = open_rows(s)
+    assert !c.tells("Length: 3:09")
+    let _ = c.tab(mut s)
+    let _ = c.tab(mut s)
+    assert c.w.focused() == controls.media_format_id(ui.Id.root().child("list"), "row")
+    c.key(mut s, .Enter)
+    assert s.got.len() == 1 && s.got[0] == controls.RowAction.Format
+}
+
 test "a screen reader hears which number is the length and which the size" {
     let s = table(.Ready)
     let c = open_rows(s)
@@ -201,7 +229,7 @@ test "a screen reader gets the whole of a title that is cut" {
 
 test "in every theme and at every width, everything stays inside the row" {
     let sounds: [controls.RowSound; 5] = [.Ready, .Playing, .Missing, .Loading, .Unavailable]
-    let widths: [f32; 5] = [MEDIA_ROW_MIN_WIDTH, 640.0, MEDIA_ROW_WIDE - 1.0, MEDIA_ROW_WIDE, 1200.0]
+    let widths: [f32; 7] = [MEDIA_ROW_MIN_WIDTH, MEDIA_ROW_NARROW - 1.0, MEDIA_ROW_NARROW, 640.0, MEDIA_ROW_WIDE - 1.0, MEDIA_ROW_WIDE, 1200.0]
     for t in theme.all() {
         for wide in widths {
             for sound in sounds {
@@ -289,7 +317,7 @@ priv fn place(c: Page, path: [str; 3]) -> ui.Rect {
 test "every head stands over its column, in every width and also with long words" {
     let long = controls.RowWords { title: "Titel", source: "Herkunft", format: "Dateiformat", length: "Spieldauer", size: "Dateigrösse", link: "Verweis" }
     for words in [controls.RowWords {}, long] {
-        for wide in [MEDIA_ROW_MIN_WIDTH, 640.0, MEDIA_ROW_WIDE, 1200.0] {
+        for wide in [MEDIA_ROW_NARROW, 640.0, MEDIA_ROW_WIDE, 1200.0] {
             let s = table(.Ready)
             s.words = words.clone()
             s.wide = wide

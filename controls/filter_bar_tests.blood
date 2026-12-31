@@ -231,6 +231,10 @@ test "the bar stays inside its width, in one line or two, in every theme" {
 
 test "where the chips would not fit, they get narrower before a text is cut" {
     let s = sifter()
+    // Long enough that the chips still ask for more than the width below which they take a grid.
+    s.f.menus[0].label = "Where the song comes from"
+    s.f.menus[1].label = "Which file format it has"
+    s.f.toggles[0].label = "Only the ones without sound"
     s.wide = 1400.0
     let c = open_window(mut s)
     let free = c.rect(chip(0)).w + c.rect(chip(1)).w + c.rect(switch()).w
@@ -242,6 +246,27 @@ test "where the chips would not fit, they get narrower before a text is cut" {
     assert after < free && after + gap * 2.0 <= free + 0.5
     let less = (s.look.d.space.m.to_f32() - gap) * 2.0
     assert free - after <= less * 3.0 + 3.0
+}
+
+test "a narrow bar stands its chips in a grid, under the same ids" {
+    let s = sifter()
+    s.f.menus.push(controls.FilterMenu { label: "Band", options: ["One"] })
+    s.f.menus.push(controls.FilterMenu { label: "Status", options: ["Draft"] })
+    s.wide = 358.0
+    let c = open_window(mut s)
+    let chips = [chip(0), chip(1), chip(2), chip(3), switch()]
+    for i in 0..chips.len() {
+        let r = c.rect(chips[i])
+        assert r.x >= 0.0 && r.x + r.w <= 358.5 && r.h > 0.0
+        for j in 0..i {
+            let other = c.rect(chips[j])
+            assert r.y >= other.y + other.h || r.x >= other.x + other.w
+        }
+    }
+    // Every text is whole, so no chip has to say it a second time.
+    let told = std.text.from_utf8_lossy(c.w.a11y.curr.name_bytes())
+    assert told.contains("Sound missing") && !told.contains("…")
+    assert ui.lint_layout(c.w, ui.LayoutLintConfig {}).len() == 0
 }
 
 // A menu of twenty lines below "All", opened.
