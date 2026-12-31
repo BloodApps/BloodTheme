@@ -121,3 +121,5 @@ th { color: var(--quiet); font-weight: var(--heading-weight); }
 th, td { padding: var(--space-xs) var(--space-s) var(--space-xs) 0; border-bottom: 1px solid var(--line); }
 @media (max-width: 600px) { .app { grid-template-columns: 1fr; } aside { border-right: 0; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+.diff del { color: var(--quiet); }
+.diff ins { color: var(--text); text-decoration: none; font-weight: 600; }
