@@ -352,7 +352,9 @@ priv fn sound_button<Msg: std.Clone>(mut v: ui.View<Msg>, m: controls.MediaRow, 
         .Failed => round_button(mut v, box, "${words.retry}: ${m.title}", .Sign { icon: .Again }, look, false, p.bad, send(.Download)),
         .Loading => {
             let part = std.num.min(m.percent, 100u32)
-            round_button(mut v, box, "${words.loading}: ${m.title}, $part %", .Ring { part: part.to_f32() / 100.0 }, look, false, p.quiet, send(.Wait))
+            // A download that is still being prepared has no percent yet, and "0 %" sounds stuck.
+            let far = if part == 0 { "" } else { ", $part %" }
+            round_button(mut v, box, "${words.loading}: ${m.title}$far", .Ring { part: part.to_f32() / 100.0 }, look, false, p.quiet, send(.Wait))
         }
         .Unavailable => {
             let style = v.style(ui.Style { border: .Some(ink(p.line)), border_w: look.d.line_width.to_f32(), radius: round_of(look, high) })
