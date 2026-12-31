@@ -15,6 +15,7 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 - For finding things in `controls`, after [Beautiful UI](https://www.beautifului.dev/): a navigation at the side that folds, a search over everything with grouped results, and a table with filters and sortable columns, which becomes cards on a narrow screen.
 - For tables in `controls`, after the same: records that can be sorted and selected, and a comparison of old and new values to accept or discard.
+- For findings and automations in `controls`, after the same: insight cards with a small chart, a flow of steps and a rule written as a sentence.
 - For chatting with an assistant in `controls`, after [Beautiful UI](https://www.beautifului.dev/): a conversation with tabs, the field to ask with attachments, suggestions and model, cards for looked-up knowledge and actions for a marked piece of text.
 - For the work of an assistant in `controls`, after [Beautiful UI](https://www.beautifului.dev/): the tools it used as compact lines, task rows with their states, a plan that is approved and then runs, and a code block with added and removed lines.
 - Four cards for apps with an assistant in `controls`, after [Beautiful UI](https://www.beautifului.dev/): a question with choices, a request for permission that can lapse, an ask with further asks waiting behind it, and a recommendation with its confidence.

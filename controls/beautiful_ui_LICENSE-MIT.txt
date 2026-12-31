@@ -1,7 +1,7 @@
 The components loading.blood, thinking.blood, streaming_text.blood, question_card.blood,
 request_card.blood, agent_ask.blood, recommendation_card.blood, tool_chips.blood, task_rows.blood,
 task_plan.blood, code_block.blood, prompt_bar.blood, chat.blood, context_cards.blood,
-selection_actions.blood, sidebar_nav.blood, search_palette.blood, data_table.blood, records_table.blood and diff_table.blood follow the design and
+selection_actions.blood, sidebar_nav.blood, search_palette.blood, data_table.blood, records_table.blood, diff_table.blood, insight_cards.blood, flowchart.blood and automation_sentence.blood follow the design and
 behaviour of Beautiful UI (https://www.beautifului.dev/). They are written anew in Blood.
 
 MIT License

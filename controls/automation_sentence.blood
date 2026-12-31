@@ -1,0 +1,45 @@
+/// An automation written as a sentence, with the parts that can be changed as buttons in it.
+///
+/// It only draws and says which part was pressed. The app opens the choices (`controls.choice_menu`).
+///
+/// ```blood
+/// let words = [controls.SentencePart { text: "When" }, controls.SentencePart { text: "a song is added", choose: true }]
+/// controls.automation_sentence(mut v, "rule", words, look, width) { part => .Rule { part } }
+/// ```
+// Behaviour and design after the component of the same name in Beautiful UI
+// (https://www.beautifului.dev/), MIT License, Copyright (c) 2026 Shane Levine.
+// Written anew in Blood; see beautiful_ui_LICENSE-MIT.txt.
+namespace controls
+
+/// A piece of the sentence.
+pub struct SentencePart {
+    pub text: str,
+    /// Can be changed: it is a button.
+    pub choose: bool = false,
+}
+
+/// The `ui` id of the button of the part `part`.
+pub fn sentence_part_id(scope: ui.Id, key: str, part: u64) -> ui.Id { scope.child(key).child("part$part").child("action") }
+
+/// The sentence, `width` points wide: each part that can be changed stands on a line of its own,
+/// with the words before it, so that nothing is cut off on a phone. `send` gets the place of the part.
+pub fn automation_sentence<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    parts: Vec<controls.SentencePart>,
+    look: controls.Look,
+    width: f32,
+    send: |u64| -> Msg,
+) {
+    let p = look.p
+    let body = font(look.text, look.d.text_size.body, 1.4)
+    v.col(key, ui.Box { w: .Fixed(width), h: .Hug, gap: look.d.space.xs.to_f32() }) { mut v =>
+        for i in 0..parts.len() {
+            if parts[i].choose {
+                card_button(mut v, "part$i", parts[i].text.clone(), look, false, width, send(i))
+            } else {
+                card_text(mut v, "part$i", parts[i].text.clone(), body, p.text, width)
+            }
+        }
+    }
+}
