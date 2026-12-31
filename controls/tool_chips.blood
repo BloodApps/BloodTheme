@@ -1,0 +1,133 @@
+/// The tools an assistant used, one compact line each, under a line that opens and closes them.
+///
+/// It only draws and says what the user wants. The app keeps whether it is open.
+///
+/// ```blood
+/// let calls = [controls.ToolCall { kind: .Run, label: "Run the checks", target: "check.sh" }]
+/// controls.tool_chips(mut v, "tools", "1 tool call", calls, s.open, controls.ToolWords {}, look, width) { move action => .Tools { action } }
+/// ```
+// Behaviour and design after the component of the same name in Beautiful UI
+// (https://www.beautifului.dev/), MIT License, Copyright (c) 2026 Shane Levine.
+// Written anew in Blood; see beautiful_ui_LICENSE-MIT.txt.
+namespace controls
+
+/// What kind of tool it was. It chooses the sign.
+@derive(Copy, Eq, Show)
+pub enum ToolKind { Think, Write, Run, Read }
+
+/// One call.
+pub struct ToolCall {
+    pub kind: controls.ToolKind,
+    /// What was done, such as "Read image".
+    pub label: str,
+    /// What it was done with, such as a file or a command. It is shown in the code font.
+    pub target: str = "",
+    /// Still running.
+    pub running: bool = false,
+}
+
+/// What the user wants.
+@derive(Copy, Eq, Show)
+pub enum ToolAction {
+    Toggle,
+    /// Show more of the call at this place.
+    Open { call: u64 },
+}
+
+/// The words for a screen reader, for an app in another language.
+pub struct ToolWords {
+    pub show: str = "Show the calls"
+    pub hide: str = "Hide the calls"
+    pub running: str = "Running"
+}
+
+/// The `ui` id of the line that opens and closes.
+pub fn tools_toggle_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("head").child("action") }
+/// The `ui` id of the line of the call `call`.
+pub fn tools_call_id(scope: ui.Id, key: str, call: u64) -> ui.Id { scope.child(key).child("call$call").child("action") }
+
+priv const TOOL_SIGN: f32 = 16.0
+
+/// The line `title` and, if `open`, the calls, `width` points wide.
+pub fn tool_chips<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    title: str,
+    calls: Vec<controls.ToolCall>,
+    open: bool,
+    words: controls.ToolWords,
+    look: controls.Look,
+    width: f32,
+    send: |move controls.ToolAction| -> Msg,
+) {
+    let p = look.p
+    let gap = look.d.space.s.to_f32()
+    let high = look.d.control_height.to_f32()
+    let text = font(look.strong, look.d.text_size.body, 1.3)
+    let small = font(look.text, look.d.text_size.small, 1.3)
+    let code = font(look.code, look.d.text_size.small, 1.3)
+    let busy = false
+    for c in calls { if c.running { busy = true } }
+    let room = std.f32.max(width - (TOOL_SIGN + gap) * 2.0 - gap * 2.0, 1.0)
+    let wide = std.f32.min(std.f32.ceil(v.measure_text(title, text)) + 1.0, room)
+    v.col(key, ui.Box { w: .Fixed(width), h: .Hug, gap: look.d.space.xs.to_f32() }) { mut v =>
+        let head = FlatFace.Steps { title: title.clone(), wide, open, busy }
+        flat_button(mut v, "head", "$title, ${if open { words.hide } else { words.show }}", head, look, std.f32.min(wide + (TOOL_SIGN + gap) * 2.0 + gap, width), high, send(.Toggle))
+        if open {
+            for i in 0..calls.len() {
+                let room = std.f32.max(width - TOOL_SIGN - gap * 4.0, 2.0)
+                let label_wide = std.f32.min(std.f32.ceil(v.measure_text(calls[i].label, small)) + 1.0, room * 0.55)
+                let target_wide = std.f32.max(room - label_wide - gap * 2.0, 1.0)
+                let target = calls[i].target.clone()
+                let chip_wide = std.f32.min(std.f32.ceil(v.measure_text(target, code)) + 1.0, target_wide)
+                let name = if calls[i].running { "${calls[i].label} $target, ${words.running}" } else { "${calls[i].label} $target" }
+                v.stack("call$i", ui.Box { w: .Fixed(width), h: .Fixed(high) }) { mut v =>
+                    let style = v.style(ui.Style {
+                        bg: .Some(ui.Color.clear())
+                        hover_bg: .Some(ink(p.raised))
+                        pressed_bg: .Some(ink(p.raised))
+                        border_w: look.d.line_width.to_f32()
+                        border: .Some(ui.Color.clear())
+                        pressed_border: .Some(ink(p.text))
+                        radius: std.f32.min(look.d.corners.small.to_f32(), high / 2.0)
+                        pad: ui.Insets.zero()
+                        focus_for: v.scope_id().child("action")
+                    })
+                    v.button_box("action", "", .Fill, .Fill, style, send(.Open { call: i }))
+                    v.describe_label(name)
+                    v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, gap, pad: ui.Insets { left: gap, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+                        v.decorative()
+                        if calls[i].running { loading_sign(mut v, "sign", .Orbit, look) }
+                        else { tool_sign(mut v, "sign", calls[i].kind, ink(p.quiet)) }
+                        write_cut(mut v, "label", calls[i].label, small, p.text, label_wide)
+                        if !target.is_empty() {
+                            let chip = v.style(ui.Style { bg: .Some(ink(p.raised)), radius: look.d.corners.small.to_f32() })
+                            v.row("chip", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: gap / 2.0, top: 2.0, right: gap / 2.0, bottom: 2.0 }, style: chip }) { mut v =>
+                                write_cut(mut v, "target", target, code, p.quiet, chip_wide)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn tool_sign<Msg>(mut v: ui.View<Msg>, key: str, kind: controls.ToolKind, colour: ui.Color) {
+    if kind == .Think { icon(mut v, key, .Generated, TOOL_SIGN, colour); return }
+    if kind == .Read { icon(mut v, key, .File, TOOL_SIGN, colour); return }
+    v.canvas(key, ui.Size { w: TOOL_SIGN, h: TOOL_SIGN }) { mut c, _t =>
+        let pen = ui.canvas.StrokeStyle { width: 1.5, ink: colour }
+        if kind == .Run {
+            // A prompt.
+            c.line(ui.canvas.Pt.new(3.0, 4.0), ui.canvas.Pt.new(7.0, 8.0), pen)
+            c.line(ui.canvas.Pt.new(7.0, 8.0), ui.canvas.Pt.new(3.0, 12.0), pen)
+            c.line(ui.canvas.Pt.new(8.5, 12.0), ui.canvas.Pt.new(13.0, 12.0), pen)
+        } else {
+            // A pen.
+            c.line(ui.canvas.Pt.new(3.0, 13.0), ui.canvas.Pt.new(11.5, 4.5), ui.canvas.StrokeStyle { width: 3.0, ink: colour })
+            c.line(ui.canvas.Pt.new(2.5, 13.5), ui.canvas.Pt.new(6.0, 13.5), pen)
+        }
+    }
+    v.decorative()
+}

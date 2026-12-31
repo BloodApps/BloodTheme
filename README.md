@@ -234,6 +234,15 @@ The moving signs move by themselves and stand still with `Look.less_motion`.
 
 Each sends what the user wants (`controls.QuestionAction` and so on) and has words that an app in another language sets (`controls.QuestionWords` and so on).
 
+### The work of an assistant
+
+| Name | What it is |
+| --- | --- |
+| `controls.tool_chips` | the tools used, one line each, under a line that opens and closes (`controls.ToolCall`) |
+| `controls.task_rows` | tasks that wait, run, are done or failed, with a button to try again (`controls.TaskRow`) |
+| `controls.task_plan` | a plan to approve, which then shows how it runs and may ask before it goes on (`controls.TaskPlan`) |
+| `controls.code_block` | code with line numbers, added and removed lines and a button to copy (`controls.CodeBlock`) |
+
 ## With Blood's window library
 
 The package holds only values and does not depend on `ui`. [`example/`](example/example.blood) shows how to turn a palette into a `ui.Style` for a button, a panel and a text:
