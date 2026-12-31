@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en" data-theme="vein" data-mode="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>BloodThemes</title>
+<meta name="description" content="Showcase of BloodTheme, the shared themes of the BloodApps.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="stylesheet/themes.css">
+<link rel="stylesheet" href="page.css">
+<script src="page.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>BloodThemes</h1>
+    <p data-de="Die gemeinsamen Themes der BloodApps. Jedes gibt es dunkel und hell.">The shared themes of the BloodApps. Each comes dark and light.</p>
+  </div>
+  <div class="seg" role="group" aria-label="Language">
+    <button type="button" data-lang="en" aria-pressed="true">English</button>
+    <button type="button" data-lang="de" aria-pressed="false">Deutsch</button>
+  </div>
+</header>
+<nav class="bar" aria-label="Theme">
+  <div class="seg" id="themes" role="group" aria-label="Theme"></div>
+  <div class="seg" role="group" aria-label="Mode">
+    <button type="button" data-mode-set="dark" aria-pressed="true" data-de="Dunkel">Dark</button>
+    <button type="button" data-mode-set="light" aria-pressed="false" data-de="Hell">Light</button>
+  </div>
+</nav>
+<main>
+  <section>
+    <h2><span class="num">01</span> <span data-de="Beispiel-App">Example app</span></h2>
+    <div class="app">
+      <aside>
+        <strong>BloodExample</strong>
+        <span class="label" data-de="Bibliothek">Library</span>
+        <span class="item on" data-de="Alle Einträge">All entries</span>
+        <span class="item" data-de="Entwürfe">Drafts</span>
+        <span class="item" data-de="Einstellungen">Settings</span>
+      </aside>
+      <div class="content">
+        <div class="row">
+          <input type="search" aria-label="Search" placeholder="Search …" data-de-placeholder="Suchen …">
+          <button type="button" class="btn primary" data-de="Neu">New</button>
+        </div>
+        <ul class="card list">
+          <li><div><b>Crimson Tide</b><small data-de="heute geändert">changed today</small></div><span class="chip ok"><i></i><span data-de="Fertig">Done</span></span></li>
+          <li><div><b>Night Shift</b><small data-de="gestern geändert">changed yesterday</small></div><span class="chip warn"><i></i><span data-de="In Arbeit">In progress</span></span></li>
+          <li><div><b>Cold Start</b><small data-de="Datei fehlt">file missing</small></div><span class="chip bad"><i></i><span data-de="Fehlt">Missing</span></span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+  <section>
+    <h2><span class="num">02</span> <span data-de="Bausteine">Parts</span></h2>
+    <div class="grid">
+      <div class="card pad">
+        <h3 data-de="Knöpfe">Buttons</h3>
+        <div class="row">
+          <button type="button" class="btn primary" data-de="Speichern">Save</button>
+          <button type="button" class="btn" data-de="Abbrechen">Cancel</button>
+          <button type="button" class="btn" disabled data-de="Gesperrt">Disabled</button>
+        </div>
+      </div>
+      <div class="card pad">
+        <h3 data-de="Schalter und Balken">Switch and bar</h3>
+        <label class="set"><span data-de="Automatisch speichern">Save automatically</span><input type="checkbox" role="switch" checked></label>
+        <label class="set"><span data-de="Hinweise zeigen">Show hints</span><input type="checkbox" role="switch"></label>
+        <progress max="100" value="62" aria-label="Progress"></progress>
+      </div>
+      <div class="card pad">
+        <h3 data-de="Dialog">Dialog</h3>
+        <p data-de="Der Eintrag wird aus der Liste entfernt. Die Datei bleibt erhalten.">The entry is removed from the list. The file stays.</p>
+        <div class="row end"><button type="button" class="btn" data-de="Behalten">Keep</button><button type="button" class="btn primary" data-de="Entfernen">Remove</button></div>
+      </div>
+      <div class="card pad">
+        <h3 data-de="Schrift">Type</h3>
+        <span class="h1">Aa 123</span>
+        <p data-de="Normaler Text und leiser Text.">Normal text and <em>quiet text</em>.</p>
+        <code id="code"></code>
+      </div>
+    </div>
+  </section>
+  <section>
+    <h2><span class="num">03</span> <span data-de="Farben">Colours</span></h2>
+    <ul class="swatches" id="swatches"></ul>
+  </section>
+</main>
+<footer>
+  <a href="https://github.com/BloodApps/BloodTheme">BloodApps/BloodTheme</a>
+  <span><span data-de="Aussehen nach">Look after</span> <a href="https://www.beautifului.dev/">Beautiful UI</a> (MIT, Shane Levine)</span>
+</footer>
+</body>
+</html>
