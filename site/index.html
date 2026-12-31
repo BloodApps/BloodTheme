@@ -81,6 +81,15 @@
         <p data-de="Normaler Text und leiser Text.">Normal text and <em>quiet text</em>.</p>
         <code id="code"></code>
       </div>
+      <div class="player wide">
+        <button type="button" id="play" aria-label="Pause" data-play="Play" data-pause="Pause"></button>
+        <div class="song"><b>Crimson Tide</b><small>Night Shift</small></div>
+        <div class="timeline">
+          <code id="at">1:20</code>
+          <div class="track"><canvas id="fill" aria-hidden="true"></canvas><input type="range" id="seek" min="0" max="192" step="1" value="80" aria-label="Position"></div>
+          <code>3:12</code>
+        </div>
+      </div>
     </div>
   </section>
   <section>
