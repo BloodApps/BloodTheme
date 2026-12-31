@@ -83,4 +83,4 @@ Never commit private data: names of people, mail addresses, keys or paths of a c
 - Say what changed, why and how you checked it.
 - A change that users notice adds a line to [CHANGELOG.md](CHANGELOG.md) under `Unreleased`, which follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-CI must pass. **Only the maintainer merges**, always as a squash merge.
+CI must pass. A pull request is merged only after the maintainer's OK, even when every check is green. After that OK, the maintainer or the agent may squash-merge, once CI is green.
