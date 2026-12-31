@@ -21,21 +21,10 @@ OUT = pathlib.Path(__file__).resolve().parent.parent / "theme" / "fonts"
 
 # Folder in google/fonts, licence name, and the files to make: name -> (source file, axes).
 FONTS = [
-    ("archivo", "Archivo", {f"Archivo-{n}": ("Archivo[wdth,wght].ttf", {"wght": w, "wdth": 100}) for n, w in (("Regular", 400), ("Bold", 700))}),
+    ("inter", "Inter", {f"Inter-{n}": ("Inter[opsz,wght].ttf", {"wght": w, "opsz": 14}) for n, w in (("Regular", 400), ("SemiBold", 600))}),
     ("jetbrainsmono", "JetBrainsMono", {"JetBrainsMono-Regular": ("JetBrainsMono[wght].ttf", {"wght": 400})}),
-    ("barlow", "Barlow", {"Barlow-Regular": ("Barlow-Regular.ttf", None)}),
-    # The headings of Arterial are wider than normal.
-    ("anybody", "Anybody", {"Anybody-ExtraBold": ("Anybody[wdth,wght].ttf", {"wght": 800, "wdth": 120})}),
-    ("nunito", "Nunito", {f"Nunito-{n}": ("Nunito[wght].ttf", {"wght": w}) for n, w in (("Regular", 400), ("Bold", 700))}),
-    ("fredoka", "Fredoka", {"Fredoka-SemiBold": ("Fredoka[wdth,wght].ttf", {"wght": 600, "wdth": 100})}),
-    ("dmmono", "DMMono", {"DMMono-Regular": ("DMMono-Regular.ttf", None)}),
-    ("figtree", "Figtree", {"Figtree-Regular": ("Figtree[wght].ttf", {"wght": 400})}),
-    ("outfit", "Outfit", {f"Outfit-{n}": ("Outfit[wght].ttf", {"wght": w}) for n, w in (("Light", 300), ("Medium", 500))}),
-    ("ibmplexmono", "IBMPlexMono", {f"IBMPlexMono-{n}": (f"IBMPlexMono-{n}.ttf", None) for n in ("Regular", "SemiBold")}),
     ("atkinsonhyperlegiblenext", "AtkinsonHyperlegibleNext", {f"AtkinsonHyperlegibleNext-{n}": ("AtkinsonHyperlegibleNext[wght].ttf", {"wght": w}) for n, w in (("Regular", 400), ("Bold", 700))}),
     ("atkinsonhyperlegiblemono", "AtkinsonHyperlegibleMono", {"AtkinsonHyperlegibleMono-Regular": ("AtkinsonHyperlegibleMono[wght].ttf", {"wght": 400})}),
-    ("overpass", "Overpass", {f"Overpass-{n}": ("Overpass[wght].ttf", {"wght": w}) for n, w in (("Regular", 400), ("ExtraBold", 800))}),
-    ("overpassmono", "OverpassMono", {"OverpassMono-Regular": ("OverpassMono[wght].ttf", {"wght": 400})}),
     # No theme uses it: Google asks for it on its sign-in button (`controls.sign_in_button`).
     # opsz 17 is the smallest size the file has, the nearest to the 14 point words of the button.
     ("googlesans", "GoogleSans", {"GoogleSans-Medium": ("GoogleSans[GRAD,opsz,wght].ttf", {"wght": 500, "opsz": 17, "GRAD": 0})}),

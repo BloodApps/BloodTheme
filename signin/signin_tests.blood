@@ -103,7 +103,9 @@ test "rounds the default drawing as the theme does" {
     assert page(app: "BloodExample", theme: "xray", worked: true).contains("rx=\"24\"")
 }
 
-test "draws a heading with letters its font lacks in the spare font" {
-    assert page(app: "BloodŐr", theme: "plasma", worked: true).contains("header{padding:16px 24px;font:700 20px/1.2 \"Nunito\"")
-    assert page(app: "BloodExample", theme: "plasma", worked: true).contains("header{padding:16px 24px;font:600 20px/1.2 \"Fredoka\"")
+test "draws a heading with any letters in the theme's font" {
+    for name in ["BloodExample", "BloodŐr"] {
+        let shown: str = name.clone()
+        assert page(app: shown, theme: "plasma", worked: true).contains("header{padding:16px 24px;font:600 20px/1.2 \"Inter\"")
+    }
 }

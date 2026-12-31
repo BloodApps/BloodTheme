@@ -1,0 +1,9 @@
+#!/usr/bin/env sh
+# Puts the showcase page together with the themes and fonts of this commit: site/build.sh <folder>
+set -eu
+cd "$(dirname "$0")/.."
+out=${1:?usage: site/build.sh <folder>}
+mkdir -p "$out/stylesheet" "$out/theme/fonts"
+cp site/index.html site/page.css site/page.js site/_headers "$out/"
+cp stylesheet/themes.css "$out/stylesheet/"
+cp theme/fonts/* "$out/theme/fonts/"

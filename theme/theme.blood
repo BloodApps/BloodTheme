@@ -234,7 +234,8 @@ pub fn hex(rgb: u32) -> str requires rgb <= 0xffffff {
 
 /// The font for a large heading with this text: a heading is never drawn in two fonts.
 ///
-/// Only Plasma has a heading font with gaps, such as č, ő or ş. Then the whole heading gets `spare`.
+/// A theme whose heading font has gaps names a `spare`, which then draws the whole heading. No theme
+/// needs one at the moment.
 pub fn heading_font(fonts: theme.Fonts, text: str) -> theme.Font {
     if fonts.spare is .Some(spare) && !fredoka_draws(text) { spare.clone() } else { fonts.heading.clone() }
 }
@@ -319,8 +320,8 @@ priv fn vein() -> Theme {
         design: theme.Design {
             text_size: theme.Sizes { small: 13, body: 14, large: 15, h3: 17, h2: 20, h1: 26 },
             line_height: 150,
-            heading_weight: 700,
-            small_heading_weight: 700,
+            heading_weight: 600,
+            small_heading_weight: 600,
             space: theme.Space { xs: 4, s: 8, m: 12, l: 16, xl: 24 },
             corners: theme.Corners { small: 6, medium: 10, large: 14, round: 999 },
             line_width: 1,
@@ -338,10 +339,10 @@ priv fn vein() -> Theme {
             progress: .CalmLiquid,
             loading: .SwayingGlass,
             fonts: theme.Fonts {
-                text: sans("Archivo", 400, "Archivo-Regular.ttf"),
+                text: sans("Inter", 400, "Inter-Regular.ttf"),
                 code: mono("JetBrains Mono", 400, "JetBrainsMono-Regular.ttf"),
-                heading: sans("Archivo", 700, "Archivo-Bold.ttf"),
-                small_heading: sans("Archivo", 700, "Archivo-Bold.ttf"),
+                heading: sans("Inter", 600, "Inter-SemiBold.ttf"),
+                small_heading: sans("Inter", 600, "Inter-SemiBold.ttf"),
                 spare: .None,
             },
         },
@@ -400,8 +401,8 @@ priv fn arterial() -> Theme {
         design: theme.Design {
             text_size: theme.Sizes { small: 13, body: 14, large: 15, h3: 17, h2: 20, h1: 26 },
             line_height: 150,
-            heading_weight: 800,
-            small_heading_weight: 800,
+            heading_weight: 600,
+            small_heading_weight: 600,
             space: theme.Space { xs: 4, s: 8, m: 12, l: 16, xl: 24 },
             corners: theme.Corners { small: 6, medium: 10, large: 14, round: 999 },
             line_width: 1,
@@ -419,10 +420,10 @@ priv fn arterial() -> Theme {
             progress: .PulsingLiquid,
             loading: .BeatingDrop,
             fonts: theme.Fonts {
-                text: sans("Barlow", 400, "Barlow-Regular.ttf"),
+                text: sans("Inter", 400, "Inter-Regular.ttf"),
                 code: mono("JetBrains Mono", 400, "JetBrainsMono-Regular.ttf"),
-                heading: sans("Anybody", 800, "Anybody-ExtraBold.ttf"),
-                small_heading: sans("Anybody", 800, "Anybody-ExtraBold.ttf"),
+                heading: sans("Inter", 600, "Inter-SemiBold.ttf"),
+                small_heading: sans("Inter", 600, "Inter-SemiBold.ttf"),
                 spare: .None,
             },
         },
@@ -500,11 +501,11 @@ priv fn plasma() -> Theme {
             progress: .ThickLiquid,
             loading: .StretchingDrops,
             fonts: theme.Fonts {
-                text: sans("Nunito", 400, "Nunito-Regular.ttf"),
-                code: mono("DM Mono", 400, "DMMono-Regular.ttf"),
-                heading: sans("Fredoka", 600, "Fredoka-SemiBold.ttf"),
-                small_heading: sans("Fredoka", 600, "Fredoka-SemiBold.ttf"),
-                spare: .Some(sans("Nunito", 700, "Nunito-Bold.ttf")),
+                text: sans("Inter", 400, "Inter-Regular.ttf"),
+                code: mono("JetBrains Mono", 400, "JetBrainsMono-Regular.ttf"),
+                heading: sans("Inter", 600, "Inter-SemiBold.ttf"),
+                small_heading: sans("Inter", 600, "Inter-SemiBold.ttf"),
+                spare: .None,
             },
         },
     }
@@ -562,8 +563,8 @@ priv fn oxygen() -> Theme {
         design: theme.Design {
             text_size: theme.Sizes { small: 13, body: 14, large: 15, h3: 17, h2: 20, h1: 26 },
             line_height: 150,
-            heading_weight: 300,
-            small_heading_weight: 500,
+            heading_weight: 600,
+            small_heading_weight: 600,
             space: theme.Space { xs: 4, s: 8, m: 12, l: 16, xl: 24 },
             corners: theme.Corners { small: 6, medium: 10, large: 14, round: 999 },
             line_width: 1,
@@ -581,10 +582,10 @@ priv fn oxygen() -> Theme {
             progress: .ThinLiquid,
             loading: .RisingRings,
             fonts: theme.Fonts {
-                text: sans("Figtree", 400, "Figtree-Regular.ttf"),
-                code: mono("DM Mono", 400, "DMMono-Regular.ttf"),
-                heading: sans("Outfit", 300, "Outfit-Light.ttf"),
-                small_heading: sans("Outfit", 500, "Outfit-Medium.ttf"),
+                text: sans("Inter", 400, "Inter-Regular.ttf"),
+                code: mono("JetBrains Mono", 400, "JetBrainsMono-Regular.ttf"),
+                heading: sans("Inter", 600, "Inter-SemiBold.ttf"),
+                small_heading: sans("Inter", 600, "Inter-SemiBold.ttf"),
                 spare: .None,
             },
         },
@@ -662,10 +663,10 @@ priv fn monitor() -> Theme {
             progress: .EcgLine,
             loading: .RunningEcg,
             fonts: theme.Fonts {
-                text: mono("IBM Plex Mono", 400, "IBMPlexMono-Regular.ttf"),
-                code: mono("IBM Plex Mono", 400, "IBMPlexMono-Regular.ttf"),
-                heading: mono("IBM Plex Mono", 600, "IBMPlexMono-SemiBold.ttf"),
-                small_heading: mono("IBM Plex Mono", 600, "IBMPlexMono-SemiBold.ttf"),
+                text: sans("Inter", 400, "Inter-Regular.ttf"),
+                code: mono("JetBrains Mono", 400, "JetBrainsMono-Regular.ttf"),
+                heading: sans("Inter", 600, "Inter-SemiBold.ttf"),
+                small_heading: sans("Inter", 600, "Inter-SemiBold.ttf"),
                 spare: .None,
             },
         },
@@ -805,8 +806,8 @@ priv fn rescue() -> Theme {
         design: theme.Design {
             text_size: theme.Sizes { small: 13, body: 14, large: 15, h3: 17, h2: 20, h1: 26 },
             line_height: 150,
-            heading_weight: 800,
-            small_heading_weight: 800,
+            heading_weight: 600,
+            small_heading_weight: 600,
             space: theme.Space { xs: 4, s: 8, m: 12, l: 16, xl: 24 },
             corners: theme.Corners { small: 6, medium: 10, large: 14, round: 999 },
             line_width: 1,
@@ -824,10 +825,10 @@ priv fn rescue() -> Theme {
             progress: .Stripes,
             loading: .TurningBeacons,
             fonts: theme.Fonts {
-                text: sans("Overpass", 400, "Overpass-Regular.ttf"),
-                code: mono("Overpass Mono", 400, "OverpassMono-Regular.ttf"),
-                heading: sans("Overpass", 800, "Overpass-ExtraBold.ttf"),
-                small_heading: sans("Overpass", 800, "Overpass-ExtraBold.ttf"),
+                text: sans("Inter", 400, "Inter-Regular.ttf"),
+                code: mono("JetBrains Mono", 400, "JetBrainsMono-Regular.ttf"),
+                heading: sans("Inter", 600, "Inter-SemiBold.ttf"),
+                small_heading: sans("Inter", 600, "Inter-SemiBold.ttf"),
                 spare: .None,
             },
         },

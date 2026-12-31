@@ -9,10 +9,12 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 - Rescue dark is Prussian blue instead of black.
 - The surfaces, borders and texts of all themes but X-ray are calm and nearly neutral. The theme shows mainly in its accent.
 - All themes but X-ray share compact shapes: corners of 6, 10 and 14 points, borders of one point, soft short shadows, smaller texts and spacing, and controls 36 points high. Monitor is no longer square.
+- All themes but X-ray use the font Inter, and JetBrains Mono for code. The files of the other fonts are gone from `theme/fonts/`.
 
 ### Added
 
 - A profile card in `controls`, with a badge with initials, the name, a text, a highlighted line and buttons, for people such as the members of a team.
+- A showcase page of all themes at [bloodtheme.bloodapps.org](https://bloodtheme.bloodapps.org/), dark and light, in English and German.
 - Sign-in buttons for Google, ChatGPT, GitHub and Claude in `controls`, in light and dark, with the logo and look of each provider, alone or several in one size. Google's button font, Google Sans Medium, is in `theme/fonts/`. [How to use them](docs/signin-buttons.md).
 - A sign-in dialog in `controls`, which shows that the app waits for the browser, that it finishes the sign-in, and that it worked or why it did not.
 - The package `signin`, which makes the page the browser shows after a sign-in, in the app's name and theme, in German and English, dark or light. `ui.sh` brings it to apps. [How to use it](docs/signin-page.md).

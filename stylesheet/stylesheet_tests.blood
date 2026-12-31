@@ -32,7 +32,7 @@ test "themes.css is up to date" {
 test "writes sizes, movement and shadows" {
     let text = css()
     assert text.contains("  --text-small: 13px;\n  --text-body: 14px;")
-    assert text.contains("  --line-height: 1.50;\n  --heading-weight: 700;")
+    assert text.contains("  --line-height: 1.50;\n  --heading-weight: 600;")
     assert text.contains("  --ease: cubic-bezier(0.30, 0.70, 0.20, 1.00);")
     assert text.contains("  --ease: steps(3, end);")
     assert text.contains("  --shadow-card: 0 1px 6px rgb(0 0 0 / 30%);")
@@ -42,10 +42,10 @@ test "writes sizes, movement and shadows" {
 
 test "names the fonts and finds every font file and its licence" {
     let text = css()
-    assert text.contains("  --font-text: \"Archivo\", system-ui, sans-serif;")
+    assert text.contains("  --font-text: \"Inter\", system-ui, sans-serif;")
     assert text.contains("  --font-code: \"JetBrains Mono\", ui-monospace, monospace;")
-    assert text.contains("[data-theme=\"plasma\"]:lang(cs)")
-    assert text.contains("[data-theme=\"plasma\"] [data-font=\"spare\"] {\n  font-family: \"Nunito\"")
+    // No theme needs a spare font at the moment.
+    assert !text.contains("[data-font=\"spare\"]")
     provide { std.sys.Host } {
         for t in theme.all() {
             let f = t.design.fonts.clone()
