@@ -12,7 +12,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 cd "$1"
 
 # The packages of this repository that go to the app. Their version is the commit of this checkout.
-packages_here="theme controls"
+packages_here="theme controls signin"
 # The Blood release that `ui` belongs to, and its commit. Change both together.
 version=0.0.26
 commit=5e39bf1df33b6f948a10ad29dc8060682bf0233d

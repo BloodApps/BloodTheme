@@ -1,0 +1,111 @@
+/// The browser page shown when the browser comes back from a sign-in: `signin.page` returns its HTML.
+///
+/// The page is in German and English, dark or light as the browser asks, and flat. It loads nothing
+/// and takes nothing from the request: its style and drawing are inside it.
+namespace signin
+
+/// What the page shows.
+pub struct Page {
+    /// Name of the app as people read it, such as `"BloodExample"`. Plain text, not HTML.
+    pub app: str
+    /// Id of the theme, such as `"vein"`. An unknown id leads to Vein, as with `theme.find`.
+    pub theme: str
+    /// Whether the sign-in worked.
+    pub worked: bool
+    /// The app's own drawing as the source of one SVG file, with
+    /// `xmlns="http://www.w3.org/2000/svg"` on its root, or the browser cannot show it. The browser
+    /// draws it as a picture: scripts in it do not run and it cannot load anything. `.None` or an
+    /// empty text gives the default drawing. With a drawing of its own, the page adds a small sign
+    /// for success or failure above the heading.
+    pub drawing: Option<str> = .None
+}
+
+/// The whole HTML document of the page. Send it with `Content-Type: text/html; charset=utf-8`.
+///
+/// ```blood
+/// let html = signin.page(app: "BloodExample", theme: settings.theme, worked: true)
+/// ```
+pub fn page(p: signin.Page) -> str {
+    let t = theme.find(p.theme)
+    let d = t.design.clone()
+    let app = escape(p.app)
+    let (title, line, en_title, en_line) = if p.worked {
+        ("Anmeldung angekommen", "Du kannst dieses Fenster schliessen und in $app weitermachen.",
+            "Sign-in received", "You can close this window and carry on in $app.")
+    } else {
+        ("Anmeldung nicht geklappt", "Schliess dieses Fenster und versuche es in $app noch einmal.",
+            "Sign-in did not work", "Close this window and try again in $app.")
+    }
+    let sign = status_sign(p.worked, d.corners.round)
+    // The app's drawing goes in as a picture in a `data:` address: its Base64 text cannot end the
+    // attribute, and a picture runs no script.
+    let (art, small_sign) = if p.drawing is .Some(svg) && !svg.trim().is_empty() {
+        let data = std.enc.base64_str(std.bytes.of_str(svg).view_of(), .Standard)
+        ("<img class=\"art\" alt=\"\" src=\"data:image/svg+xml;base64,$data\">", sign)
+    } else {
+        ("<div class=\"art\">$sign</div>", "")
+    }
+    let name_font = theme.heading_font(d.fonts, p.app)
+    let big = theme.heading_font(d.fonts, "$title $en_title")
+    let small = theme.small_heading_font(d.fonts, en_title)
+    let text = font(d.fonts.text)
+    std.text.join([
+        "<!doctype html><html lang=\"de\"><head><meta charset=\"utf-8\">",
+        // Nothing but the style and pictures inside the page, also if a later change forgets this.
+        "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'\">",
+        // The address of this page can hold the code of the sign-in.
+        "<meta name=\"referrer\" content=\"no-referrer\">",
+        "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">",
+        // Without this the browser asks the server for /favicon.ico.
+        "<link rel=\"icon\" href=\"data:,\">",
+        "<title>$title · $app</title><style>",
+        ":root{color-scheme:dark light;${colours(t.dark)}}",
+        "@media (prefers-color-scheme:light){:root{${colours(t.light)}}}",
+        "body{margin:0;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--text);",
+        "font:${d.text_size.large}px/${d.line_height}% $text;overflow-wrap:anywhere}",
+        "header{padding:${d.space.l}px ${d.space.xl}px;font:${name_font.weight} ${d.text_size.h2}px/1.2 ${font(name_font)}}",
+        "header b{color:var(--accent)}",
+        "main{flex:1;display:flex;flex-wrap:wrap;align-content:center;align-items:center;justify-content:center;",
+        "gap:${d.space.xl}px 64px;padding:${d.space.l}px ${d.space.xl}px 96px}",
+        ".art{width:min(220px,50vw);max-height:280px;object-fit:contain}.art svg{display:block}",
+        "svg{width:100%;height:auto}.back{fill:var(--bad)}.ok .back{fill:var(--ok)}",
+        ".mark{fill:none;stroke:var(--bg);stroke-width:16;stroke-linecap:round;stroke-linejoin:round}",
+        ".words{width:29em;max-width:100%}.words>svg{width:48px;margin-bottom:${d.space.m}px}",
+        "h1{margin:0 0 ${d.space.s}px;font:${big.weight} ${d.text_size.h1}px/1.15 ${font(big)}}p{margin:0}",
+        "section{margin-top:${d.space.xl}px;padding-top:${d.space.l}px;border-top:${d.line_width}px solid var(--line);color:var(--quiet)}",
+        "h2{margin:0 0 ${d.space.xs}px;font:${small.weight} ${d.text_size.h3}px/1.2 ${font(small)};color:var(--text)}",
+        "@media (max-width:480px){header{padding:${d.space.m}px ${d.space.l}px}",
+        "main{justify-content:flex-start;align-content:flex-start;padding:${d.space.xl}px ${d.space.l}px}.art{width:min(160px,45vw)}}",
+        "</style></head><body><header>$app<b>.</b></header><main>",
+        art,
+        "<div class=\"words\">$small_sign<h1>$title</h1><p>$line</p>",
+        "<section lang=\"en\"><h2>$en_title</h2><p>$en_line</p></section></div></main></body></html>",
+    ], "")
+}
+
+/// Text as HTML writes it, in an element or in a quoted attribute.
+priv fn escape(text: str) -> str {
+    text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;")
+}
+
+/// A check or a cross on a flat shape, round or square as the theme's round buttons are.
+priv fn status_sign(worked: bool, round: u32) -> str {
+    let (kind, mark) = if worked { ("ok", "M56 104l30 30 58-64") } else { ("bad", "M66 66l68 68M134 66l-68 68") }
+    // The shape is 200 wide: 100 makes a circle, and a theme's small radius grows with it.
+    let corner = std.num.min(round, 25) * 4
+    "<svg class=\"$kind\" viewBox=\"0 0 200 200\" aria-hidden=\"true\"><rect class=\"back\" width=\"200\" height=\"200\" rx=\"$corner\"/><path class=\"mark\" d=\"$mark\"/></svg>"
+}
+
+/// A font family of the theme, with the system font to use where it is not installed.
+priv fn font(f: theme.Font) -> str {
+    let system = if f.system == "monospace" { "ui-monospace,monospace" } else { "system-ui,sans-serif" }
+    "\"${f.family}\",$system"
+}
+
+/// The colours of one mode as CSS variables.
+priv fn colours(p: theme.Palette) -> str {
+    std.text.join([
+        "--bg:${theme.hex(p.bg)};--text:${theme.hex(p.text)};--quiet:${theme.hex(p.quiet)};--line:${theme.hex(p.line)};",
+        "--accent:${theme.hex(p.accent_text)};--ok:${theme.hex(p.ok)};--bad:${theme.hex(p.bad)}",
+    ], "")
+}
