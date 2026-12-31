@@ -40,7 +40,7 @@ Set `SignInButton.state`:
 
 Both ignore a press while disabled and are then left out by Tab. A screen reader hears that they are dimmed.
 
-Claude [allows only size and light or dark to change](https://platform.claude.com/docs/en/manage-claude/oauth-apps/buttons), so its button has no waiting or disabled look. If you disable it, say nearby why it does nothing, or leave it out. The line below a waiting button makes the control higher.
+Claude [allows only size and light or dark to change](https://platform.claude.com/docs/en/manage-claude/oauth-apps/buttons), so its button has no waiting or disabled look. If you disable it, say nearby why it does nothing, or leave it out. The line below a waiting button makes the control higher. It does not wrap: a line longer than the button makes the control wider and moves the button, so keep the words short.
 
 ## Words and languages
 
@@ -84,7 +84,7 @@ The Claude colours and sizes are those of its page. GitHub publishes no button, 
 
 ## Keyboard and screen readers
 
-Tab reaches the button, and Enter or Space press it. With the keyboard it gets a ring in the colour of its words. The ring also shows while the mouse holds the button down.
+Tab reaches the button, and Enter or Space press it. With the keyboard it gets a ring in the colour of its words. The ring also shows while the mouse holds the button down. That differs from Claude's page, which shows it for the keyboard only; `ui` cannot tell the two apart.
 
 A screen reader hears the words and "button". The logo is only a picture. `ui` has no screen reader support on Linux yet, see [What `ui` lacks](window.md#what-ui-lacks).
 
