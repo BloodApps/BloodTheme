@@ -168,13 +168,13 @@ let choices = [
 controls.choice_menu(mut v, "format", "Format", choices, look, at, window) { move action => .Format { action } }
 ```
 
-It works like the menu of the filter bar below: the app keeps whether it is open, takes `at` from `ui.Scene.rect_of` of the button that opened it and moves the keyboard.
+It works like the menu of the filter bar above: the app keeps whether it is open, takes `at` from `ui.Scene.rect_of` of the button that opened it and moves the keyboard.
 
 | Part | What it does |
 |---|---|
 | `controls.Choice` | one line: a `label`, `on` (`.Some(true)` for the one in use, `.Some(false)` for another one, `.None` for a line that is no choice) and a `sign` at its end |
 | `controls.ChoiceAction` | what the user wants: `.Pick`, `.Close`, and `.Step` to move the keyboard |
-| `controls.choice_item_id`, `controls.choice_list_id` | the `ui` ids of a line and of the list, as for the filter menu below |
+| `controls.choice_item_id`, `controls.choice_list_id` | the `ui` ids of a line and of the list, as for the filter menu above |
 
 ### Signs
 
