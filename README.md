@@ -275,6 +275,15 @@ Each sends what the user wants (`controls.QuestionAction` and so on) and has wor
 | `controls.flowchart` | the steps of an automation joined by lines, with branches (`controls.FlowStep`) |
 | `controls.automation_sentence` | a rule as a sentence whose parts are buttons (`controls.SentencePart`) |
 
+### Assistant and setup
+
+| Name | What it is |
+| --- | --- |
+| `controls.agent_screen` | what an assistant is doing, with take over and stop (`controls.AgentScreen`) |
+| `controls.agent_avatar` | a picture made from a name, with its state (`controls.AvatarState`) |
+| `controls.credential_setup` | connecting a service with a key, which is never drawn (`controls.Credential`) |
+| `controls.fine_tune_card` | settings turned up and down, apply and reset (`controls.Tuning`) |
+
 ## With Blood's window library
 
 The package holds only values and does not depend on `ui`. [`example/`](example/example.blood) shows how to turn a palette into a `ui.Style` for a button, a panel and a text:

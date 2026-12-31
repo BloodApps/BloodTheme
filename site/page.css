@@ -131,3 +131,6 @@ th, td { padding: var(--space-xs) var(--space-s) var(--space-xs) 0; border-botto
 .flow .row { justify-content: center; }
 .step, .branch { border: 1px solid var(--line); border-radius: var(--radius-small); padding: var(--space-s); display: flex; flex-direction: column; }
 .flow i { width: 1px; height: 1rem; background: var(--quiet); align-self: center; }
+.avatar { width: 36px; height: 36px; padding: 5px; border-radius: 50%; background: var(--raised); fill: var(--accent-text); }
+.screen { display: flex; flex-direction: column; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-small); padding: var(--space-s); }
+progress { flex: 1; min-width: 0; accent-color: var(--accent); }

@@ -1,0 +1,110 @@
+/// An assistant's screen, its key and its settings as an app uses them, without a window.
+namespace controls
+
+@derive(Copy)
+priv enum SetupMsg {
+    Screen { action: controls.ScreenAction },
+    Key { action: controls.CredentialAction },
+    Tune { action: controls.TuneAction },
+}
+
+priv struct Setup {
+    look: controls.Look = controls.Look.of(theme.find("vein"), false)
+    width: f32 = 420.0
+    pasted: bool = false
+    length: u64 = 2
+    got: Vec<str> = []
+}
+
+priv fn draw_setup(s: Setup, mut v: ui.View<SetupMsg>) {
+    v.scroll("root", ui.Box { w: .Fill, h: .Fill, gap: 8.0 }) { mut v =>
+        let screen = controls.AgentScreen { name: "Helper", doing: "Filling in the form of the print shop", log: ["Opened the page", "Read the prices"], working: true }
+        controls.agent_screen(mut v, "screen", screen, controls.ScreenWords {}, s.look, s.width) { move action => .Screen { action } }
+        let key = controls.Credential { service: "Example", steps: ["Open the settings of your account", "Make a new key and copy it"], ending: if s.pasted { "a1b2" } else { "" } }
+        controls.credential_setup(mut v, "key", key, controls.CredentialWords {}, s.look, s.width) { move action => .Key { action } }
+        let settings: Vec<controls.Tuning> = [controls.Tuning { label: "Length", value: s.length, steps: 4 }, controls.Tuning { label: "Warmth", value: 0, shown: "Plain" }]
+        controls.fine_tune_card(mut v, "tune", "Fine-tune", settings, controls.TuneWords {}, s.look, s.width) { move action => .Tune { action } }
+    }
+}
+
+priv fn on_setup(mut s: Setup, move msg: SetupMsg, move cmds: ui.Cmds<SetupMsg>) -> ui.Cmds<SetupMsg> {
+    match move msg {
+        .Screen { action } => s.got.push(if action == .Stop { "stop" } else { "take over" }),
+        .Key { action } => match action {
+            .Paste => s.pasted = true,
+            .Save => s.got.push("save"),
+            .Remove => s.got.push("remove"),
+            .OpenPage => s.got.push("open"),
+        },
+        .Tune { action } => match action {
+            .Change { setting, up } => if setting == 0 { s.length = if up { s.length + 1 } else { s.length - 1 } },
+            .Apply => s.got.push("apply"),
+            .Reset => s.got.push("reset"),
+        },
+    }
+    move cmds
+}
+
+priv struct SetupShown {
+    w: ui.Scene<SetupMsg>
+    sh: ui.FakeShell
+}
+
+priv fn open_setup(mut s: Setup) -> SetupShown {
+    let c = SetupShown { w: ui.Scene.open<SetupMsg>(1024, 600.0, 1400.0), sh: ui.FakeShell {} }
+    c.turn(mut s)
+    c
+}
+
+priv fn SetupShown.turn(mut c: SetupShown, mut s: Setup) {
+    for _i in 0..3u64 {
+        c.w.invalidate()
+        let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, draw_setup)
+    }
+}
+
+priv fn SetupShown.press(mut c: SetupShown, mut s: Setup, id: ui.Id) {
+    let .Some(r) = c.w.rect_of(id) else { assert false; return }
+    let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    for ev in [ui.Input.Move { x, y }, ui.Input.Down { x, y }, ui.Input.Up { x, y }] {
+        c.w.input_with(mut s, ev, draw_setup, on_setup)
+        c.turn(mut s)
+    }
+}
+
+priv fn setup_root() -> ui.Id { ui.Id.root().child("root") }
+
+test "a key can be saved only once one is pasted" {
+    let s = Setup {}
+    let c = open_setup(mut s)
+    let save = controls.credential_button_id(setup_root(), "key", "save")
+    assert c.w.rect_of(save) is .None
+    c.press(mut s, controls.credential_button_id(setup_root(), "key", "paste"))
+    c.press(mut s, save)
+    assert s.got == ["save"]
+}
+
+test "settings are turned up and down, and the assistant can be stopped" {
+    let s = Setup {}
+    let c = open_setup(mut s)
+    c.press(mut s, controls.tune_step_id(setup_root(), "tune", 0, true))
+    assert s.length == 3
+    c.press(mut s, controls.screen_button_id(setup_root(), "screen", "stop"))
+    assert s.got == ["stop"]
+}
+
+test "the same name gives the same picture" {
+    assert avatar_seed("Helper") == avatar_seed("Helper")
+    assert avatar_seed("Helper") != avatar_seed("Helpers")
+}
+
+test "in every theme, wide and on a phone, screen, key and settings stay inside" {
+    for t in theme.all() {
+        for width in [288.0f32, 560.0] {
+            let s = Setup { look: controls.Look.of(t, false), pasted: true, width }
+            let c = open_setup(mut s)
+            let found = ui.lint_layout(c.w, ui.LayoutLintConfig {})
+            assert found.is_empty()
+        }
+    }
+}
