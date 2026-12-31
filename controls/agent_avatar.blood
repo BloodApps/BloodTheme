@@ -25,32 +25,50 @@ fn avatar_seed(name: str) -> u64 {
     seed
 }
 
-/// The picture: a grid of five by five squares, mirrored left to right. It is only a picture: give the
-/// part around it the name.
+/// The picture: a grid of five by five squares, mirrored left to right, `AVATAR_SIZE` wide. It is only
+/// a picture: give the part around it the name.
 pub fn agent_avatar<Msg>(mut v: ui.View<Msg>, key: str, name: str, state: controls.AvatarState, look: controls.Look) {
+    agent_avatar_sized(mut v, key, name, state, AVATAR_SIZE, look)
+}
+
+// The dot of a waiting assistant in a picture `size` wide: centre and width. It sits at the top right.
+fn avatar_badge(size: f32) -> (f32, f32, f32) {
+    let wide = std.f32.min(std.f32.max(std.f32.ceil(size * 0.16), 6.0), 12.0)
+    (size * 0.83, size * 0.17, wide)
+}
+
+/// `agent_avatar` with a side of `size` points, for example 28 in a list or 104 on a page about the
+/// assistant.
+pub fn agent_avatar_sized<Msg>(mut v: ui.View<Msg>, key: str, name: str, state: controls.AvatarState, size: f32, look: controls.Look) {
     let p = look.p
     let seed = avatar_seed(name)
     let tone = ink(p.accent_text)
     let ground = ink(p.raised)
     let quiet = ink(p.quiet)
+    let around = ink(p.panel)
+    let waiting = ink(p.warn)
     let still = look.less_motion
-    v.canvas(key, ui.Size { w: AVATAR_SIZE, h: AVATAR_SIZE }) { mut c, _t =>
-        c.line(ui.canvas.Pt.new(0.0, 18.0), ui.canvas.Pt.new(AVATAR_SIZE, 18.0), ui.canvas.StrokeStyle { width: AVATAR_SIZE, ink: ground })
+    v.canvas(key, ui.Size { w: size, h: size }) { mut c, _t =>
+        let k = size / AVATAR_SIZE
+        c.line(ui.canvas.Pt.new(0.0, size / 2.0), ui.canvas.Pt.new(size, size / 2.0), ui.canvas.StrokeStyle { width: size, ink: ground })
         for row in 0..5u64 {
             for column in 0..3u64 {
                 if (seed >> (row * 3 + column)) & 1 == 0 { continue }
-                let y = 7.0 + 5.0 * row.to_f32()
+                let y = (7.0 + 5.0 * row.to_f32()) * k
                 for x in [5.5 + 5.0 * column.to_f32(), 5.5 + 5.0 * (4 - column).to_f32()] {
-                    c.line(ui.canvas.Pt.new(x, y), ui.canvas.Pt.new(x + 5.0, y), ui.canvas.StrokeStyle { width: 5.0, ink: tone })
+                    c.line(ui.canvas.Pt.new(x * k, y), ui.canvas.Pt.new((x + 5.0) * k, y), ui.canvas.StrokeStyle { width: 5.0 * k, ink: tone })
                 }
             }
         }
         // The state has a shape of its own: an arc turns while it works, a dot waits.
         if state == .Working {
             let drift: ui.canvas.Drift = if still { .Still } else { .Spin { rad_per_s: 6.0 } }
-            c.arc(ui.canvas.Pt.new(30.0, 30.0), 4.0, 0.0, 4.4, ui.canvas.StrokeStyle { width: 2.0, ink: quiet, drift })
+            c.arc(ui.canvas.Pt.new(30.0 * k, 30.0 * k), 4.0 * k, 0.0, 4.4, ui.canvas.StrokeStyle { width: 2.0 * k, ink: quiet, drift })
         } else if state == .Waiting {
-            c.arc(ui.canvas.Pt.new(30.0, 30.0), 2.0, 0.0, std.f32.PI * 2.0, ui.canvas.StrokeStyle { width: 4.0, ink: quiet })
+            let (x, y, wide) = avatar_badge(size)
+            // A ring in the colour of the card keeps the dot apart from the pattern.
+            c.arc(ui.canvas.Pt.new(x, y), wide / 4.0 + 1.0, 0.0, std.f32.PI * 2.0, ui.canvas.StrokeStyle { width: wide / 2.0 + 2.0, ink: around })
+            c.arc(ui.canvas.Pt.new(x, y), wide / 4.0, 0.0, std.f32.PI * 2.0, ui.canvas.StrokeStyle { width: wide / 2.0, ink: waiting })
         }
     }
     v.decorative()

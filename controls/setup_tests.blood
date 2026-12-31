@@ -98,6 +98,15 @@ test "the same name gives the same picture" {
     assert avatar_seed("Helper") != avatar_seed("Helpers")
 }
 
+test "a waiting assistant has its dot inside the picture at every size" {
+    for size in [28.0f32, 36.0, 44.0, 104.0] {
+        let (x, y, wide) = avatar_badge(size)
+        assert wide >= 6.0 && wide <= 12.0
+        assert x > size / 2.0 && x + wide / 2.0 <= size
+        assert y < size / 2.0 && y - wide / 2.0 >= -1.0
+    }
+}
+
 test "in every theme, wide and on a phone, screen, key and settings stay inside" {
     for t in theme.all() {
         for width in [288.0f32, 560.0] {
