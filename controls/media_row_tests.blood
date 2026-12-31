@@ -212,6 +212,36 @@ test "a narrow row whose format can be chosen shows that button in place of the 
     assert s.got.len() == 1 && s.got[0] == controls.RowAction.Format
 }
 
+test "with a word for deleting, every row has a bin after the link, in every width" {
+    for wide in [MEDIA_ROW_MIN_WIDTH, MEDIA_ROW_NARROW, MEDIA_ROW_WIDE] {
+        let s = table(.Ready)
+        s.words = controls.RowWords { delete: .Some("Delete") }
+        s.wide = wide
+        s.m.link = true
+        let c = open_rows(s)
+        // Before the keyboard moves: the focus ring may reach past a row that fills the window.
+        let report = ""
+        for f in ui.lint_layout(c.w, ui.LayoutLintConfig {}) { report.push("$wide ${f.rule.slug()}: ${f.detail}; ") }
+        assert report == ""
+        let scope = ui.Id.root().child("list")
+        for _i in 0..3u64 { let _ = c.tab(mut s) }
+        assert c.w.focused() == controls.media_delete_id(scope, "row")
+        assert c.said() == "Delete: Paper Boats, button"
+        c.key(mut s, .Enter)
+        assert s.got.len() == 1 && s.got[0] == controls.RowAction.Delete
+        if wide >= MEDIA_ROW_NARROW {
+            let head = place(c, ["head", "cells", "link"])
+            let below = place(c, ["row", "cells", "link"])
+            assert head.x == below.x
+        }
+    }
+}
+
+test "without a word for deleting there is no bin" {
+    let c = open_rows(table(.Ready))
+    assert !c.tells("Delete: Paper Boats")
+}
+
 test "a screen reader hears which number is the length and which the size" {
     let s = table(.Ready)
     let c = open_rows(s)

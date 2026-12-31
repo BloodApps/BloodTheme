@@ -19,6 +19,7 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 - The package `signin`, which makes the page the browser shows after a sign-in, in the app's name and theme, in German and English, dark or light. `ui.sh` brings it to apps. [How to use it](docs/signin-page.md).
 - The package `controls` with a music player bar in the look of every theme. `ui.sh` brings it to apps.
 - Rows for a list of songs in `controls`, with a button to play, pause or download, the source, format, length, size and a link. New signs for download, link and three sources.
+- A bin at the end of a list row, for apps that let the user delete from a list.
 - A filter bar in `controls`, with a search field, menus and switches, for above a list.
 - A narrow layout for phones. Below 520 points a list row stands in two lines and the column heads are left out, and below 520 points the filter bar puts its chips into two or three columns.
 - A switch of the filter bar that is on has a check, so that colour is not the only sign of it.
