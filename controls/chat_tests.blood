@@ -1,0 +1,109 @@
+/// Chatting with an assistant as an app uses it, without a window.
+namespace controls
+
+priv enum TalkMsg {
+    Prompt { action: controls.PromptAction },
+    Chat { action: controls.ChatAction },
+    Source { chunk: u64 },
+    Marked { action: u64 },
+}
+
+priv struct Talk {
+    look: controls.Look = controls.Look.of(theme.find("vein"), false)
+    width: f32 = 420.0
+    draft: str = ""
+    tab: u64 = 0
+    got: Vec<str> = []
+}
+
+priv fn draw_talk(s: Talk, mut v: ui.View<TalkMsg>) {
+    v.scroll("root", ui.Box { w: .Fill, h: .Fill, gap: 8.0 }) { mut v =>
+        let messages: Vec<controls.ChatMessage> = [
+            controls.ChatMessage { text: "Compare this song with last summer", mine: true },
+            controls.ChatMessage { text: "It is up by 12 percent, with stronger weekends than a year ago.", note: "Thought for 4 seconds" },
+        ]
+        controls.chat(mut v, "chat", controls.Chat { tabs: ["Sales", "A chat with a rather long name"], tab: s.tab, messages }, controls.ChatWords {}, s.look, s.width, 240.0) { move action => .Chat { action } }
+        let prompt = controls.Prompt { text: s.draft.clone(), attached: ["charts.csv"], suggestions: ["@Sales history"], model: "Fast", dictate: true }
+        controls.prompt_bar(mut v, "ask", prompt, controls.PromptWords {}, s.look, s.width) { move action => .Prompt { action } }
+        let chunks: Vec<controls.ContextChunk> = [controls.ContextChunk { title: "Vendor rule", text: "A certificate has to be checked before a new supplier can be added.", source: "Onboarding.pdf", info: "290 characters" }]
+        controls.context_cards(mut v, "found", chunks, s.look, s.width) { chunk => .Source { chunk } }
+        controls.selection_actions(mut v, "marked", "a rather long marked piece of text that does not fit into one line of the card", ["Explain", "Shorten"], s.look, s.width) { action => .Marked { action } }
+    }
+}
+
+priv fn on_talk(mut s: Talk, move msg: TalkMsg, move cmds: ui.Cmds<TalkMsg>) -> ui.Cmds<TalkMsg> {
+    match move msg {
+        .Prompt { action } => match action {
+            .Text { text } => s.draft = text.clone(),
+            .Send => s.got.push("send"),
+            .Remove { attached } => s.got.push("remove $attached"),
+            .Suggestion { suggestion } => s.got.push("suggestion $suggestion"),
+            .ChooseModel => s.got.push("model"),
+            .Dictate => s.got.push("dictate"),
+            .Stop => s.got.push("stop"),
+        },
+        .Chat { action } => match action { .Tab { tab } => s.tab = tab },
+        .Source { chunk } => s.got.push("source $chunk"),
+        .Marked { action } => s.got.push("marked $action"),
+    }
+    move cmds
+}
+
+priv struct TalkShown {
+    w: ui.Scene<TalkMsg>
+    sh: ui.FakeShell
+}
+
+priv fn open_talk(mut s: Talk) -> TalkShown {
+    let c = TalkShown { w: ui.Scene.open<TalkMsg>(1024, 600.0, 1400.0), sh: ui.FakeShell {} }
+    c.turn(mut s)
+    c
+}
+
+priv fn TalkShown.turn(mut c: TalkShown, mut s: Talk) {
+    for _i in 0..3u64 {
+        c.w.invalidate()
+        let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, draw_talk)
+    }
+}
+
+priv fn TalkShown.press(mut c: TalkShown, mut s: Talk, id: ui.Id) {
+    let .Some(r) = c.w.rect_of(id) else { assert false; return }
+    let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    for ev in [ui.Input.Move { x, y }, ui.Input.Down { x, y }, ui.Input.Up { x, y }] {
+        c.w.input_with(mut s, ev, draw_talk, on_talk)
+        c.turn(mut s)
+    }
+}
+
+priv fn talk_root() -> ui.Id { ui.Id.root().child("root") }
+
+test "send is there once something is typed or attached, and says so" {
+    let s = Talk {}
+    let c = open_talk(mut s)
+    c.press(mut s, controls.prompt_button_id(talk_root(), "ask", "send"))
+    c.press(mut s, controls.prompt_button_id(talk_root(), "ask", "model"))
+    c.press(mut s, controls.prompt_button_id(talk_root(), "ask", "dictate"))
+    assert s.got == ["send", "model", "dictate"]
+}
+
+test "tabs, sources and actions say which one was pressed" {
+    let s = Talk {}
+    let c = open_talk(mut s)
+    c.press(mut s, controls.chat_tab_id(talk_root(), "chat", 1))
+    assert s.tab == 1
+    c.press(mut s, controls.context_source_id(talk_root(), "found", 0))
+    c.press(mut s, controls.selection_action_id(talk_root(), "marked", 1))
+    assert s.got == ["source 0", "marked 1"]
+}
+
+test "in every theme, wide and on a phone, the chat stays inside and its texts fit" {
+    for t in theme.all() {
+        for width in [288.0f32, 560.0] {
+            let s = Talk { look: controls.Look.of(t, false), width }
+            let c = open_talk(mut s)
+            let found = ui.lint_layout(c.w, ui.LayoutLintConfig {})
+            assert found.is_empty()
+        }
+    }
+}

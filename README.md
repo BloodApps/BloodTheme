@@ -243,6 +243,15 @@ Each sends what the user wants (`controls.QuestionAction` and so on) and has wor
 | `controls.task_plan` | a plan to approve, which then shows how it runs and may ask before it goes on (`controls.TaskPlan`) |
 | `controls.code_block` | code with line numbers, added and removed lines and a button to copy (`controls.CodeBlock`) |
 
+### Chat and input
+
+| Name | What it is |
+| --- | --- |
+| `controls.chat` | tabs and the messages, the user's on the right (`controls.Chat`) |
+| `controls.prompt_bar` | the field to ask, with attachments, suggestions, model, dictation, send and stop (`controls.Prompt`) |
+| `controls.context_cards` | pieces of looked-up knowledge with their sources (`controls.ContextChunk`) |
+| `controls.selection_actions` | the start of a marked text and a button for each action |
+
 ## With Blood's window library
 
 The package holds only values and does not depend on `ui`. [`example/`](example/example.blood) shows how to turn a palette into a `ui.Style` for a button, a panel and a text:

@@ -1,0 +1,121 @@
+/// The field to ask an assistant something: what is attached, suggestions while an "@" or "/" is
+/// typed, the model and the button to send.
+///
+/// It only draws and says what the user wants. The app keeps the text, chooses the suggestions and
+/// opens the list of models (`controls.choice_menu`).
+///
+/// ```blood
+/// let prompt = controls.Prompt { text: s.draft.clone(), model: "Fast" }
+/// controls.prompt_bar(mut v, "ask", prompt, controls.PromptWords {}, look, width) { move action => .Prompt { action } }
+/// ```
+// Behaviour and design after the component of the same name in Beautiful UI
+// (https://www.beautifului.dev/), MIT License, Copyright (c) 2026 Shane Levine.
+// Written anew in Blood; see beautiful_ui_LICENSE-MIT.txt.
+namespace controls
+
+/// What the bar shows.
+pub struct Prompt {
+    pub text: str = "",
+    /// What is attached, by name.
+    pub attached: Vec<str> = [],
+    /// Lines to choose from, above the field, such as sources after "@" or commands after "/".
+    pub suggestions: Vec<str> = [],
+    /// The name of the model. Empty: no button for it.
+    pub model: str = "",
+    /// Whether the app can take dictation.
+    pub dictate: bool = false,
+    /// While an answer is on its way, the button stops it.
+    pub busy: bool = false,
+}
+
+/// What the user wants.
+@derive(Eq, Show)
+pub enum PromptAction {
+    /// The field has this text now.
+    Text { text: str },
+    Send,
+    Stop,
+    Remove { attached: u64 },
+    Suggestion { suggestion: u64 },
+    ChooseModel,
+    Dictate,
+}
+
+/// The words, for an app in another language.
+pub struct PromptWords {
+    pub ask: str = "Ask anything"
+    pub send: str = "Send"
+    pub stop: str = "Stop"
+    pub remove: str = "Remove"
+    pub model: str = "Model"
+    pub dictate: str = "Dictate"
+}
+
+/// The `ui` id of a button of the bar `key`: "send", "model" or "dictate".
+pub fn prompt_button_id(scope: ui.Id, key: str, name: str) -> ui.Id { scope.child(key).child("foot").child(name).child("action") }
+
+/// The `ui` id of the field.
+pub fn prompt_field_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("field") }
+
+/// The bar, `width` points wide. "Send" is there once something is typed or attached.
+pub fn prompt_bar<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    prompt: controls.Prompt,
+    words: controls.PromptWords,
+    look: controls.Look,
+    width: f32,
+    send: |move controls.PromptAction| -> Msg,
+) {
+    let p = look.p
+    let inner = card_inner(look, width)
+    let gap = look.d.space.s.to_f32()
+    let high = look.d.control_height.to_f32()
+    let body = font(look.text, look.d.text_size.body, 1.3)
+    let small = font(look.text, look.d.text_size.small, 1.3)
+    let ready = !prompt.text.trim().is_empty() || !prompt.attached.is_empty()
+    let style = card_style(mut v, look)
+    v.col(key, ui.Box { w: .Fixed(width), h: .Hug, gap, pad: ui.Insets.all(look.d.space.m.to_f32() + look.d.line_width.to_f32()), style }) { mut v =>
+        for i in 0..prompt.suggestions.len() {
+            card_line(mut v, "suggestion$i", prompt.suggestions[i], look, inner, send(.Suggestion { suggestion: i }))
+        }
+        // One line each, so that long names fit on a narrow bar.
+        for i in 0..prompt.attached.len() {
+            v.row("attached$i", ui.Box { w: .Fixed(inner), h: .Fixed(high), gap, align: .Center }) { mut v =>
+                let room = std.f32.max(inner - high - gap, 1.0)
+                let wide = std.f32.min(std.f32.ceil(v.measure_text(prompt.attached[i], small)) + 1.0, room)
+                write_cut(mut v, "name", prompt.attached[i], small, p.accent_text, wide)
+                flat_button(mut v, "remove", "${words.remove}: ${prompt.attached[i]}", .Sign { sign: .Cross, chosen: false }, look, high, high, send(.Remove { attached: i }))
+            }
+        }
+        let field = v.style(ui.Style {
+            font: body
+            color: .Some(ink(p.text))
+            caret_ink: .Some(ink(p.text))
+            bg: .Some(ink(p.bg))
+            hover_bg: .Some(ink(p.bg))
+            pressed_bg: .Some(ink(p.bg))
+            border: .Some(ink(p.quiet))
+            border_w: look.d.line_width.to_f32()
+            radius: std.f32.min(look.d.corners.small.to_f32(), high / 2.0)
+            pad: ui.Insets.xy(gap, 0.0)
+        })
+        v.field("field", words.ask, prompt.text.clone(), ui.FieldSpec { w: .Fixed(inner), h: .Fixed(high), font: .Some(body), style: field }, |move text| send(.Text { text }))
+        v.describe_label(words.ask)
+        if prompt.text.is_empty() {
+            // What the empty field is for. A screen reader has it as the name of the field.
+            card_text(mut v, "hint", words.ask.clone(), small, p.quiet, inner)
+            v.decorative()
+        }
+        v.row("foot", ui.Box { w: .Fixed(inner), h: .Fixed(high), gap, align: .Center }) { mut v =>
+            if !prompt.model.is_empty() {
+                card_button(mut v, "model", prompt.model.clone(), look, false, inner * 0.45, send(.ChooseModel))
+                v.describe_label("${words.model}: ${prompt.model}")
+            }
+            v.col("space", ui.Box { w: .Fill }) { mut _v => }
+            if prompt.dictate { flat_button(mut v, "dictate", words.dictate.clone(), .Sign { sign: .Microphone, chosen: false }, look, high, high, send(.Dictate)) }
+            if prompt.busy { card_button(mut v, "send", words.stop, look, false, inner * 0.45, send(.Stop)) }
+            else if ready { card_button(mut v, "send", words.send, look, true, inner * 0.45, send(.Send)) }
+        }
+    }
+}

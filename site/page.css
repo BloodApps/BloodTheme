@@ -106,5 +106,8 @@ fieldset { min-width: 0; }
 .code code { color: var(--text); white-space: pre-wrap; }
 .code .added code { color: var(--ok); }
 .code .removed code { color: var(--bad); }
+.bubble { align-self: flex-end; max-width: 80%; color: var(--text); background: var(--raised); border-radius: var(--radius); padding: var(--space-xs) var(--space-m); }
+.attached { color: var(--accent-text); }
+.ask { width: 100%; height: var(--control-height); background: var(--bg); color: var(--text); border: 1px solid var(--quiet); border-radius: var(--radius-small); padding: 0 var(--space-s); font: inherit; }
 @media (max-width: 600px) { .app { grid-template-columns: 1fr; } aside { border-right: 0; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
