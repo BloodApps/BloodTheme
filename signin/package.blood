@@ -1,0 +1,6 @@
+Package {
+    name: "signin"
+    // No access rights: it only writes text. No `ui`: a program without a window can use it.
+    caps: []
+    deps: [Dep { name: "theme" }]
+}

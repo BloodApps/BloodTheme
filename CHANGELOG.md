@@ -11,6 +11,7 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 ### Added
 
 - "Sign in with GitHub" and "Sign in with Claude" buttons in `controls`, in light and dark, with the logo and look of each provider. [How to use them](docs/signin-buttons.md).
+- The package `signin`, which makes the page the browser shows after a sign-in, in the app's name and theme, in German and English, dark or light. `ui.sh` brings it to apps. [How to use it](docs/signin-page.md).
 - The package `controls` with a music player bar in the look of every theme. `ui.sh` brings it to apps.
 - Rows for a list of songs in `controls`, with a button to play, pause or download, the source, format, length, size and a link. New signs for download, link and three sources.
 - A filter bar in `controls`, with a search field, menus and switches, for above a list.
