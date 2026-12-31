@@ -1,0 +1,138 @@
+/// The navigation at the side: a name, groups of places, the chosen one and a button to fold it away.
+///
+/// It only draws and says what the user wants. The app keeps which place is chosen.
+///
+/// ```blood
+/// let groups = [controls.NavGroup { label: "Library", items: [controls.NavItem { label: "All songs", count: "12" }] }]
+/// controls.sidebar_nav(mut v, "nav", "BloodExample", groups, s.place, s.folded, controls.NavWords {}, look, height) { move action => .Nav { action } }
+/// ```
+// Behaviour and design after the component of the same name in Beautiful UI
+// (https://www.beautifului.dev/), MIT License, Copyright (c) 2026 Shane Levine.
+// Written anew in Blood; see beautiful_ui_LICENSE-MIT.txt.
+namespace controls
+
+/// One place.
+pub struct NavItem {
+    pub label: str,
+    /// Behind the label, such as how many there are.
+    pub count: str = "",
+}
+
+/// Places under a common word.
+pub struct NavGroup {
+    pub label: str = "",
+    pub items: Vec<controls.NavItem> = [],
+}
+
+/// What the user wants.
+@derive(Copy, Eq, Show)
+pub enum NavAction {
+    /// The place, counted through all groups from 0.
+    Pick { item: u64 },
+    Fold,
+}
+
+/// The words for a screen reader, for an app in another language.
+pub struct NavWords {
+    pub fold: str = "Fold the navigation"
+    pub unfold: str = "Open the navigation"
+}
+
+/// The width of the open navigation.
+pub const NAV_WIDTH: f32 = 220.0
+/// The width of the folded one: the first letters stay.
+pub const NAV_FOLDED_WIDTH: f32 = 56.0
+
+/// The `ui` id of the place `item`.
+pub fn nav_item_id(scope: ui.Id, key: str, item: u64) -> ui.Id { scope.child(key).child("list").child("item$item").child("action") }
+/// The `ui` id of the button that folds.
+pub fn nav_fold_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("head").child("fold").child("action") }
+
+/// The navigation, `height` points high. The places scroll where they do not fit.
+pub fn sidebar_nav<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    name: str,
+    groups: Vec<controls.NavGroup>,
+    chosen: u64,
+    folded: bool,
+    words: controls.NavWords,
+    look: controls.Look,
+    height: f32,
+    send: |move controls.NavAction| -> Msg,
+) {
+    let p = look.p
+    let gap = look.d.space.s.to_f32()
+    let high = look.d.control_height.to_f32()
+    let strong = font(look.strong, look.d.text_size.body, 1.3)
+    let small = font(look.text, look.d.text_size.small, 1.3)
+    let width = if folded { NAV_FOLDED_WIDTH } else { NAV_WIDTH }
+    let inner = width - gap * 2.0
+    let style = v.style(ui.Style { bg: .Some(ink(p.side)) })
+    v.col(key, ui.Box { w: .Fixed(width), h: .Fixed(height), gap, pad: ui.Insets.all(gap), style }) { mut v =>
+        v.row("head", ui.Box { w: .Fixed(inner), h: .Fixed(high), gap, align: .Center }) { mut v =>
+            if !folded {
+                let room = std.f32.max(inner - high - gap, 1.0)
+                let wide = std.f32.min(std.f32.ceil(v.measure_text(name, strong)) + 1.0, room)
+                write_cut(mut v, "name", name, strong, p.side_text, wide)
+                v.describe_heading()
+                v.col("space", ui.Box { w: .Fill }) { mut _v => }
+            }
+            flat_button(mut v, "fold", if folded { words.unfold.clone() } else { words.fold.clone() }, .Sign { sign: if folded { .Right } else { .Left }, chosen: false }, look, high, high, send(.Fold))
+        }
+        v.scroll("list", ui.Box { w: .Fixed(inner), h: .Fixed(std.f32.max(height - high - gap * 3.0, 1.0)), gap: 2.0 }) { mut v =>
+            let at: u64 = 0
+            for g in 0..groups.len() {
+                if !folded && !groups[g].label.is_empty() {
+                    card_text(mut v, "group$g", groups[g].label, small, p.side_quiet, inner)
+                    v.describe_heading()
+                }
+                for i in 0..groups[g].items.len() {
+                    nav_line(mut v, "item$at", groups[g].items[i], chosen == at, folded, look, inner, send(.Pick { item: at }))
+                    at += 1
+                }
+            }
+        }
+    }
+}
+
+priv fn nav_line<Msg>(mut v: ui.View<Msg>, key: str, item: controls.NavItem, chosen: bool, folded: bool, look: controls.Look, width: f32, move msg: Msg) {
+    let p = look.p
+    let high = look.d.control_height.to_f32()
+    let gap = look.d.space.s.to_f32()
+    let text = font(look.text, look.d.text_size.body, 1.3)
+    let small = font(look.code, look.d.text_size.small, 1.3)
+    let colour = if chosen { p.side_text } else { p.side_quiet }
+    let count = item.count.clone()
+    let count_wide = if count.is_empty() || folded { 0.0 } else { std.f32.min(std.f32.ceil(v.measure_text(count, small)) + 1.0, width * 0.35) }
+    let room = std.f32.max(width - count_wide - gap * 3.0, 1.0)
+    // Folded, the first letter stands for the place. A screen reader still has the whole name.
+    let label = if folded { profile_initials(item.label) } else { item.label.clone() }
+    let wide = std.f32.min(std.f32.ceil(v.measure_text(label, text)) + 1.0, room)
+    v.stack(key, ui.Box { w: .Fixed(width), h: .Fixed(high) }) { mut v =>
+        let style = v.style(ui.Style {
+            bg: .Some(ui.Color.clear())
+            hover_bg: .Some(mix(p.side, p.side_text, 0.06))
+            pressed_bg: .Some(mix(p.side, p.side_text, 0.1))
+            border_w: look.d.line_width.to_f32()
+            // The chosen place has a frame, so that colour is not the only sign of it.
+            border: .Some(if chosen { ink(p.side_quiet) } else { ui.Color.clear() })
+            pressed_border: .Some(ink(p.side_text))
+            radius: std.f32.min(look.d.corners.small.to_f32(), high / 2.0)
+            pad: ui.Insets.zero()
+            focus_for: v.scope_id().child("action")
+        })
+        v.button_box("action", "", .Fill, .Fill, style, move msg)
+        v.describe_label(if item.count.is_empty() { item.label.clone() } else { "${item.label}, ${item.count}" })
+        v.describe_switch(chosen)
+        let justify: ui.Justify = if folded { .Center } else { .Start }
+        v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify, gap, pad: ui.Insets.xy(if folded { 0.0 } else { gap }, 0.0) }) { mut v =>
+            v.decorative()
+            write_cut(mut v, "label", label, text, colour, wide)
+            if count_wide > 0.0 {
+                v.col("space", ui.Box { w: .Fill }) { mut _v => }
+                write_cut(mut v, "count", count, small, p.side_quiet, count_wide)
+            }
+        }
+    }
+}
