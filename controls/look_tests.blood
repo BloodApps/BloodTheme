@@ -1,0 +1,8 @@
+/// The shared parts of the cards without a window.
+namespace controls
+
+test "a look takes the shadows of its mode" {
+    let t = theme.find("vein")
+    assert controls.Look.of(t.clone(), false).shadows == t.dark_shadows
+    assert controls.Look.of(t.clone(), true).shadows == t.light_shadows
+}

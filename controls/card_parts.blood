@@ -8,12 +8,18 @@ fn card_inner(look: controls.Look, width: f32) -> f32 {
     std.f32.max(width - (look.d.space.m.to_f32() + look.d.line_width.to_f32()) * 2.0, 1.0)
 }
 
+// Corners and the height of controls are the theme's own and stay as they are, also where the reference
+// these cards follow uses smaller corners and lower rows: 36 points stay easy to hit.
 fn card_style<Msg>(mut v: ui.View<Msg>, look: controls.Look) -> ui.StyleId {
+    let under = look.shadows.card
     v.style(ui.Style {
         bg: .Some(ink(look.p.panel))
         border: .Some(if look.d.card_line { ink(look.p.line) } else { ui.Color.clear() })
         border_w: look.d.line_width.to_f32()
         radius: look.d.corners.medium.to_f32()
+        shadow_blur: under.blur.to_f32()
+        shadow_dy: under.y.to_f32()
+        shadow_alpha: under.alpha.to_f32() / 100.0
     })
 }
 
