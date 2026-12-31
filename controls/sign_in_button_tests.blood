@@ -71,10 +71,10 @@ priv fn door(provider: controls.SignInProvider, state: controls.SignInState, lig
     Door { b: controls.SignInButton { provider, state, light } }
 }
 
-priv fn both() -> [controls.SignInProvider; 2] { [.GitHub, .Claude] }
+priv fn every() -> [controls.SignInProvider; 4] { [.GitHub, .Claude, .Google, .ChatGPT] }
 
 test "a click, Enter and Space say that the button was pressed" {
-    for provider in both() {
+    for provider in every() {
         let s = door(provider, .Ready, true)
         let c = porch(s)
         c.click(mut s)
@@ -87,7 +87,7 @@ test "a click, Enter and Space say that the button was pressed" {
 }
 
 test "while waiting it keeps the keyboard and says Wait, not SignIn" {
-    for provider in both() {
+    for provider in every() {
         let s = door(provider, .Waiting, false)
         let c = porch(s)
         c.key(mut s, .Tab)
@@ -99,7 +99,7 @@ test "while waiting it keeps the keyboard and says Wait, not SignIn" {
 }
 
 test "a disabled button cannot be pressed or reached, and a screen reader hears why it does nothing" {
-    for provider in both() {
+    for provider in every() {
         let s = door(provider, .Disabled, true)
         let c = porch(s)
         c.click(mut s)
@@ -114,7 +114,10 @@ test "a disabled button cannot be pressed or reached, and a screen reader hears 
 }
 
 test "a screen reader hears the words of the button, and nothing about the logo" {
-    let cases: [(controls.SignInProvider, str); 2] = [(.GitHub, "Sign in with GitHub, button"), (.Claude, "Sign in with Claude, button")]
+    let cases: [(controls.SignInProvider, str); 4] = [
+        (.GitHub, "Sign in with GitHub, button"), (.Claude, "Sign in with Claude, button"),
+        (.Google, "Sign in with Google, button"), (.ChatGPT, "Sign in with ChatGPT, button"),
+    ]
     for (provider, wanted) in cases {
         let s = door(provider, .Ready, true)
         let c = porch(s)
@@ -133,6 +136,15 @@ test "while waiting a screen reader hears that too" {
     d.key(mut t, .Tab)
     // The words of the button stay: Claude fixes them.
     assert d.said() == "Sign in with Claude, button, Waiting for Claude"
+    let rest: [(controls.SignInProvider, str); 2] = [
+        (.Google, "Sign in with Google, button, Waiting for Google"), (.ChatGPT, "Sign in with ChatGPT, button, Waiting for ChatGPT"),
+    ]
+    for (provider, wanted) in rest {
+        let u = door(provider, .Waiting, true)
+        let e = porch(u)
+        e.key(mut u, .Tab)
+        assert e.said() == wanted
+    }
 }
 
 test "an app can show German words, and another phrase of Claude" {
@@ -141,6 +153,15 @@ test "an app can show German words, and another phrase of Claude" {
         github_waiting: "Warte auf GitHub"
         claude: .ContinueWith
         claude_waiting: "Warte auf Claude"
+        google: "Mit Google anmelden"
+        chatgpt_language: .German
+    }
+    for (provider, wanted) in [(controls.SignInProvider.Google, "Mit Google anmelden, button"), (.ChatGPT, "Mit ChatGPT anmelden, button")] {
+        let u = door(provider, .Ready, true)
+        u.words = german.clone()
+        let e = porch(u)
+        e.key(mut u, .Tab)
+        assert e.said() == wanted
     }
     let s = door(.GitHub, .Ready, true)
     s.words = german.clone()
@@ -160,6 +181,39 @@ test "Claude allows six phrases, spelled as on its page" {
         (.LogIn, "Log in with Claude"), (.LinkAccount, "Link your Claude account"), (.LinkIdentity, "Link your Claude identity"),
     ]
     for (phrase, wanted) in phrases { assert phrase.text() == wanted }
+}
+
+test "OpenAI's words, in English and in German as it translates them" {
+    let phrases: [(controls.ChatGptPhrase, str, str); 2] = [
+        (.SignIn, "Sign in with ChatGPT", "Mit ChatGPT anmelden"), (.ContinueWith, "Continue with ChatGPT", "Mit ChatGPT fortfahren"),
+    ]
+    for (phrase, english, german) in phrases { assert phrase.text(.English) == english && phrase.text(.German) == german }
+}
+
+test "the Google button has the colours of its page, and dims as its button code does" {
+    let light = button_paint(.Google, .Ready, true)
+    assert light.fill == 0xffffff && light.border == 0x747775 && light.text == 0x1f1f1f
+    let dark = button_paint(.Google, .Ready, false)
+    assert dark.fill == 0x131314 && dark.border == 0x8e918f && dark.text == 0xe3e3e3
+    for mode in [true, false] {
+        let ready = button_paint(.Google, .Ready, mode)
+        assert button_paint(.Google, .Waiting, mode) == ready
+        assert ready.fill_alpha == 1.0 && ready.border_alpha == 1.0 && ready.content_alpha == 1.0
+        assert contrast(ready.text, ready.fill) >= 4.5 && contrast(ready.text, ready.hover) >= 4.5
+        let off = button_paint(.Google, .Disabled, mode)
+        assert off.border_alpha == 0.12 && off.content_alpha == 0.38 && off.fill_alpha < 0.5
+    }
+}
+
+test "the ChatGPT button is white or black, and dims as OpenAI's SDK does" {
+    for mode in [true, false] {
+        let p = button_paint(.ChatGPT, .Ready, mode)
+        assert p.fill == (if mode { 0xffffff } else { 0x000000 }) && p.hover == p.fill
+        assert p.text == (if mode { 0x000000 } else { 0xffffff })
+        assert button_paint(.ChatGPT, .Waiting, mode) == p
+        let off = button_paint(.ChatGPT, .Disabled, mode)
+        assert off.fill == p.fill && off.fill_alpha == 0.6 && off.border_alpha == 0.6 && off.content_alpha == 0.6
+    }
 }
 
 test "the Claude button has the colours of its page, light and dark" {
@@ -190,7 +244,7 @@ test "the GitHub button is black and white, and its words stay readable when dis
 }
 
 test "40 points high at 14 point text, with everything growing alike, and 4 points around for the ring" {
-    for provider in both() {
+    for provider in every() {
         for size in [14.0f32, 21.0, 28.0] {
             let s = door(provider, .Ready, true)
             s.b.size = size
@@ -209,6 +263,137 @@ test "a width of the app is kept, and the button never gets narrower than its co
     assert porch(s).place().w == hugged
 }
 
+test "colours mix channel by channel, for the logo of a see-through button" {
+    assert blend(0x000000, 0xffffff, 0.5) == 0x808080 && blend(0xff0000, 0x0000ff, 0.0) == 0xff0000
+    assert blend(0xffffff, 0x4285f4, 1.0) == 0x4285f4
+}
+
+test "the Google button writes in the face the app loaded, the others never do" {
+    for provider in every() {
+        let b = controls.SignInButton { provider, light: true, google_face: 21u8 }
+        assert words_font(b).face == (if provider == controls.SignInProvider.Google { 21u8 } else { ui.FACE_MEDIUM })
+        assert words_font(controls.SignInButton { provider, light: true }).face == ui.FACE_MEDIUM
+        assert words_font(b).size_pt == 14.0 && std.f32.abs(words_font(b).line_height - 20.0) < 0.01
+    }
+}
+
+priv struct Group {
+    buttons: [controls.SignInButton; 4]
+    words: controls.SignInButtonWords = controls.SignInButtonWords {}
+    room: f32 = 0.0
+    got: Vec<controls.SignInProvider> = []
+}
+
+@derive(Copy)
+priv enum Chosen { One { provider: controls.SignInProvider } }
+
+priv fn group_draw(s: Group, mut v: ui.View<Chosen>) {
+    v.col("page", ui.Box { align: .Start }) { mut v =>
+        controls.sign_in_buttons(mut v, "all", s.buttons, s.words.clone(), s.room) { provider, _ => .One { provider } }
+    }
+}
+
+priv fn group_on(mut s: Group, move msg: Chosen, move cmds: ui.Cmds<Chosen>) -> ui.Cmds<Chosen> {
+    match move msg { .One { provider } => s.got.push(provider) }
+    move cmds
+}
+
+priv fn group(state: controls.SignInState, light: bool) -> Group {
+    Group {
+        buttons: [
+            controls.SignInButton { provider: .Google, light, state },
+            controls.SignInButton { provider: .ChatGPT, light, state },
+            controls.SignInButton { provider: .GitHub, light, state },
+            controls.SignInButton { provider: .Claude, light, state },
+        ]
+    }
+}
+
+priv fn drawn_group(s: Group) -> ui.Scene<Chosen> {
+    let w = ui.Scene.open<Chosen>(64, 1200.0, 600.0)
+    let sh = ui.FakeShell {}
+    for _i in 0..3u64 {
+        w.invalidate()
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, group_draw)
+    }
+    w
+}
+
+// Where the four buttons stand, in the order given.
+priv fn places(w: ui.Scene<Chosen>, s: Group) -> Vec<ui.Rect> {
+    let out: Vec<ui.Rect> = []
+    for i in 0..4u64 {
+        let provider = s.buttons[i].provider
+        for row in 0..4u64 {
+            let id = ui.Id.root().child("page").child("all").child("row$row").child("$provider").child("action")
+            if w.rect_of(id) is .Some(r) { out.push(r) }
+        }
+    }
+    assert out.len() == 4
+    out
+}
+
+test "the buttons of several providers have one size, in every state, language and size, in rows that fit" {
+    for state in [controls.SignInState.Ready, .Waiting, .Disabled] {
+        for light in [true, false] {
+            for german in [true, false] {
+                for (room, across) in [(0.0f32, 4u64), (640.0, 2), (100.0, 1)] {
+                    let s = group(state, light)
+                    s.room = room
+                    // Only one asks to be large: all follow.
+                    s.buttons[2].size = 16.0
+                    if german {
+                        s.words.google = "Mit Google anmelden"
+                        s.words.github = "Mit GitHub anmelden"
+                        s.words.chatgpt_language = .German
+                        s.words.chatgpt = .ContinueWith
+                        s.words.google_waiting = "Warte auf Google"
+                    }
+                    let w = drawn_group(s)
+                    let at_ = places(w, s)
+                    for r in at_ { assert r.w == at_[0].w && r.h == at_[0].h }
+                    assert std.f32.abs(at_[0].h - (16.0 * 40.0 / 14.0 + 8.0)) < 1.0
+                    // Side by side in a row, the next row below.
+                    for i in 1..4u64 {
+                        if i % across != 0 { assert at_[i].y == at_[i - 1].y && at_[i].x >= at_[i - 1].x + at_[i - 1].w } else { assert at_[i].y > at_[i - 1].y }
+                    }
+                    // Where one button fits, no row is wider than the room.
+                    if room >= at_[0].w {
+                        let left = at_[0].x
+                        for r in at_ { assert r.x + r.w - left <= room }
+                    }
+                }
+            }
+        }
+    }
+}
+
+test "a long line below a waiting button widens all buttons alike" {
+    let s = group(.Waiting, true)
+    let narrow = places(drawn_group(s), s)[0].w
+    s.words.google_waiting = "Warte darauf, dass Google die Anmeldung in deinem Browser bestätigt"
+    let at_ = places(drawn_group(s), s)
+    assert at_[0].w > narrow
+    for i in 1..4 { assert at_[i].w == at_[0].w && at_[i].x >= at_[i - 1].x + at_[i - 1].w }
+}
+
+test "a press of one of several buttons says whose it is" {
+    let s = group(.Ready, true)
+    let w = drawn_group(s)
+    let sh = ui.FakeShell {}
+    for _i in 0..4u64 {
+        w.input_with(mut s, .Key { key: .Tab }, group_draw, group_on)
+        w.invalidate()
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, group_draw)
+        w.input_with(mut s, .Key { key: .Enter }, group_draw, group_on)
+        w.invalidate()
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, group_draw)
+    }
+    let wanted: [controls.SignInProvider; 4] = [.Google, .ChatGPT, .GitHub, .Claude]
+    assert s.got.len() == 4
+    for i in 0..4 { assert s.got[i] == wanted[i] }
+}
+
 test "both buttons put their logo before the words alike" {
     let git = door(.GitHub, .Ready, true)
     git.words.github = "Sign in with Claude"
@@ -224,7 +409,7 @@ test "the GitHub button does not jump in width when it starts to wait" {
 }
 
 test "nothing overflows, in any state, mode, size and language" {
-    for provider in both() {
+    for provider in every() {
         for state in [controls.SignInState.Ready, .Waiting, .Disabled] {
             for light in [true, false] {
                 for size in [14.0f32, 28.0] {
@@ -233,6 +418,10 @@ test "nothing overflows, in any state, mode, size and language" {
                     s.words.github = "Mit GitHub anmelden"
                     s.words.github_waiting = "Warte auf GitHub"
                     s.words.claude_waiting = "Warte auf Claude"
+                    s.words.google = "Mit Google anmelden"
+                    s.words.google_waiting = "Warte auf Google"
+                    s.words.chatgpt_language = .German
+                    s.words.chatgpt_waiting = "Warte auf ChatGPT"
                     let c = porch(s)
                     let found = ui.lint_layout(c.w, ui.LayoutLintConfig {})
                     let report = ""
@@ -241,5 +430,20 @@ test "nothing overflows, in any state, mode, size and language" {
                 }
             }
         }
+    }
+}
+
+// `blood test` on Linux builds `ui` without its renderer, so no window opens there and only the answer
+// without one is checked. Where a headless window opens, as on macOS, both files are.
+test "the button font loads from theme/fonts, and a missing file or window answers 0" {
+    provide { ui.WindowHost } {
+        let sh = ui.Window.open(100.0, 100.0, "font", .Dark, .Headless {})
+        let open = sh.is_open()
+        // The folder the tests run in is not fixed.
+        let found = load_google_font(mut sh, "theme/fonts", 21u8) == 21u8 || load_google_font(mut sh, "../theme/fonts", 21u8) == 21u8
+        let missing = load_google_font(mut sh, "no-such-folder", 22u8)
+        sh.close()
+        assert found == open
+        assert missing == 0u8
     }
 }

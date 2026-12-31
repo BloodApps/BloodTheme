@@ -10,7 +10,7 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Added
 
-- "Sign in with GitHub" and "Sign in with Claude" buttons in `controls`, in light and dark, with the logo and look of each provider. [How to use them](docs/signin-buttons.md).
+- Sign-in buttons for Google, ChatGPT, GitHub and Claude in `controls`, in light and dark, with the logo and look of each provider, alone or several in one size. Google's button font, Google Sans Medium, is in `theme/fonts/`. [How to use them](docs/signin-buttons.md).
 - A sign-in dialog in `controls`, which shows that the app waits for the browser, that it finishes the sign-in, and that it worked or why it did not.
 - The package `signin`, which makes the page the browser shows after a sign-in, in the app's name and theme, in German and English, dark or light. `ui.sh` brings it to apps. [How to use it](docs/signin-page.md).
 - The package `controls` with a music player bar in the look of every theme. `ui.sh` brings it to apps.

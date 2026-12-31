@@ -8,8 +8,9 @@
 /// ```
 ///
 /// Unlike the other controls it takes no theme: the colours belong to the provider, and only light or
-/// dark follows the app. To add a provider, add it to `SignInProvider`, its path to the logos and its
-/// colours to `button_paint`. `docs/signin-buttons.md` says what each provider allows.
+/// dark follows the app. For several providers, `sign_in_buttons` gives them one size. Google's button
+/// needs Google's font, see `load_google_font`. To add a provider, add it to `SignInProvider`, its path to
+/// the logos and its colours to `button_paint`. `docs/signin-buttons.md` says what each provider allows.
 namespace controls
 
 /// Who the user signs in with.
@@ -17,17 +18,19 @@ namespace controls
 pub enum SignInProvider {
     GitHub,
     Claude,
+    Google,
+    ChatGPT,
 }
 
 /// Whether the button can be pressed.
 @derive(Copy, Eq, Show)
 pub enum SignInState {
     Ready,
-    /// The sign-in runs. A press sends `Wait`. The Claude button looks as in `Ready`, because its rules
-    /// allow no other look, and a line below it says that it waits.
+    /// The sign-in runs. A press sends `Wait`. Only the GitHub button changes its words. The others
+    /// look as in `Ready`, and a line below them says that they wait.
     Waiting,
-    /// It cannot be pressed or reached with the keyboard. The Claude button looks as in `Ready`, so say
-    /// nearby why it does nothing, or leave it out.
+    /// It cannot be pressed or reached with the keyboard. The Claude button looks as in `Ready`, because
+    /// its rules allow no other look, so say nearby why it does nothing, or leave it out.
     Disabled,
 }
 
@@ -63,6 +66,47 @@ pub fn ClaudePhrase.text(phrase: controls.ClaudePhrase) -> str {
     }
 }
 
+/// The two labels that OpenAI recommends for its button. Its short form, the logo with "ChatGPT" alone, is
+/// not offered.
+@derive(Copy, Eq, Show)
+pub enum ChatGptPhrase {
+    SignIn,
+    ContinueWith,
+}
+
+/// The languages of the ChatGPT button: those of OpenAI's own translations that are offered here.
+@derive(Copy, Eq, Show)
+pub enum ChatGptLanguage {
+    English,
+    German,
+}
+
+/// The words as they stand on the button, as OpenAI writes them.
+pub fn ChatGptPhrase.text(phrase: controls.ChatGptPhrase, language: controls.ChatGptLanguage) -> str {
+    match language {
+        .English => match phrase { .SignIn => "Sign in with ChatGPT", .ContinueWith => "Continue with ChatGPT" },
+        .German => match phrase { .SignIn => "Mit ChatGPT anmelden", .ContinueWith => "Mit ChatGPT fortfahren" },
+    }
+}
+
+/// The file in `theme/fonts/` with the font of Google's button, Google Sans Medium.
+pub const GOOGLE_FONT: str = "GoogleSans-Medium.ttf"
+
+/// Loads Google's button font into the face slot `face` of the window and answers what to put into
+/// `SignInButton.google_face`: `face`, or 0 when the file cannot be loaded.
+///
+/// `folder` holds the files of `theme/fonts/`. `face` is `ui.FACE_USER` (16) or above and not used
+/// for another font. Call it once for each window, before the first frame. With 0 the button uses the
+/// font of the system, which Google's rules do not allow.
+///
+/// ```blood
+/// let google_face = controls.load_google_font(mut window, "fonts", 21u8)
+/// ```
+pub fn load_google_font(mut sh: ui.Window, folder: str, face: u8) -> u8 needs { ui.WindowHost } {
+    // The file holds one weight, so the weight asked for here is always the regular one.
+    if sh.font(face, "$folder/$GOOGLE_FONT", ui.FACE_REGULAR) { face } else { 0u8 }
+}
+
 /// What the button shows.
 @derive(Copy)
 pub struct SignInButton {
@@ -75,10 +119,13 @@ pub struct SignInButton {
     pub size: f32 = 14.0
     /// Width of the button in points. 0, or less than its contents need, makes it as wide as they are.
     pub width: f32 = 0.0
+    /// Face slot the app loaded Google Sans Medium into, see `load_google_font`. Only the Google button
+    /// uses it. 0 is the medium font of the system.
+    pub google_face: u8 = 0
 }
 
-/// The words an app can change, for another language. Claude fixes the words on its button, so there
-/// is only a choice of `ClaudePhrase`.
+/// The words an app can change, for another language. The Claude and ChatGPT buttons have only a choice of
+/// words: `ClaudePhrase`, which Claude fixes, and `ChatGptPhrase` with `ChatGptLanguage`.
 pub struct SignInButtonWords {
     pub github: str = "Sign in with GitHub"
     /// On the GitHub button while it waits.
@@ -86,18 +133,32 @@ pub struct SignInButtonWords {
     pub claude: controls.ClaudePhrase = .SignIn
     /// Below the Claude button while it waits.
     pub claude_waiting: str = "Waiting for Claude"
+    /// On the Google button. Google allows translations, and recommends "Sign in with Google",
+    /// "Sign up with Google" and "Continue with Google".
+    pub google: str = "Sign in with Google"
+    /// Below the Google button while it waits.
+    pub google_waiting: str = "Waiting for Google"
+    pub chatgpt: controls.ChatGptPhrase = .SignIn
+    pub chatgpt_language: controls.ChatGptLanguage = .English
+    /// Below the ChatGPT button while it waits.
+    pub chatgpt_waiting: str = "Waiting for ChatGPT"
 }
 
-// The colours of a button, as `0xRRGGBB`.
+// The colours of a button, as `0xRRGGBB`, and how opaque it is, from 0 to 1.
 @derive(Copy, Eq, Show)
 priv struct ButtonPaint {
     fill: u32
     hover: u32
     text: u32
     border: u32
+    fill_alpha: f32 = 1.0
+    border_alpha: f32 = 1.0
+    // Of the words and the logo.
+    content_alpha: f32 = 1.0
 }
 
 priv fn button_paint(provider: controls.SignInProvider, state: controls.SignInState, light: bool) -> controls.ButtonPaint {
+    let off = state is .Disabled
     match provider {
         // From the table on Claude's page. No state changes them.
         .Claude => if light {
@@ -106,7 +167,7 @@ priv fn button_paint(provider: controls.SignInProvider, state: controls.SignInSt
             controls.ButtonPaint { fill: 0x141413, hover: 0x262624, text: 0xfaf9f5, border: 0x73726c }
         },
         // GitHub has no fixed button. Black and white, the colours of its brand, with greys that are ours.
-        .GitHub => if state is .Disabled {
+        .GitHub => if off {
             if light {
                 controls.ButtonPaint { fill: 0xf2f2f2, hover: 0xf2f2f2, text: 0x666666, border: 0xc8c8c8 }
             } else {
@@ -117,26 +178,99 @@ priv fn button_paint(provider: controls.SignInProvider, state: controls.SignInSt
         } else {
             controls.ButtonPaint { fill: 0x000000, hover: 0x262626, text: 0xffffff, border: 0x737373 }
         },
+        // Fill, edge and words from the table on Google's page. Hover and disabled are those of the button
+        // code its configurator writes: a layer of 8 percent over the button, and these parts of it.
+        .Google => if off {
+            if light {
+                controls.ButtonPaint { fill: 0xffffff, hover: 0xffffff, text: 0x1f1f1f, border: 0x1f1f1f, fill_alpha: 0.38, border_alpha: 0.12, content_alpha: 0.38 }
+            } else {
+                // Two layers in that code: the fill at 38 percent, and #E3E3E3 at 12 percent on it.
+                controls.ButtonPaint { fill: 0x4a4a4b, hover: 0x4a4a4b, text: 0xe3e3e3, border: 0x8e918f, fill_alpha: 0.45, border_alpha: 0.12, content_alpha: 0.38 }
+            }
+        } else if light {
+            controls.ButtonPaint { fill: 0xffffff, hover: 0xeeeeee, text: 0x1f1f1f, border: 0x747775 }
+        } else {
+            controls.ButtonPaint { fill: 0x131314, hover: 0x262627, text: 0xe3e3e3, border: 0x8e918f }
+        },
+        // White or black, as OpenAI's formats. The edge and the 60 percent when disabled are those of its
+        // own SDK. No hover: its formats have none.
+        .ChatGPT => {
+            let fill: u32 = if light { 0xffffff } else { 0x000000 }
+            let text: u32 = if light { 0x000000 } else { 0xffffff }
+            let border: u32 = if light { 0xd4d4d4 } else { 0x525252 }
+            let alpha: f32 = if off { 0.6 } else { 1.0 }
+            controls.ButtonPaint { fill, hover: fill, text, border, fill_alpha: alpha, border_alpha: alpha, content_alpha: alpha }
+        }
     }
 }
 
-// The sizes at 14 point words, from Claude's page. The GitHub button uses the same, so they line up.
+// The sizes at 14 point words. Claude's and Google's pages ask for these, and the others use them too,
+// so that all line up.
 priv const WORDS: f32 = 14.0
 priv const HIGH: f32 = 40.0
 priv const SIDE: f32 = 12.0
 priv const LOGO: f32 = 20.0
 priv const BETWEEN: f32 = 10.0
 priv const ROUND: f32 = 8.0
+// Google's rectangular button has a smaller corner.
+priv const GOOGLE_ROUND: f32 = 4.0
 // The edge and the focus ring do not grow. The ring is 2 points wide and 2 points away.
 priv const EDGE: f32 = 1.0
 priv const RING: f32 = 2.0
 priv const AROUND: f32 = 4.0
 
+// `a` moved `part` of the way to `b`, as `0xRRGGBB`, mixed as a browser mixes.
+priv fn blend(a: u32, b: u32, part: f32) -> u32 {
+    let out: u32 = 0
+    for shift in [16u32, 8, 0] {
+        let (x, y) = (((a >> shift) & 0xff).to_f32(), ((b >> shift) & 0xff).to_f32())
+        out = out * 256 + std.f32.round(x + (y - x) * part).to_u32()
+    }
+    out
+}
+
+// The words on the button, the words on it while it waits, and the line below it then.
+priv fn button_words(provider: controls.SignInProvider, words: controls.SignInButtonWords) -> (str, str, str) {
+    match provider {
+        // Nobody fixes these words, so the button itself says that it waits.
+        .GitHub => (words.github.clone(), words.github_waiting.clone(), ""),
+        .Claude => (words.claude.text(), words.claude.text(), words.claude_waiting.clone()),
+        .Google => (words.google.clone(), words.google.clone(), words.google_waiting.clone()),
+        .ChatGPT => {
+            let text = words.chatgpt.text(words.chatgpt_language)
+            (text.clone(), text, words.chatgpt_waiting.clone())
+        }
+    }
+}
+
+// The font of the words on the button.
+priv fn words_font(b: controls.SignInButton) -> ui.Font {
+    let size = std.f32.max(b.size, 10.0)
+    let face = if b.provider is .Google && b.google_face != 0u8 { b.google_face } else { ui.FACE_MEDIUM }
+    ui.Font { face, explicit_face: true, size_pt: size, line_height: size * 1.4286 }
+}
+
+// The font of the line below a waiting button.
+priv fn status_font(size: f32) -> ui.Font {
+    ui.Font { size_pt: size * 12.0 / WORDS, line_height: size * 12.0 / WORDS * 1.4286, align: .Center }
+}
+
+// How wide the button of `b` is that is seen.
+priv fn button_wide<Msg>(mut v: ui.View<Msg>, b: controls.SignInButton, words: controls.SignInButtonWords) -> f32 {
+    let k = std.f32.max(b.size, 10.0) / WORDS
+    let font = words_font(b)
+    let (ready, busy, _) = button_words(b.provider, words)
+    // Room for the longer of the two, so that the button does not jump when it starts to wait.
+    let text_wide = std.f32.ceil(std.f32.max(v.measure_text(ready, font), v.measure_text(busy, font)))
+    std.f32.ceil(std.f32.max(b.width, (SIDE * k + EDGE) * 2.0 + (LOGO + BETWEEN) * k + text_wide))
+}
+
 /// The button of `b.provider`. `send` turns what the user wants into a message of the app.
 ///
 /// It takes 4 points more on every side than the button that is seen, for the focus ring, and a line
-/// below the Claude button while it waits. Enter, Space and a click press it. A screen reader hears
-/// the words; a logo is only a picture. It uses the system font, not the fonts of a theme.
+/// below a waiting button, except GitHub's. Enter, Space and a click press it. A screen reader hears
+/// the words; a logo is only a picture. It uses the system font, not the fonts of a theme, except for
+/// Google's button with `SignInButton.google_face`.
 pub fn sign_in_button<Msg: std.Clone>(
     mut v: ui.View<Msg>,
     key: str,
@@ -144,24 +278,34 @@ pub fn sign_in_button<Msg: std.Clone>(
     words: controls.SignInButtonWords,
     send: |controls.SignInButtonAction| -> Msg,
 ) {
+    let press = send(press_action(b.state))
+    draw_button(mut v, key, b, words, move press)
+}
+
+priv fn press_action(state: controls.SignInState) -> controls.SignInButtonAction {
+    if state is .Waiting { .Wait } else { .SignIn }
+}
+
+// `sign_in_button` with the message of a press already made, which a disabled button drops.
+priv fn draw_button<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, b: controls.SignInButton, words: controls.SignInButtonWords, move press: Msg) {
     let paint = button_paint(b.provider, b.state, b.light)
     let size = std.f32.max(b.size, 10.0)
     let k = size / WORDS
     let waiting = b.state is .Waiting
-    let font = ui.Font { face: ui.FACE_MEDIUM, explicit_face: true, size_pt: size, line_height: size * 1.4286 }
-    let ready = match b.provider { .GitHub => words.github.clone(), .Claude => words.claude.text() }
-    let busy = match b.provider { .GitHub => words.github_waiting.clone(), .Claude => ready.clone() }
-    let shown = if waiting { busy.clone() } else { ready.clone() }
-    // Room for the longer of the two, so that the button does not jump when it starts to wait.
-    let text_wide = std.f32.ceil(std.f32.max(v.measure_text(ready, font), v.measure_text(busy, font)))
+    let font = words_font(b)
+    let (ready, busy, below) = button_words(b.provider, words)
+    let shown = if waiting { busy } else { ready }
     let side = SIDE * k + EDGE
-    let wide = std.f32.ceil(std.f32.max(b.width, side * 2.0 + (LOGO + BETWEEN) * k + text_wide))
+    let wide = button_wide(mut v, b, words)
     let high = std.f32.ceil(HIGH * k)
+    let round = k * (if b.provider is .Google { GOOGLE_ROUND } else { ROUND })
 
-    let status = if waiting && b.provider is .Claude { words.claude_waiting.clone() } else { "" }
-    let small = ui.Font { size_pt: size * 12.0 / WORDS, line_height: size * 12.0 / WORDS * 1.4286, align: .Center }
+    let status = if waiting { below } else { "" }
+    let small = status_font(size)
     let status_wide = if status == "" { 0.0 } else { std.f32.ceil(v.measure_text(status, small)) }
     let outer = std.f32.max(wide + AROUND * 2.0, status_wide)
+    let fill = ui.Color.from_rgb(paint.fill, paint.fill_alpha)
+    let text = ui.Color.from_rgb(paint.text, paint.content_alpha)
 
     v.col(key, ui.Box { w: .Fixed(outer), align: .Center }) { mut v =>
         let clear = ui.Color.clear()
@@ -169,38 +313,85 @@ pub fn sign_in_button<Msg: std.Clone>(
         let ring = v.style(ui.Style {
             bg: .Some(clear)
             hover_bg: .Some(clear)
-            pressed_bg: .Some(ink(paint.fill))
+            pressed_bg: .Some(fill)
             border_w: RING
             border: .Some(clear)
-            pressed_border: .Some(ink(paint.text))
-            radius: ROUND * k + AROUND
+            pressed_border: .Some(text)
+            radius: round + AROUND
         })
         v.col("action", ui.Box { w: .Fixed(wide + AROUND * 2.0), h: .Fixed(high + AROUND * 2.0), pad: ui.Insets.all(AROUND), style: ring }) { mut v =>
             if b.state is .Disabled {
                 v.describe(ui.DISABLED, "")
             } else {
-                v.on_click(send(if waiting { .Wait } else { .SignIn }))
+                v.on_click(press)
                 if status != "" { v.describe(0u8, status) }
             }
             v.describe_label(shown)
             let face = v.style(ui.Style {
-                bg: .Some(ink(paint.fill))
-                hover_bg: .Some(ink(paint.hover))
+                bg: .Some(fill)
+                hover_bg: .Some(ui.Color.from_rgb(paint.hover, paint.fill_alpha))
                 inherit_hover: true
                 border_w: EDGE
-                border: .Some(ink(paint.border))
-                radius: ROUND * k
+                border: .Some(ui.Color.from_rgb(paint.border, paint.border_alpha))
+                radius: round
             })
             v.row("face", ui.Box { w: .Fixed(wide), h: .Fixed(high), align: .Center, justify: .Center, gap: BETWEEN * k, pad: ui.Insets.xy(side, 0.0), style: face }) { mut v =>
-                brand_logo(mut v, "logo", b.provider, LOGO * k, b.light)
-                v.text("words", shown, v.style(ui.Style { font, color: .Some(ink(paint.text)) }))
+                // A see-through fill lets the page show, taken to be white or black.
+                let page: u32 = if b.light { 0xffffff } else { 0x000000 }
+                brand_logo(mut v, "logo", b.provider, LOGO * k, b.light, paint.content_alpha, blend(page, paint.fill, paint.fill_alpha))
+                v.text("words", shown, v.style(ui.Style { font, color: .Some(text) }))
             }
             v.decorative()
         }
         if status != "" {
-            v.text("status", status, v.style(ui.Style { font: small, color: .Some(ink(paint.text)) }))
+            v.text("status", status, v.style(ui.Style { font: small, color: .Some(text) }))
             // Already said on the button.
             v.decorative()
+        }
+    }
+}
+
+/// The buttons of several providers, all of one size, as their owners ask.
+///
+/// Every button gets the width that the widest one needs and the largest `SignInButton.size` among
+/// them. They stand in rows of as many as fit into `room` points, or all in one row with 0. `send` gets
+/// the provider and what the user wants. Each provider may be in `buttons` once.
+pub fn sign_in_buttons<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    key: str,
+    buttons: [controls.SignInButton],
+    words: controls.SignInButtonWords,
+    room: f32,
+    send: |controls.SignInProvider, controls.SignInButtonAction| -> Msg,
+) {
+    let size: f32 = 10.0
+    for b in buttons { size = std.f32.max(size, b.size) }
+    let wide: f32 = 0.0
+    for b in buttons {
+        let mine = b
+        mine.size = size
+        wide = std.f32.max(wide, button_wide(mut v, mine, words))
+        // A line below a button must not make its place wider than the others.
+        let (_, _, below) = button_words(b.provider, words)
+        if b.state is .Waiting && below != "" {
+            wide = std.f32.max(wide, std.f32.ceil(v.measure_text(below, status_font(size))) - AROUND * 2.0)
+        }
+    }
+    let count = buttons.len()
+    let cell = wide + AROUND * 2.0
+    let across = if room <= 0.0 { count } else { std.num.clamp((room / cell).to_u64(), 1u64, std.num.max(count, 1u64)) }
+    if count == 0 { return }
+    v.col(key, ui.Box { align: .Center }) { mut v =>
+        for row in 0..(count + across - 1) / across {
+            v.row("row$row", ui.Box { align: .Start }) { mut v =>
+                for i in row * across..std.num.min((row + 1) * across, count) {
+                    let b = buttons[i]
+                    b.size = size
+                    b.width = wide
+                    let press = send(b.provider, press_action(b.state))
+                    draw_button(mut v, "${b.provider}", b, words, move press)
+                }
+            }
         }
     }
 }
