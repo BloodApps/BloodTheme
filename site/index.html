@@ -117,7 +117,43 @@
     </div>
   </section>
   <section>
-    <h2><span class="num">04</span> <span data-de="Farben">Colours</span></h2>
+    <h2><span class="num">04</span> <span data-de="Freigaben und Rückfragen">Approvals and questions</span></h2>
+    <div class="grid">
+      <fieldset class="card pad">
+        <legend class="sr" data-de="Rückfrage">Question</legend>
+        <h3 data-de="Wie viele Titel soll die nächste Veröffentlichung haben?">How many titles should the next release have?</h3>
+        <label class="choice"><input type="radio" name="count"><span data-de="Drei">Three</span></label>
+        <label class="choice"><input type="radio" name="count" checked><span data-de="Fünf">Five</span></label>
+        <label class="choice"><input type="radio" name="count"><span data-de="Nur einen">Just one</span></label>
+        <div class="row end"><button type="button" class="btn" data-de="Überspringen">Skip</button><button type="button" class="btn primary" data-de="Weiter">Continue</button></div>
+      </fieldset>
+      <div class="card pad">
+        <small data-de="Läuft in 0:10 ab">Expires in 0:10</small>
+        <h3 data-de="Bestellung an die Druckerei senden?">Send the order to the print shop?</h3>
+        <p data-de="12 Poster, 8 Cover">12 posters, 8 covers</p>
+        <div class="row end"><button type="button" class="btn" data-de="Ablehnen">Decline</button><button type="button" class="btn primary" data-de="Freigeben">Approve</button></div>
+        <small data-de="Abgelaufen: niemand hat rechtzeitig geantwortet">Expired: nobody answered in time</small>
+        <div class="row end"><button type="button" class="btn" data-de="Erneut fragen">Ask again</button></div>
+      </div>
+      <div class="stack">
+        <span class="edge far"></span><span class="edge"></span>
+        <div class="card pad">
+          <h3 data-de="Darf der Assistent deine Dateien lesen?">Let the assistant read your files?</h3>
+          <p data-de="Du hast diesen Monat viele Links eingefügt, und er kann noch keinen öffnen.">You pasted many links this month, and it cannot open any yet.</p>
+          <div class="row"><button type="button" class="btn primary" data-de="Verbinden">Connect</button><button type="button" class="btn" data-de="Nicht jetzt">Not now</button></div>
+          <small data-de="2 weitere warten">2 more waiting</small>
+        </div>
+      </div>
+      <div class="card pad">
+        <h3 data-de="Am Freitag veröffentlichen?">Release it on Friday?</h3>
+        <p data-de="Am Freitag veröffentlichte Titel wurden öfter gehört.">Titles released on Fridays were played more.</p>
+        <p class="sure"><span class="meter" aria-hidden="true"><i></i><i></i><i></i></span><span data-de="Hohe Sicherheit">High confidence</span></p>
+        <div class="row end"><button type="button" class="btn" data-de="Andere Möglichkeiten">Other options</button><button type="button" class="btn primary" data-de="Übernehmen">Accept</button></div>
+      </div>
+    </div>
+  </section>
+  <section>
+    <h2><span class="num">05</span> <span data-de="Farben">Colours</span></h2>
     <ul class="swatches" id="swatches"></ul>
   </section>
 </main>

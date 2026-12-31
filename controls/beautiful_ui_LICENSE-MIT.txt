@@ -1,4 +1,5 @@
-The components loading.blood, thinking.blood and streaming_text.blood follow the design and
+The components loading.blood, thinking.blood, streaming_text.blood, question_card.blood,
+request_card.blood, agent_ask.blood and recommendation_card.blood follow the design and
 behaviour of Beautiful UI (https://www.beautifului.dev/). They are written anew in Blood.
 
 MIT License
