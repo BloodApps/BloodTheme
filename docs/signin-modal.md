@@ -21,6 +21,7 @@ The dialog only draws and says what the user wants. The app:
 - does what the returned `controls.SignInAction` asks for
 - moves the keyboard, see below
 - puts the address on the clipboard for `.CopyAddress`, then sets `copied` to `true`. Writing the clipboard needs the window (`sh.clipboard_write(address)` on the `ui.Window`), so it takes a window loop of the app's own.
+- tells the screen reader, when the dialog opens and each time the step changes, also when `copied` turns `true`: `sh.a11y_announce(controls.sign_in_announcement(step, words), true)`. `ui` announces no change by itself. This needs the window too.
 
 ```blood
 // In `draw`, in the `v.stack` that holds the whole window, after everything else:
@@ -48,10 +49,10 @@ While the dialog is open, Tab, Enter and Escape stay in it, and what is behind i
 
 `scope` is `v.scope_id()` where the dialog is drawn. `controls.sign_in_button_id` names a single button.
 
-A screen reader is given the title as the name of the dialog's pane, and the headline with its explanation or the problem as one polite live message. `ui` has no role for dialogs that an app can set, so it is not announced as a dialog.
+A screen reader finds a dialog named after the title, with the headline and its explanation or the problem in one heading. It hears a change of step only when the app announces it, see above.
 
 ## Words, sizes and movement
 
 - `controls.SignInWords` holds every word, in English by default. Set `title` to say what is signed in to. The `problem` of `.Failed` is the app's own text.
-- The dialog is at most 420 points wide and fits windows from 320 points. A long problem scrolls above the buttons where the window is too low, and a long address scrolls in its box. `ui` does not scroll from the keyboard: an app can scroll `controls.sign_in_body_id` itself.
+- The dialog is at most 420 points wide and fits windows of 320 by 320 points or more. In a much smaller window, such as 240 by 200, it reaches past the edge. The buttons stay in place; what is above them scrolls where the window is too low, and a long address also scrolls in its box. `ui` does not scroll from the keyboard: an app can scroll `controls.sign_in_body_id` itself.
 - With `look.less_motion` the arrows stand still.

@@ -177,16 +177,79 @@ test "what is behind cannot be pressed, and a press beside the dialog does nothi
     assert s.behind == 1
 }
 
-test "a screen reader hears each outcome, with the problem" {
+test "a screen reader finds a dialog with each outcome, and the app gets the words to announce" {
     let s = SignApp { step: .Finishing }
     let c = open_sign(mut s)
-    assert c.tells("Finishing the sign-in. This takes a moment.")
-    s.step = .Worked
+    assert c.w.a11y.speak(sign_root().child("sign").child("place").child("panel")) == "Sign in, dialog"
+    let steps: [(controls.SignInStep, str); 5] = [
+        (.Waiting { address: "https://login.example.com/x", copied: false }, "Waiting for your browser. Sign in there, then come back to this window."),
+        (.Waiting { address: "https://login.example.com/x", copied: true }, "Address copied"),
+        (.Finishing, "Finishing the sign-in. This takes a moment."),
+        (.Worked, "You are signed in. You can carry on in the app."),
+        (.Failed { problem: "The server refused it." }, "Sign-in failed. The server refused it."),
+    ]
+    for (step, said) in steps {
+        assert controls.sign_in_announcement(step, s.words) == said
+        s.step = step.clone()
+        c.turn(mut s)
+        if !(step is .Waiting { address: _, copied: true }) { assert c.tells(said) }
+    }
+    let words = controls.SignInWords { worked: "Angemeldet", worked_hint: "" }
+    assert controls.sign_in_announcement(.Worked, words) == "Angemeldet"
+}
+
+test "in low windows the button for the keyboard is in sight, takes it and works, and Tab stays in sight" {
+    let windows: [(f32, f32); 5] = [(640.0, 320.0), (640.0, 360.0), (320.0, 480.0), (360.0, 480.0), (320.0, 320.0)]
+    for t in theme.all() {
+        for step in every_step() {
+            for (wide, high) in windows {
+                let s = SignApp { step: step.clone(), wide, high }
+                s.look = controls.Look.of(t, false)
+                let c = open_sign(mut s)
+                let start = controls.sign_in_focus_id(sign_root(), "sign", step)
+                let r = c.rect(start)
+                assert r.x >= 0.0 && r.y >= 0.0 && r.x + r.w <= wide && r.y + r.h <= high
+                c.send(mut s, .Focus { id: start })
+                assert c.w.focused() == start
+                c.send(mut s, .Key { key: .Enter })
+                assert s.got.len() == 1
+                for _i in 0..3u64 {
+                    c.send(mut s, .Key { key: .Tab })
+                    let at = c.rect(c.w.focused())
+                    assert at.x >= 0.0 && at.y >= 0.0 && at.x + at.w <= wide && at.y + at.h <= high
+                    assert c.w.focused() != sign_root().child("page").child("other")
+                }
+            }
+        }
+    }
+}
+
+test "after the dialog closes, the app can give the keyboard back to where it was" {
+    let s = SignApp { step: .Worked, open: false }
+    let c = open_sign(mut s)
+    let other = sign_root().child("page").child("other")
+    c.send(mut s, .Focus { id: other })
+    let before = c.w.focused()
+    assert before == other
+    s.open = true
     c.turn(mut s)
-    assert c.tells("You are signed in. You can carry on in the app.")
-    s.step = .Failed { problem: "The server refused it." }
+    c.send(mut s, .Focus { id: controls.sign_in_focus_id(sign_root(), "sign", s.step) })
+    assert c.w.focused() != before
+    s.open = false
     c.turn(mut s)
-    assert c.tells("Sign-in failed. The server refused it.")
+    c.send(mut s, .Focus { id: before })
+    assert c.w.focused() == other
+    c.send(mut s, .Key { key: .Enter })
+    assert s.behind == 1
+}
+
+test "with less motion nothing in the dialog moves" {
+    for less in [false, true] {
+        let s = SignApp { step: .Finishing }
+        s.look.less_motion = less
+        let c = open_sign(mut s)
+        assert c.w.wants_frame() == !less
+    }
 }
 
 test "the app's words replace the English ones" {
