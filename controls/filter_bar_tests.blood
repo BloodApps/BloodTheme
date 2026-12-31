@@ -283,6 +283,31 @@ test "a narrow bar stands its chips in a grid, under the same ids" {
     assert ui.lint_layout(c.w, ui.LayoutLintConfig {}).len() == 0
 }
 
+// Whether a drawn text was cut.
+priv fn cuts(w: ui.Scene<SiftMsg>) -> bool {
+    let decl = w.slab.v.decl
+    for i in 0..decl.len() {
+        if !(decl.kind[i] is .Text) { continue }
+        let at = decl.text_at[i].to_u64()
+        let text: Option<str> = try std.text.from_utf8_slice(decl.bytes.view_of()[at..at + decl.text_len[i].to_u64()])
+        if text is .Some(t) && t.contains("…") { return true }
+    }
+    false
+}
+
+test "the check of a switch does not cut its text on a small phone" {
+    // As wide as the bar of an app is on screens of 320 and 390 points.
+    let widths: [f32; 2] = [288.0, 358.0]
+    for wide in widths {
+        let s = sifter()
+        s.wide = wide
+        let c = open_window(mut s)
+        assert !cuts(c.w)
+        c.click(mut s, switch())
+        assert s.f.toggles[0].on && !cuts(c.w)
+    }
+}
+
 // A menu of twenty lines below "All", opened.
 priv fn long_menu() -> Sifter {
     let s = sifter()
