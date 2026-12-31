@@ -1,0 +1,167 @@
+/// A table of texts, under each other as cards where it gets too narrow, with filters above it.
+///
+/// It only draws and says what the user wants. The app filters and sorts the rows.
+///
+/// ```blood
+/// let table = controls.DataTable { columns: ["Title", "State"], rows: [controls.TableRow { cells: ["Paper Boats", "Done"] }] }
+/// controls.filter_table(mut v, "songs", ["All", "Done"], s.filter, table, look, width) { move action => .Table { action } }
+/// ```
+// Behaviour and design after the component of the same name in Beautiful UI
+// (https://www.beautifului.dev/), MIT License, Copyright (c) 2026 Shane Levine.
+// Written anew in Blood; see beautiful_ui_LICENSE-MIT.txt.
+namespace controls
+
+/// What a change does to a row or cell.
+@derive(Copy, Eq, Show)
+pub enum TableMark { Same, Added, Removed, Changed }
+
+/// One row. `cells` has one text per column.
+pub struct TableRow {
+    pub cells: Vec<str> = [],
+    pub mark: controls.TableMark = .Same,
+}
+
+/// Columns and rows.
+pub struct DataTable {
+    pub columns: Vec<str> = []
+    pub rows: Vec<controls.TableRow> = []
+    /// The column the rows are sorted by, and whether the smallest is first.
+    pub sorted: Option<u64> = .None
+    pub ascending: bool = true
+}
+
+/// What the user wants.
+@derive(Copy, Eq, Show)
+pub enum TableAction {
+    Filter { filter: u64 },
+    /// Sort by this column, or turn the order round.
+    Sort { column: u64 },
+    Open { row: u64 },
+}
+
+/// Below this width for each column, the rows stand as cards.
+priv const TABLE_COLUMN: f32 = 110.0
+
+/// The `ui` id of the filter `filter`, where `across` filters stand on one line.
+pub fn table_filter_id(scope: ui.Id, key: str, filter: u64, across: u64) -> ui.Id {
+    let line = filter / std.num.max(across, 1)
+    scope.child(key).child("filters").child("line$line").child("filter$filter").child("action") }
+/// The `ui` id of the head of the column `column`, which sorts.
+pub fn table_head_id(scope: ui.Id, key: str, column: u64) -> ui.Id { scope.child(key).child("heads").child("head$column").child("action") }
+/// The `ui` id of the row `row`.
+pub fn table_row_id(scope: ui.Id, key: str, row: u64) -> ui.Id { scope.child(key).child("row$row").child("action") }
+
+/// The filters and under them the table, `width` points wide.
+pub fn filter_table<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    filters: Vec<str>,
+    chosen: u64,
+    table: controls.DataTable,
+    look: controls.Look,
+    width: f32,
+    send: |move controls.TableAction| -> Msg,
+) {
+    let p = look.p
+    let gap = look.d.space.s.to_f32()
+    let high = look.d.control_height.to_f32()
+    let head = font(look.strong, look.d.text_size.small, 1.3)
+    let body = font(look.text, look.d.text_size.small, 1.4)
+    let n = std.num.max(table.columns.len(), 1)
+    let inner = card_inner(look, width)
+    let cell = std.f32.max((inner - gap * (n - 1).to_f32()) / n.to_f32(), 1.0)
+    let narrow = cell < TABLE_COLUMN
+    let style = card_style(mut v, look)
+    v.col(key, ui.Box { w: .Fixed(width), h: .Hug, gap: look.d.space.xs.to_f32(), pad: ui.Insets.all(look.d.space.m.to_f32() + look.d.line_width.to_f32()), style }) { mut v =>
+        if !filters.is_empty() {
+            // Two to a line where they do not fit side by side.
+            let wanted = filters.len()
+            let across = if inner / wanted.to_f32() >= 88.0 { wanted } else { std.num.min(wanted, 2) }
+            let each = std.f32.max((inner - gap * (across - 1).to_f32()) / across.to_f32(), 1.0)
+            v.col("filters", ui.Box { w: .Fixed(inner), h: .Hug, gap }) { mut v =>
+                for line in 0..(wanted + across - 1) / across {
+                    v.row("line$line", ui.Box { w: .Fixed(inner), h: .Fixed(high), gap }) { mut v =>
+                        for i in line * across..std.num.min((line + 1) * across, wanted) {
+                            card_tab(mut v, "filter$i", filters[i], chosen == i, look, each, send(.Filter { filter: i }))
+                        }
+                    }
+                }
+            }
+        }
+        if !narrow && !table.columns.is_empty() {
+            v.row("heads", ui.Box { w: .Fixed(inner), h: .Fixed(high), gap }) { mut v =>
+                for c in 0..table.columns.len() {
+                    let arrow = if table.sorted != .Some(c) { "" } else if table.ascending { " ↑" } else { " ↓" }
+                    let label = "${table.columns[c]}$arrow"
+                    let wide = std.f32.min(std.f32.ceil(v.measure_text(label, head)) + 1.0, std.f32.max(cell - gap, 1.0))
+                    v.stack("head$c", ui.Box { w: .Fixed(cell), h: .Fixed(high) }) { mut v =>
+                        let style = table_button_style(mut v, look, high)
+                        v.button_box("action", "", .Fill, .Fill, style, send(.Sort { column: c }))
+                        v.describe_label(label)
+                        v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center }) { mut v =>
+                            v.decorative()
+                            write_cut(mut v, "text", label, head, p.quiet, wide)
+                        }
+                    }
+                }
+            }
+        }
+        for r in 0..table.rows.len() {
+            let mark = table.rows[r].mark
+            // The sign says it too, not only the colour.
+            let (sign, colour): (str, u32) = match mark {
+                .Same => ("", p.text),
+                .Added => ("+ ", p.ok),
+                .Removed => ("- ", p.bad),
+                .Changed => ("~ ", p.accent_text),
+            }
+            let cells = table.rows[r].cells.clone()
+            let said = ""
+            for c in 0..cells.len() {
+                let name = if c < table.columns.len() { table.columns[c].clone() } else { "" }
+                said = "$said$sign$name: ${cells[c]}. "
+            }
+            let lines = if narrow { std.num.max(cells.len(), 1) } else { 1 }
+            let tall = std.f32.max(std.f32.ceil(body.line_height) * lines.to_f32() + gap, high)
+            v.stack("row$r", ui.Box { w: .Fixed(inner), h: .Fixed(tall) }) { mut v =>
+                let style = table_button_style(mut v, look, tall)
+                v.button_box("action", "", .Fill, .Fill, style, send(.Open { row: r }))
+                v.describe_label(said)
+                if narrow {
+                    v.col("face", ui.Box { w: .Fill, h: .Fill, justify: .Center }) { mut v =>
+                        v.decorative()
+                        for c in 0..cells.len() {
+                            let name = if c < table.columns.len() { table.columns[c].clone() } else { "" }
+                            let line = if c == 0 { "$sign${cells[c]}" } else { "$name: ${cells[c]}" }
+                            let wide = std.f32.min(std.f32.ceil(v.measure_text(line, body)) + 1.0, inner)
+                            write_cut(mut v, "cell$c", line, body, if c == 0 { colour } else { p.quiet }, wide)
+                        }
+                    }
+                } else {
+                    v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, gap }) { mut v =>
+                        v.decorative()
+                        for c in 0..cells.len() {
+                            let line = if c == 0 { "$sign${cells[c]}" } else { cells[c].clone() }
+                            let wide = std.f32.min(std.f32.ceil(v.measure_text(line, body)) + 1.0, cell)
+                            v.row("cell$c", ui.Box { w: .Fixed(cell) }) { mut v => write_cut(mut v, "text", line, body, colour, wide) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn table_button_style<Msg>(mut v: ui.View<Msg>, look: controls.Look, high: f32) -> ui.StyleId {
+    v.style(ui.Style {
+        bg: .Some(ui.Color.clear())
+        hover_bg: .Some(ink(look.p.raised))
+        pressed_bg: .Some(ink(look.p.raised))
+        border_w: look.d.line_width.to_f32()
+        border: .Some(ui.Color.clear())
+        pressed_border: .Some(ink(look.p.text))
+        radius: std.f32.min(look.d.corners.small.to_f32(), high / 2.0)
+        pad: ui.Insets.zero()
+        focus_for: v.scope_id().child("action")
+    })
+}

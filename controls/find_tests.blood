@@ -1,0 +1,120 @@
+/// Navigation, search and a filtered table as an app uses them, without a window.
+namespace controls
+
+priv enum FindMsg {
+    Nav { action: controls.NavAction },
+    Search { action: controls.SearchAction },
+    Table { action: controls.TableAction },
+}
+
+priv struct Find {
+    look: controls.Look = controls.Look.of(theme.find("vein"), false)
+    width: f32 = 560.0
+    place: u64 = 0
+    folded: bool = false
+    marked: u64 = 0
+    got: Vec<str> = []
+}
+
+priv fn draw_find(s: Find, mut v: ui.View<FindMsg>) {
+    v.scroll("root", ui.Box { w: .Fill, h: .Fill, gap: 8.0 }) { mut v =>
+        let groups: Vec<controls.NavGroup> = [
+            controls.NavGroup { label: "Library", items: [controls.NavItem { label: "All songs", count: "12" }, controls.NavItem { label: "Drafts with a rather long name", count: "3" }] },
+            controls.NavGroup { label: "Other", items: [controls.NavItem { label: "Settings" }] },
+        ]
+        controls.sidebar_nav(mut v, "nav", "BloodExample", groups, s.place, s.folded, controls.NavWords {}, s.look, 320.0) { move action => .Nav { action } }
+        let found: Vec<controls.SearchResult> = [
+            controls.SearchResult { title: "Paper Boats", detail: "changed today", group: "Songs" },
+            controls.SearchResult { title: "Night Shift", group: "Songs" },
+            controls.SearchResult { title: "Cover art", group: "Files" },
+        ]
+        controls.search_palette(mut v, "find", "", found, s.marked, controls.SearchWords {}, s.look, s.width) { move action => .Search { action } }
+        let rows: Vec<controls.TableRow> = [
+            controls.TableRow { cells: ["Paper Boats", "Done", "3:12"] },
+            controls.TableRow { cells: ["A song with a rather long title that has to be cut", "In progress", "2:47"], mark: .Added },
+        ]
+        let table = controls.DataTable { columns: ["Title", "State", "Length"], rows, sorted: .Some(0) }
+        controls.filter_table(mut v, "songs", ["All", "Done", "In progress", "Missing"], 0, table, s.look, s.width) { move action => .Table { action } }
+    }
+}
+
+priv fn on_find(mut s: Find, move msg: FindMsg, move cmds: ui.Cmds<FindMsg>) -> ui.Cmds<FindMsg> {
+    match move msg {
+        .Nav { action } => match action {
+            .Pick { item } => s.place = item,
+            .Fold => s.folded = !s.folded,
+        },
+        .Search { action } => match action {
+            .Pick { result } => s.got.push("result $result"),
+            .Step { down } => s.marked = if down { s.marked + 1 } else { 0 },
+            .Close => s.got.push("close"),
+            .Text { .. } => {}
+        },
+        .Table { action } => match action {
+            .Filter { filter } => s.got.push("filter $filter"),
+            .Sort { column } => s.got.push("sort $column"),
+            .Open { row } => s.got.push("row $row"),
+        },
+    }
+    move cmds
+}
+
+priv struct FindShown {
+    w: ui.Scene<FindMsg>
+    sh: ui.FakeShell
+}
+
+priv fn open_find(mut s: Find) -> FindShown {
+    let c = FindShown { w: ui.Scene.open<FindMsg>(1024, 600.0, 1400.0), sh: ui.FakeShell {} }
+    c.turn(mut s)
+    c
+}
+
+priv fn FindShown.turn(mut c: FindShown, mut s: Find) {
+    for _i in 0..3u64 {
+        c.w.invalidate()
+        let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, draw_find)
+    }
+}
+
+priv fn FindShown.press(mut c: FindShown, mut s: Find, id: ui.Id) {
+    let .Some(r) = c.w.rect_of(id) else { assert false; return }
+    let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    for ev in [ui.Input.Move { x, y }, ui.Input.Down { x, y }, ui.Input.Up { x, y }] {
+        c.w.input_with(mut s, ev, draw_find, on_find)
+        c.turn(mut s)
+    }
+}
+
+priv fn find_root() -> ui.Id { ui.Id.root().child("root") }
+
+test "a place is chosen and the navigation folds" {
+    let s = Find {}
+    let c = open_find(mut s)
+    c.press(mut s, controls.nav_item_id(find_root(), "nav", 2))
+    assert s.place == 2
+    c.press(mut s, controls.nav_fold_id(find_root(), "nav"))
+    assert s.folded
+    assert c.w.a11y.speak(controls.nav_item_id(find_root(), "nav", 0)).contains("All songs")
+}
+
+test "found lines, filters, heads and rows say which one was pressed" {
+    let s = Find {}
+    let c = open_find(mut s)
+    c.press(mut s, controls.search_result_id(find_root(), "find", 1))
+    c.press(mut s, controls.table_filter_id(find_root(), "songs", 2, 4))
+    c.press(mut s, controls.table_head_id(find_root(), "songs", 1))
+    c.press(mut s, controls.table_row_id(find_root(), "songs", 0))
+    assert s.got == ["result 1", "filter 2", "sort 1", "row 0"]
+}
+
+test "in every theme, wide and on a phone, navigation, search and table stay inside" {
+    for t in theme.all() {
+        for width in [288.0f32, 560.0] {
+            let s = Find { look: controls.Look.of(t, false), width }
+            let c = open_find(mut s)
+            let found = ui.lint_layout(c.w, ui.LayoutLintConfig {})
+            assert found.is_empty()
+        }
+    }
+}

@@ -109,5 +109,15 @@ fieldset { min-width: 0; }
 .bubble { align-self: flex-end; max-width: 80%; color: var(--text); background: var(--raised); border-radius: var(--radius); padding: var(--space-xs) var(--space-m); }
 .attached { color: var(--accent-text); }
 .ask { width: 100%; height: var(--control-height); background: var(--bg); color: var(--text); border: 1px solid var(--quiet); border-radius: var(--radius-small); padding: 0 var(--space-s); font: inherit; }
+.nav { background: var(--side); color: var(--side-text); padding: var(--space-s); display: flex; flex-direction: column; gap: 2px; }
+.nav > * { padding: var(--space-xs) var(--space-s); }
+.nav small { color: var(--side-quiet); }
+.nav button { display: flex; justify-content: space-between; background: none; border: 1px solid transparent; border-radius: var(--radius-small); color: var(--side-quiet); font: inherit; cursor: pointer; }
+.nav button[aria-pressed="true"] { color: var(--side-text); border-color: var(--side-quiet); }
+.follow.marked { background: var(--raised); box-shadow: 0 0 0 1px var(--accent-text); }
+.wide { grid-column: 1 / -1; }
+table { width: 100%; border-collapse: collapse; font-size: var(--text-small); text-align: left; }
+th { color: var(--quiet); font-weight: var(--heading-weight); }
+th, td { padding: var(--space-xs) var(--space-s) var(--space-xs) 0; border-bottom: 1px solid var(--line); }
 @media (max-width: 600px) { .app { grid-template-columns: 1fr; } aside { border-right: 0; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

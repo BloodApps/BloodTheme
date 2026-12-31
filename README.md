@@ -252,6 +252,14 @@ Each sends what the user wants (`controls.QuestionAction` and so on) and has wor
 | `controls.context_cards` | pieces of looked-up knowledge with their sources (`controls.ContextChunk`) |
 | `controls.selection_actions` | the start of a marked text and a button for each action |
 
+### Navigation, search and tables
+
+| Name | What it is |
+| --- | --- |
+| `controls.sidebar_nav` | the places at the side in groups, with counts, which folds (`controls.NavGroup`) |
+| `controls.search_palette` | a search field and the found lines under their groups, moved with Up and Down (`controls.SearchResult`) |
+| `controls.filter_table` | filters and a table with sortable columns, as cards where it gets narrow (`controls.DataTable`) |
+
 ## With Blood's window library
 
 The package holds only values and does not depend on `ui`. [`example/`](example/example.blood) shows how to turn a palette into a `ui.Style` for a button, a panel and a text:

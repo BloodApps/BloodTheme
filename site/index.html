@@ -224,7 +224,35 @@
     </div>
   </section>
   <section>
-    <h2><span class="num">07</span> <span data-de="Farben">Colours</span></h2>
+    <h2><span class="num">07</span> <span data-de="Navigation und Suche">Navigation and search</span></h2>
+    <div class="grid">
+      <div class="card nav">
+        <strong>BloodExample</strong>
+        <small data-de="Bibliothek">Library</small>
+        <button type="button" aria-pressed="true"><span data-de="Alle Einträge">All entries</span><code>12</code></button>
+        <button type="button" aria-pressed="false"><span data-de="Entwürfe">Drafts</span><code>3</code></button>
+        <small data-de="Weiteres">Other</small>
+        <button type="button" aria-pressed="false"><span data-de="Einstellungen">Settings</span></button>
+      </div>
+      <div class="card pad">
+        <input type="search" class="ask" aria-label="Search" placeholder="Search" data-de-placeholder="Suchen">
+        <small data-de="Einträge">Entries</small>
+        <button type="button" class="follow marked">Crimson Tide</button>
+        <button type="button" class="follow">Night Shift</button>
+        <small data-de="Dateien">Files</small>
+        <button type="button" class="follow">cover.png</button>
+      </div>
+      <div class="card pad wide">
+        <div class="seg" role="group" aria-label="Filter"><button type="button" aria-pressed="true" data-de="Alle">All</button><button type="button" aria-pressed="false" data-de="Fertig">Done</button><button type="button" aria-pressed="false" data-de="Fehlt">Missing</button></div>
+        <table>
+          <thead><tr><th data-de="Titel ↑">Title ↑</th><th data-de="Stand">State</th><th data-de="Länge">Length</th></tr></thead>
+          <tbody><tr><td>Cold Start</td><td data-de="Fehlt">Missing</td><td>3:12</td></tr><tr><td>Crimson Tide</td><td data-de="Fertig">Done</td><td>2:47</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+  <section>
+    <h2><span class="num">08</span> <span data-de="Farben">Colours</span></h2>
     <ul class="swatches" id="swatches"></ul>
   </section>
 </main>
