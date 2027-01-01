@@ -50,7 +50,8 @@ pub enum WindowAction {
     ToggleLeft,
     /// Show or hide the right side area.
     ToggleRight,
-    /// The empty part of the bar is dragged: move the window.
+    /// The empty part of the bar is dragged: move the window. `Window.frame(.Move)` also takes care of a
+    /// double click, which maximizes.
     Drag,
     Minimize,
     /// Maximize, or restore a maximized window.

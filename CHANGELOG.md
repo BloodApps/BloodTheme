@@ -4,6 +4,10 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Added
+
+- A double click on the empty part of the window bar maximizes or restores the window.
+
 ## [0.2.1] - 2027-01-01
 
 ### Fixed
