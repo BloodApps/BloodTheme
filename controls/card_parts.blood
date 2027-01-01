@@ -8,12 +8,21 @@ fn card_inner(look: controls.Look, width: f32) -> f32 {
     std.f32.max(width - (look.d.space.m.to_f32() + look.d.line_width.to_f32()) * 2.0, 1.0)
 }
 
+// Corners and the height of controls are the theme's own and stay as they are, also where the reference
+// these cards follow uses smaller corners and lower rows: 36 points stay easy to hit.
 fn card_style<Msg>(mut v: ui.View<Msg>, look: controls.Look) -> ui.StyleId {
+    let under = look.shadows.card
     v.style(ui.Style {
         bg: .Some(ink(look.p.panel))
         border: .Some(if look.d.card_line { ink(look.p.line) } else { ui.Color.clear() })
         border_w: look.d.line_width.to_f32()
         radius: look.d.corners.medium.to_f32()
+        shadow_blur: under.blur.to_f32()
+        shadow_dy: under.y.to_f32()
+        shadow_alpha: under.alpha.to_f32() / 100.0
+        // A card that appears later fades in while it rises into place.
+        fade_enter: !look.less_motion
+        enter_dy: if look.less_motion { 0.0 } else { look.d.motion.open_distance.to_f32() }
     })
 }
 
@@ -34,32 +43,95 @@ fn card_fits<Msg>(mut v: ui.View<Msg>, labels: Vec<str>, look: controls.Look, ro
     needed - look.d.space.s.to_f32() <= room
 }
 
+/// How a button of a card looks.
+@derive(Copy, Eq, Show)
+enum CardKind {
+    /// The panel colour with an edge, for the other choice.
+    Secondary,
+    /// Filled with the accent, for the main choice.
+    Accent,
+    /// Filled with the colour of success.
+    Success,
+    /// A soft fill without an edge.
+    Ghost,
+    /// Nothing but its text until the mouse is on it.
+    Quiet,
+}
+
 // A button as wide as its text needs, at most `most`. The main one is filled with the accent.
 fn card_button<Msg>(mut v: ui.View<Msg>, key: str, label: str, look: controls.Look, main: bool, most: f32, move msg: Msg) {
+    card_button_as(mut v, key, label, look, if main { .Accent } else { .Secondary }, .Regular, true, most, move msg)
+}
+
+/// How high a button of a card is.
+@derive(Copy, Eq, Show)
+enum CardSize { Regular, Small }
+
+/// A pill button as wide as its text needs, at most `most`. `.Small` makes it three quarters as high, for
+/// rows of actions. One that is not `enabled` is half as strong, takes no focus and never sends `msg`.
+fn card_button_as<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    label: str,
+    look: controls.Look,
+    kind: controls.CardKind,
+    size: controls.CardSize,
+    enabled: bool,
+    most: f32,
+    move msg: Msg,
+) {
     let p = look.p
-    let high = look.d.control_height.to_f32()
-    let text = font(look.strong, look.d.text_size.body, 1.3)
-    let wide = std.f32.min(card_button_wide(mut v, label, look), most)
+    let full = look.d.control_height.to_f32()
+    let small = size == .Small
+    let high = if small { std.f32.ceil(full * 0.75) } else { full }
+    let points = if small { look.d.text_size.small } else { look.d.text_size.body }
+    let text = font(look.strong, points, 1.3)
+    let need = std.f32.ceil(v.measure_text(label, text)) + look.d.space.m.to_f32() * 2.0 + 2.0
+    let wide = std.f32.min(need, most)
     let room = std.f32.max(wide - look.d.space.s.to_f32() * 2.0, 1.0)
     let shown = std.f32.min(std.f32.ceil(v.measure_text(label, text)) + 1.0, room)
+    let clear = ui.Color.clear()
+    let (fill, over, down, edge, words): (ui.Color, ui.Color, ui.Color, ui.Color, u32) = match kind {
+        .Secondary => (ink(p.panel), ink(p.raised), ink(p.raised), ink(p.quiet), p.text),
+        .Accent => (ink(p.accent), accent_moved(p, 0.12), accent_moved(p, 0.24), ink(p.accent_text), p.on_accent),
+        // `ok` is readable on `bg` in every theme, so `bg` is readable on `ok`.
+        .Success => (ink(p.ok), mix(p.ok, p.text, 0.2), mix(p.ok, p.text, 0.4), ink(p.ok), p.bg),
+        .Ghost => (ink(p.raised), mix(p.raised, p.text, 0.08), mix(p.raised, p.text, 0.16), clear, p.text),
+        .Quiet => (clear, ink(p.raised), ink(p.raised), clear, p.text),
+    }
     v.stack(key, ui.Box { w: .Fixed(wide), h: .Fixed(high) }) { mut v =>
-        let style = v.style(ui.Style {
-            bg: .Some(ink(if main { p.accent } else { p.panel }))
-            hover_bg: .Some(if main { accent_moved(p, 0.12) } else { ink(p.raised) })
-            pressed_bg: .Some(if main { accent_moved(p, 0.24) } else { ink(p.raised) })
-            border_w: look.d.line_width.to_f32()
-            border: .Some(ink(if main { p.accent_text } else { p.quiet }))
-            pressed_border: .Some(ink(p.text))
-            radius: std.f32.min(look.d.corners.medium.to_f32(), high / 2.0)
-            pad: ui.Insets.zero()
-            focus_for: v.scope_id().child("action")
-        })
-        v.button_box("action", "", .Fill, .Fill, style, move msg)
-        v.describe_label(label)
-        v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
-            v.decorative()
-            write_cut(mut v, "text", label, text, if main { p.on_accent } else { p.text }, shown)
+        if enabled {
+            let style = v.style(ui.Style {
+                bg: .Some(fill)
+                hover_bg: .Some(over)
+                pressed_bg: .Some(down)
+                border_w: look.d.line_width.to_f32()
+                border: .Some(edge)
+                pressed_border: .Some(ink(p.text))
+                corners: .Capsule
+                animate: !look.less_motion
+                pad: ui.Insets.zero()
+                focus_for: v.scope_id().child("action")
+            })
+            v.button_box("action", "", .Fill, .Fill, style, move msg)
+            v.describe_label(label)
+            card_button_face(mut v, label, text, words, shown)
+        } else {
+            let _ = move msg
+            let style = v.style(ui.Style { bg: .Some(fill), border_w: look.d.line_width.to_f32(), border: .Some(edge), corners: .Capsule, opacity: 0.5 })
+            v.col("off", ui.Box { w: .Fill, h: .Fill, style }) { mut v =>
+                v.describe(ui.DISABLED, "")
+                v.describe_label(label)
+                card_button_face(mut v, label, text, words, shown)
+            }
         }
+    }
+}
+
+priv fn card_button_face<Msg>(mut v: ui.View<Msg>, label: str, f: ui.Font, colour: u32, shown: f32) {
+    v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+        v.decorative()
+        write_cut(mut v, "text", label, f, colour, shown)
     }
 }
 
@@ -81,6 +153,7 @@ fn card_choice<Msg>(mut v: ui.View<Msg>, key: str, label: str, chosen: bool, loo
             pressed_border: .Some(ink(p.text))
             radius: std.f32.min(look.d.corners.small.to_f32(), high / 2.0)
             pad: ui.Insets.zero()
+            animate: !look.less_motion
             focus_for: v.scope_id().child("action")
         })
         v.button_box("action", "", .Fill, .Fill, style, move msg)
@@ -123,6 +196,7 @@ fn card_tab<Msg>(mut v: ui.View<Msg>, key: str, label: str, chosen: bool, look: 
             pressed_border: .Some(ink(p.text))
             radius: std.f32.min(look.d.corners.small.to_f32(), high / 2.0)
             pad: ui.Insets.zero()
+            animate: !look.less_motion
             focus_for: v.scope_id().child("action")
         })
         v.button_box("action", "", .Fill, .Fill, style, move msg)
