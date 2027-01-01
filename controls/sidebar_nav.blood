@@ -1,4 +1,4 @@
-/// The navigation at the side: a name, groups of places with their signs, the chosen one, a button
+/// The navigation at the side: a name, groups of places with their signs, the chosen one filled, a button
 /// to fold it away and, if the words ask for them, a line to search and a button at the foot. A light
 /// glides to the place under the mouse. An account line can stand at the very foot.
 ///
@@ -317,14 +317,16 @@ priv fn nav_line<Msg>(mut v: ui.View<Msg>, key: str, item: controls.NavItem, cho
     let label = if lettered { profile_initials(item.label) } else { item.label.clone() }
     let wide = std.f32.min(std.f32.ceil(v.measure_text(label, text)) + 1.0, room)
     v.stack(key, ui.Box { w: .Fill, h: .Fixed(high) }) { mut v =>
+        // The chosen place is filled, a step lighter than the light under the mouse, and has no frame.
+        let fill = if chosen { mix(p.side, p.side_text, 0.1) } else { ui.Color.clear() }
         let style = v.style(ui.Style {
-            bg: .Some(ui.Color.clear())
+            bg: .Some(fill)
             // The light under the line shows the mouse.
-            hover_bg: .Some(ui.Color.clear())
-            pressed_bg: .Some(mix(p.side, p.side_text, 0.1))
+            hover_bg: .Some(fill)
+            pressed_bg: .Some(mix(p.side, p.side_text, 0.14))
             border_w: look.d.line_width.to_f32()
-            // The chosen place has a frame, so that colour is not the only sign of it.
-            border: .Some(if chosen { ink(p.side_quiet) } else { ui.Color.clear() })
+            // Only the keyboard draws a frame.
+            border: .Some(ui.Color.clear())
             pressed_border: .Some(ink(p.side_text))
             radius: std.f32.min(look.d.corners.small.to_f32(), high / 2.0)
             pad: ui.Insets.zero()

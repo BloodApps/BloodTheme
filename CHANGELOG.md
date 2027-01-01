@@ -4,6 +4,11 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Changed
+
+- `controls.sidebar_nav`: the chosen place is filled, a step lighter than the light under the mouse, and has
+  no frame around it.
+
 ### Added
 
 - `controls.media_row` can show a picture, such as the cover of a song: `MediaRow.picture` fills the button

@@ -74,7 +74,7 @@ let design = theme.Design { control_height: 56, ..t.design }
 
 ### Edges in `accent_text`
 
-Some accents, such as the orange of Rescue, are too pale to stand alone on a light surface. So **in every theme**, draw an edge in `accent_text` around switches that are on, progress bars, focus rings and the frame of a selected item. On the side bar, draw that edge in `side_text` instead: there `accent_text` can be invisible.
+Some accents, such as the orange of Rescue, are too pale to stand alone on a light surface. So **in every theme**, draw an edge in `accent_text` around switches that are on, progress bars, focus rings and the frame of a selected item. On the side bar, draw that edge in `side_text` instead: there `accent_text` can be invisible. The chosen place of `controls.sidebar_nav` is the exception: it is filled, a step lighter than the light under the mouse, and has no edge.
 
 ## Sign-in page
 
