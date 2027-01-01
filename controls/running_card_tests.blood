@@ -1,0 +1,122 @@
+/// The card as it is used, without a window: keys and a mouse from the test.
+namespace controls
+
+@derive(Copy)
+priv enum RunMsg { Run { action: controls.RunningAction } }
+
+priv struct Runner {
+    card: controls.RunningCard
+    words: controls.RunningWords = controls.RunningWords {}
+    look: controls.Look = controls.Look.of(theme.find("vein"), false)
+    wide: f32 = 260.0
+    got: Vec<controls.RunningAction> = []
+}
+
+priv fn draw_run(s: Runner, mut v: ui.View<RunMsg>) {
+    controls.running_card(mut v, "run", s.card.clone(), s.words.clone(), s.look, s.wide) { move action => .Run { action } }
+}
+
+priv fn on_run(mut s: Runner, move msg: RunMsg, move cmds: ui.Cmds<RunMsg>) -> ui.Cmds<RunMsg> {
+    match move msg { .Run { action } => s.got.push(action) }
+    move cmds
+}
+
+priv struct Stage {
+    w: ui.Scene<RunMsg>
+    sh: ui.FakeShell
+}
+
+priv fn open_run(s: Runner) -> Stage {
+    let c = Stage { w: ui.Scene.open<RunMsg>(256, 400.0, 400.0), sh: ui.FakeShell {} }
+    c.turn(s)
+    c
+}
+
+priv fn Stage.turn(mut c: Stage, s: Runner) {
+    for _i in 0..3u64 {
+        c.w.invalidate()
+        let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, draw_run)
+    }
+}
+
+priv fn Stage.send(mut c: Stage, mut s: Runner, move ev: ui.Input) {
+    c.w.input_with(mut s, ev, draw_run, on_run)
+    c.turn(s)
+}
+
+priv fn Stage.key(mut c: Stage, mut s: Runner, move key: ui.KeyIn) { c.send(mut s, .Key { key }) }
+
+priv fn Stage.click(mut c: Stage, mut s: Runner, id: ui.Id) {
+    let .Some(r) = c.w.rect_of(id) else { assert false; return }
+    let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    c.send(mut s, .Move { x, y })
+    c.send(mut s, .Down { x, y })
+    c.send(mut s, .Up { x, y })
+}
+
+/// Whether a screen reader is given `text` anywhere.
+priv fn Stage.tells(c: Stage, text: str) -> bool {
+    let all = std.text.from_utf8_lossy(c.w.a11y.curr.name_bytes())
+    all.contains(text)
+}
+
+priv fn model(state: controls.RunState) -> controls.RunningCard {
+    controls.RunningCard { state, name: "Example model", detail: "GPU", value: "0.34", unit: "USD", caption: "this session", line: "Sleeps after 2 min idle", progress: 0.6, seconds: 72.0 }
+}
+
+priv fn run_id() -> ui.Id { controls.running_button_id(ui.Id.root(), "run") }
+
+test "the button asks to stop what runs or starts, and to start what stands still" {
+    for (state, action) in [(controls.RunState.Running, controls.RunningAction.Stop), (.Starting, .Stop), (.Stopped, .Start)] {
+        let s = Runner { card: model(state) }
+        let c = open_run(s)
+        c.click(mut s, run_id())
+        assert s.got == [action]
+    }
+}
+
+test "Tab reaches the button, Enter presses it, and it keeps the keyboard when the state changes" {
+    let s = Runner { card: model(.Running) }
+    let c = open_run(s)
+    c.key(mut s, .Tab)
+    assert c.w.focused() == run_id()
+    c.key(mut s, .Enter)
+    s.card.state = .Stopped
+    c.turn(s)
+    assert c.w.focused() == run_id()
+    c.key(mut s, .Enter)
+    assert s.got == [.Stop, .Start]
+}
+
+test "a screen reader gets the state, the texts and the words of the app" {
+    let words = controls.RunningWords { running: "Läuft", starting: "Startet", stopped: "Gestoppt", stop: "Stoppen", start: "Starten" }
+    let s = Runner { card: model(.Running), words: words.clone() }
+    let c = open_run(s)
+    for text in ["Läuft", "Example model", "GPU", "0.34", "USD", "this session", "Sleeps after 2 min idle", "Stoppen"] { assert c.tells(text) }
+    s.card.state = .Starting
+    c.turn(s)
+    assert c.tells("Startet") && c.tells("Stoppen")
+    s.card.state = .Stopped
+    c.turn(s)
+    assert c.tells("Gestoppt") && c.tells("Starten")
+    assert controls.running_announcement(s.card, words) == "Example model: Gestoppt"
+}
+
+test "the card stays inside its width, in every state and theme" {
+    for t in theme.all() {
+        for light in [false, true] {
+            for state in [controls.RunState.Running, .Starting, .Stopped] {
+                for wide in [180.0f32, 260.0f32] {
+                    let s = Runner { card: model(state), look: controls.Look.of(t, light), wide }
+                    s.card.name = "An example model with a very long name that does not fit"
+                    s.card.caption = "counted since the start of this long session"
+                    let c = open_run(s)
+                    let .Some(r) = c.w.rect_of(run_id()) else { assert false; return }
+                    assert r.x >= 0.0 && r.x + r.w <= wide
+                    let found = ui.lint_layout(c.w, ui.LayoutLintConfig {})
+                    assert found.is_empty()
+                }
+            }
+        }
+    }
+}

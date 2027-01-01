@@ -1,0 +1,206 @@
+/// A card for something that runs and costs money, such as a rented server: its state, its name, a large
+/// value, a short line and a button that stops or starts it.
+///
+/// It only draws and says what the user wants. The app keeps the state, and counts the value and the
+/// progress of a start.
+///
+/// ```blood
+/// let card = controls.RunningCard { state: .Running, name: "Example model", detail: "GPU", value: "0.34", unit: "USD", caption: "this session", line: "Sleeps after 2 min idle" }
+/// controls.running_card(mut v, "run", card, controls.RunningWords {}, look, width) { move action => .Run { action } }
+/// ```
+///
+/// A screen reader does not hear a change of state by itself: the app announces it, see
+/// `running_announcement`.
+namespace controls
+
+priv const RUN_TRACK_HIGH: f32 = 8.0
+priv const RUN_SIGN: f32 = 12.0
+
+/// What the thing does right now.
+@derive(Copy, Eq, Show)
+pub enum RunState {
+    /// It runs, and costs money.
+    Running,
+    /// It is on its way to `Running`, and may cost money already.
+    Starting,
+    /// It stands still.
+    Stopped,
+}
+
+/// What the card shows. Empty texts take no room.
+pub struct RunningCard {
+    pub state: controls.RunState,
+    pub name: str,
+    /// A short addition beside the state, such as the machine it runs on.
+    pub detail: str = "",
+    /// The large number, such as a cost.
+    pub value: str = "",
+    pub unit: str = "",
+    /// What the value counts.
+    pub caption: str = "",
+    /// A quiet line above the button. It wraps.
+    pub line: str = "",
+    /// How far a start is, from 0 to 1 and held to that. Only drawn while `Starting`.
+    pub progress: f32 = 0.0,
+    /// How long the start has taken, in seconds. A liquid progress bar moves with it.
+    pub seconds: f32 = 0.0,
+}
+
+/// What the user wants.
+@derive(Copy, Eq, Show)
+pub enum RunningAction {
+    /// Stop what runs or starts.
+    Stop,
+    /// Start what stands still.
+    Start,
+}
+
+/// The words, for an app in another language.
+pub struct RunningWords {
+    pub running: str = "Running"
+    pub starting: str = "Starting"
+    pub stopped: str = "Stopped"
+    pub stop: str = "Stop"
+    pub start: str = "Start"
+}
+
+/// The `ui` id of the button of the card `key`. It is the same in every state, so the keyboard stays on
+/// it when the state changes.
+pub fn running_button_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("button").child("action") }
+
+/// The name and the state in words, for `ui.Window.a11y_announce` when the state changes.
+///
+/// ```blood
+/// let _ = sh.a11y_announce(controls.running_announcement(card, words), true)
+/// ```
+pub fn running_announcement(card: controls.RunningCard, words: controls.RunningWords) -> str {
+    let state = run_word(card.state, words)
+    "${card.name}: $state"
+}
+
+priv fn run_word(state: controls.RunState, words: controls.RunningWords) -> str {
+    match state { .Running => words.running.clone(), .Starting => words.starting.clone(), .Stopped => words.stopped.clone() }
+}
+
+/// The card, `width` points wide. `send` turns a press of the button into a message of the app.
+pub fn running_card<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    card: controls.RunningCard,
+    words: controls.RunningWords,
+    look: controls.Look,
+    width: f32,
+    send: |move controls.RunningAction| -> Msg,
+) {
+    let p = look.p
+    let inner = card_inner(look, width)
+    let gap = look.d.space.s.to_f32()
+    let small = font(look.text, look.d.text_size.small, 1.3)
+    let state = run_word(card.state, words)
+    let tone: controls.Tone = match card.state { .Running => .Ok, .Starting => .Warn, .Stopped => .Neutral }
+    let style = card_style(mut v, look)
+    v.col(key, ui.Box { w: .Fixed(width), h: .Hug, gap, pad: ui.Insets.all(look.d.space.m.to_f32() + look.d.line_width.to_f32()), style }) { mut v =>
+        v.row("head", ui.Box { w: .Fixed(inner), h: .Hug, gap, align: .Center }) { mut v =>
+            let pill = std.f32.min(std.f32.ceil(v.measure_text(state, font(look.strong, look.d.text_size.small, 1.3))) + 36.0, inner)
+            status_pill(mut v, "state", state.clone(), tone, true, look, pill)
+            let room = inner - pill - gap
+            if !card.detail.is_empty() && room > 1.0 { write_cut(mut v, "detail", card.detail, small, p.quiet, room) }
+        }
+        write_cut(mut v, "name", card.name, font(look.strong, look.d.text_size.large, 1.3), p.text, inner)
+        v.describe_heading()
+        if !card.value.is_empty() { run_value(mut v, card.value, card.unit, card.caption, look, inner) }
+        if card.state == .Starting { run_track(mut v, card.progress, card.seconds, words.starting.clone(), look, inner) }
+        if !card.line.is_empty() { card_text(mut v, "line", card.line, small, p.quiet, inner) }
+        let action: controls.RunningAction = if card.state == .Stopped { .Start } else { .Stop }
+        let label = if action == .Start { words.start.clone() } else { words.stop.clone() }
+        run_button(mut v, "button", label, action, look, inner, send(action))
+    }
+}
+
+// The large number with its unit and what it counts, which takes a line of its own where it does not fit.
+priv fn run_value<Msg>(mut v: ui.View<Msg>, value: str, unit: str, caption: str, look: controls.Look, inner: f32) {
+    let p = look.p
+    let large = font(look.strong, look.d.text_size.h2, 1.2)
+    let strong = font(look.strong, look.d.text_size.small, 1.4)
+    let small = font(look.text, look.d.text_size.small, 1.4)
+    let value_wide = std.f32.min(std.f32.ceil(v.measure_text(value, large)) + 1.0, inner)
+    let unit_wide = if unit.is_empty() { 0.0 } else { std.f32.ceil(v.measure_text(unit, strong)) + 1.0 }
+    let caption_wide = if caption.is_empty() { 0.0 } else { std.f32.ceil(v.measure_text(caption, small)) + 1.0 }
+    let gap: f32 = 4.0
+    let used = value_wide + if unit.is_empty() { 0.0 } else { unit_wide + gap }
+    let beside = !caption.is_empty() && used + look.d.space.s.to_f32() + caption_wide <= inner
+    v.row("value", ui.Box { w: .Fixed(inner), h: .Hug, gap, align: .Baseline }) { mut v =>
+        write_cut(mut v, "number", value, large, p.text, value_wide)
+        if !unit.is_empty() && inner - value_wide - gap > 1.0 { write_cut(mut v, "unit", unit, strong, p.text, std.f32.min(unit_wide, inner - value_wide - gap)) }
+        if beside {
+            v.col("space", ui.Box { w: .Fixed(look.d.space.s.to_f32() - gap) }) { mut _v => }
+            write_cut(mut v, "caption", caption.clone(), small, p.quiet, caption_wide)
+        }
+    }
+    if !beside && !caption.is_empty() { card_text(mut v, "caption", caption, small, p.quiet, inner) }
+}
+
+// How far a start is, drawn as the theme draws progress.
+priv fn run_track<Msg>(mut v: ui.View<Msg>, progress: f32, seconds: f32, name: str, look: controls.Look, wide: f32) {
+    let part = if progress > 0.0 { std.f32.min(progress, 1.0) } else { 0.0 }
+    let round = look.d.corners.round.to_f32()
+    let style = v.style(ui.Style {
+        bg: .Some(ink(look.p.raised))
+        corners: if round * 2.0 >= RUN_TRACK_HIGH { .Capsule } else { .Rounded }
+        radius: std.f32.min(round, RUN_TRACK_HIGH / 2.0)
+        clip_children: true
+    })
+    v.stack("track", ui.Box { w: .Fixed(wide), h: .Fixed(RUN_TRACK_HIGH), style }) { mut v =>
+        v.canvas("fill", ui.Size { w: wide, h: RUN_TRACK_HIGH }) { mut c, _t =>
+            draw_progress(mut c, look, wide * part, wide, RUN_TRACK_HIGH, seconds)
+        }
+        v.describe_label(name)
+        v.describe_range(part, 0.0, 1.0)
+    }
+}
+
+// A pill button across the card. Stopping is outlined in the colour of danger, so it stands out.
+priv fn run_button<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    label: str,
+    action: controls.RunningAction,
+    look: controls.Look,
+    wide: f32,
+    move msg: Msg,
+) {
+    let p = look.p
+    let high = look.d.control_height.to_f32()
+    let text = font(look.strong, look.d.text_size.body, 1.3)
+    let stop = action == .Stop
+    let colour = if stop { p.bad } else { p.text }
+    let gap = look.d.space.s.to_f32()
+    let room = std.f32.max(wide - RUN_SIGN - gap * 3.0, 1.0)
+    let shown = std.f32.min(std.f32.ceil(v.measure_text(label, text)) + 1.0, room)
+    v.stack(key, ui.Box { w: .Fixed(wide), h: .Fixed(high) }) { mut v =>
+        let style = v.style(ui.Style {
+            bg: .Some(ink(p.panel))
+            hover_bg: .Some(ink(p.raised))
+            pressed_bg: .Some(ink(p.raised))
+            border_w: look.d.line_width.to_f32()
+            border: .Some(ink(if stop { p.bad } else { p.quiet }))
+            pressed_border: .Some(ink(p.text))
+            corners: .Capsule
+            animate: !look.less_motion
+            pad: ui.Insets.zero()
+            focus_for: v.scope_id().child("action")
+        })
+        v.button_box("action", "", .Fill, .Fill, style, move msg)
+        v.describe_label(label)
+        v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap }) { mut v =>
+            v.decorative()
+            if stop {
+                let mark = ink(colour)
+                v.canvas("sign", ui.Size { w: RUN_SIGN, h: RUN_SIGN }) { mut c, _t => fill(mut c, 2.0, 2.0, 8.0, 8.0, mark) }
+            } else {
+                icon(mut v, "sign", .Play, RUN_SIGN, ink(colour))
+            }
+            write_cut(mut v, "text", label, text, colour, shown)
+        }
+    }
+}
