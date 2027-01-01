@@ -969,6 +969,553 @@ function pianoDemo() {
 }
 pianoDemo();
 
+// controls.timeline with made-up content. Times are steps: 16 to a bar, from bar 9.
+function timelineDemo() {
+  const box = document.getElementById("tl");
+  const heads = box.querySelector(".tlheads");
+  const field = box.querySelector(".tlfield");
+  const grid = field.querySelector("canvas");
+  const ruler = box.querySelector(".tlruler");
+  const EDGE = 12;
+  const BAR = 16;
+  const LONG = 8 * BAR;
+  const HIGH = { group: 26, track: 44, lane: 66 };
+  const WORDS = {
+    en: { timeline: "Timeline", playhead: "Playhead", empty: "empty", selected: "selected", to: "to", fadeIn: "fade in", fadeOut: "fade out", mute: "Mute", solo: "Solo", lanes: "Lanes", level: "Level", point: "Point" },
+    de: { timeline: "Zeitleiste", playhead: "Abspielstelle", empty: "leer", selected: "ausgewählt", to: "bis", fadeIn: "Einblenden", fadeOut: "Ausblenden", mute: "Stumm", solo: "Solo", lanes: "Spuren", level: "Pegel", point: "Punkt" },
+  };
+  const words = () => WORDS[root.lang === "de" ? "de" : "en"];
+  const name = (pair) => pair[root.lang === "de" ? 1 : 0];
+
+  const groups = [["Rhythm", "Rhythmus", "#ff6b78", "drum"], ["Low end", "Tiefen", "#e8b45a", "curve"], ["Keys", "Tasten", "#b49cf0", "note"], ["Voices", "Stimmen", "#66c2f5", "mic"]]
+    .map(([en, de, colour, icon]) => ({ name: [en, de], colour, icon, folded: false }));
+  const tracks = [[0, "Kick", "Kick", "drum", 0.75], [0, "Clap", "Klatschen", "layers", 0.6], [1, "Round bass", "Runder Bass", "curve", 0.7], [2, "Lead", "Melodie", "keys", 0.65], [3, "Singer", "Gesang", "mic", 0.72]]
+    .map(([group, en, de, icon, level]) => ({ group: groups[group], name: [en, de], icon, level, mute: false, solo: false, folded: true, lanes: [] }));
+  tracks[3].folded = false;
+  tracks[3].lanes = [{ name: ["Brightness", "Helligkeit"], points: [[0, 20], [32, 40], [64, 85], [96, 55]] }];
+  const clips = [[0, 0, 64, "Four on the floor", "Grundschlag", "notes", 0, 0], [1, 16, 48, "Layered clap", "Klatschen in Lagen", "sound", 0, 0], [2, 0, 96, "Walking line", "Laufende Linie", "notes", 8, 0], [3, 32, 64, "Melody", "Melodie", "notes", 0, 0], [4, 64, 48, "Take 2", "Aufnahme 2", "sound", 0, 12]]
+    .map(([track, start, length, en, de, kind, fadeIn, fadeOut]) => ({ track: tracks[track], start, length, name: [en, de], kind, fadeIn, fadeOut, on: false }));
+  const sections = [["Opening", "Anfang", 0, 32], ["Theme", "Thema", 32, 48], ["Lift", "Steigerung", 80, 48]];
+
+  let from = 0;
+  let span = LONG;
+  let playhead = 42;
+  let held = null;
+  let scrubbing = false;
+  const cursor = { track: tracks[0], step: 0, shown: false };
+  const within = (v, low, high) => Math.min(Math.max(v, low), high);
+  const shown = () => tracks.filter((t) => !t.group.folded);
+  const rows = () => groups.flatMap((group) => [{ kind: "group", group }, ...(group.folded ? [] : tracks.filter((t) => t.group === group).flatMap((track) => [{ kind: "track", group, track }, ...(track.folded ? [] : track.lanes.map((lane) => ({ kind: "lane", group, track, lane })))]))]);
+  // The rows in sight with where they are.
+  let lines = [];
+  const time = (step) => `${9 + Math.floor(step / BAR)}.${Math.floor((step % BAR) / 4) + 1}.${(step % 4) + 1}`;
+  const wide = () => Math.max(grid.clientWidth - 2 * EDGE, 1);
+  const x = (step) => EDGE + ((step - from) / span) * wide();
+  const at = (px) => within(from + ((px - EDGE) / wide()) * span, 0, LONG);
+  const faint = (t) => t.mute || (!t.solo && tracks.some((other) => other.solo));
+
+  // Colours of a track that stand out enough from their ground in every theme.
+  const hex = (values) => `#${values.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`;
+  const blend = (a, b, part) => hex(rgb(a).map((v, i) => v + (rgb(b)[i] - v) * part));
+  const contrast = (a, b) => { const [low, high] = [light(a), light(b)].sort((p, q) => p - q); return (high + 0.05) / (low + 0.05); };
+  const seen = (colour, ground, toward, want) => {
+    let out = colour;
+    for (let i = 1; i <= 10 && contrast(out, ground) < want; i++) out = blend(colour, toward, i / 10);
+    return out;
+  };
+  const theme = () => {
+    const style = getComputedStyle(root);
+    return Object.fromEntries(["bg", "panel", "raised", "line", "text", "quiet", "accent", "accent-text"].map((key) => {
+      let value = style.getPropertyValue("--" + key).trim();
+      if (value.length === 4) value = `#${[...value.slice(1)].map((c) => c + c).join("")}`;
+      return [key, value];
+    }));
+  };
+  const inks = (p, colour, dim) => {
+    const fill = blend(p.panel, colour, dim ? 0.1 : 0.24);
+    const mark = seen(colour, fill, p.text, 3);
+    return { fill, mark: dim ? blend(fill, mark, 0.55) : mark, edge: blend(fill, colour, dim ? 0.25 : 0.6),
+      title: dim ? seen(p.quiet, fill, p.text, 4.5) : p.text, bar: seen(colour, p.panel, p.text, 3), ground: blend(p.bg, colour, 0.09) };
+  };
+
+  const context = (canvas) => {
+    const ratio = devicePixelRatio || 1;
+    canvas.width = Math.round(canvas.clientWidth * ratio);
+    canvas.height = Math.round(canvas.clientHeight * ratio);
+    const c = canvas.getContext("2d");
+    c.setTransform(ratio, 0, 0, ratio, 0, 0);
+    return c;
+  };
+
+  // Clips: what the pointer is on.
+  const place = (clip) => {
+    const line = lines.find((l) => l.kind === "track" && l.track === clip.track);
+    if (!line) return null;
+    return { x: x(clip.start) + 0.5, y: line.y + 3, w: Math.max(x(clip.start + clip.length) - x(clip.start) - 1, 2), h: line.h - 7 };
+  };
+  const dot = (clip, r, out) => within(x(out ? clip.start + clip.length - clip.fadeOut : clip.start + clip.fadeIn), r.x + 6, Math.max(r.x + r.w - 6, r.x + 6));
+  const under = (px, py) => {
+    const line = lines.find((l) => py >= l.y && py < l.y + l.h);
+    const step = at(px);
+    const track = line?.kind === "track" ? line.track : null;
+    const clip = [...clips].sort((a, b) => b.on - a.on).find((c) => {
+      const r = c.track === track && place(c);
+      return r && px >= r.x - 1 && px <= r.x + r.w && py >= r.y && py < r.y + r.h;
+    });
+    let part = "body";
+    if (clip && tool() !== "cut") {
+      const r = place(clip);
+      const grip = Math.min(6, r.w / 4);
+      if (r.w >= 24 && py - r.y <= 12 && Math.abs(px - dot(clip, r, false)) <= 8) part = "fadeIn";
+      else if (r.w >= 24 && py - r.y <= 12 && Math.abs(px - dot(clip, r, true)) <= 8) part = "fadeOut";
+      else if (r.w >= 12 && px - r.x <= grip) part = "start";
+      else if (r.w >= 12 && r.x + r.w - px <= grip) part = "end";
+    }
+    return { step, track, clip, part };
+  };
+  const tool = () => box.closest(".card").querySelector('.tltool [aria-pressed="true"]').dataset.tool;
+  const only = (clip) => clips.forEach((c) => { c.on = c === clip; });
+  const clipAt = (track, step) => clips.find((c) => c.track === track && step >= c.start && step < c.start + c.length);
+  const targets = () => {
+    const picked = clips.filter((c) => c.on && !c.track.group.folded);
+    const here = clipAt(cursor.track, cursor.step);
+    return picked.length ? picked : here ? [here] : [];
+  };
+  const cut = (clip, step) => {
+    const where = Math.round(step);
+    if (where <= clip.start || where >= clip.start + clip.length) return;
+    const second = { ...clip, start: where, length: clip.start + clip.length - where, fadeIn: 0 };
+    clip.length = where - clip.start;
+    clip.fadeOut = 0;
+    clip.fadeIn = Math.min(clip.fadeIn, clip.length);
+    clips.push(second);
+  };
+  const add = (track, step, length) => {
+    const start = within(Math.floor(step), 0, LONG - 1);
+    const clip = { track, start, length: Math.min(length, LONG - start), name: ["New clip", "Neuer Clip"], kind: "notes", fadeIn: 0, fadeOut: 0, on: true };
+    only();
+    clip.on = true;
+    clips.push(clip);
+    return clip;
+  };
+  // Moves clips together, no further than the time and the tracks go. Starts from `origins`.
+  const move = (origins, rowsBy, steps) => {
+    if (!origins.length) return;
+    const list = shown();
+    const dr = within(rowsBy, -Math.min(...origins.map((o) => list.indexOf(o.track))), list.length - 1 - Math.max(...origins.map((o) => list.indexOf(o.track))));
+    const ds = within(steps, -Math.min(...origins.map((o) => o.start)), LONG - Math.max(...origins.map((o) => o.start + o.length)));
+    for (const o of origins) Object.assign(o.clip, { track: list[list.indexOf(o.track) + dr] ?? o.track, start: o.start + ds });
+  };
+  const trim = (origins, start, steps) => {
+    for (const o of origins) {
+      if (start) {
+        const by = within(steps, -o.start, o.length - 1);
+        Object.assign(o.clip, { start: o.start + by, length: o.length - by });
+      } else o.clip.length = within(o.length + steps, 1, LONG - o.start);
+      o.clip.fadeIn = Math.min(o.fadeIn, o.clip.length);
+      o.clip.fadeOut = Math.min(o.fadeOut, o.clip.length - o.clip.fadeIn);
+    }
+  };
+  const fade = (clip, out, long) => {
+    if (out) clip.fadeOut = within(long, 0, clip.length - clip.fadeIn);
+    else clip.fadeIn = within(long, 0, clip.length - clip.fadeOut);
+  };
+  const zoom = (factor, step) => {
+    const part = within((step - from) / span, 0, 1);
+    span = within(Math.round(span * factor), BAR, LONG);
+    from = within(Math.round(step - part * span), 0, LONG - span);
+    render();
+  };
+
+  const spot = (event, canvas) => {
+    const r = canvas.getBoundingClientRect();
+    return [event.clientX - r.left, event.clientY - r.top];
+  };
+  grid.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    grid.setPointerCapture(event.pointerId);
+    const [px, py] = spot(event, grid);
+    const here = under(px, py);
+    // A point of a lane.
+    const line = lines.find((l) => py >= l.y && py < l.y + l.h);
+    if (line?.kind === "lane") {
+      const index = line.lane.points.findIndex(([step, value]) => Math.hypot(x(step) - px, y(line, value) - py) <= 12);
+      held = index >= 0 ? { lane: line.lane, line, index } : null;
+      return;
+    }
+    if (here.track) Object.assign(cursor, { track: here.track, step: Math.floor(here.step), shown: false });
+    if (!here.clip) {
+      if (!event.shiftKey) only();
+      if (here.track && tool() === "draw") held = { draw: add(here.track, here.step, BAR) };
+    } else if (tool() === "cut") cut(here.clip, here.step);
+    else if (event.shiftKey && here.clip.on) here.clip.on = false;
+    else {
+      if (!event.shiftKey && !here.clip.on) only(here.clip);
+      here.clip.on = true;
+      const origins = clips.filter((c) => c.on).map((clip) => ({ clip, track: clip.track, start: clip.start, length: clip.length, fadeIn: clip.fadeIn, fadeOut: clip.fadeOut }));
+      held = { part: here.part, clip: here.clip, step: here.step, row: shown().indexOf(here.track), origins, alone: !event.shiftKey };
+    }
+    render();
+  });
+  grid.addEventListener("pointermove", (event) => {
+    if (!held) return;
+    const [px, py] = spot(event, grid);
+    const step = at(px);
+    if (held.lane) {
+      const points = held.lane.points;
+      const [low, high] = [points[held.index - 1]?.[0] + 1 || 0, points[held.index + 1]?.[0] - 1 || LONG];
+      points[held.index] = [within(Math.round(step), low, high), within(Math.round((1 - (py - held.line.y - 10) / (held.line.h - 20)) * 100), 0, 100)];
+    } else if (held.draw) {
+      held.draw.length = within(Math.ceil(step) - held.draw.start, 1, LONG - held.draw.start);
+    } else {
+      const by = Math.round(step - held.step);
+      const line = lines.find((l) => py >= l.y && py < l.y + l.h);
+      const row = line?.track ? shown().indexOf(line.track) : held.row;
+      if (!held.moved && !by && row === held.row) return;
+      held.moved = true;
+      if (held.part === "body") move(held.origins, row - held.row, by);
+      else if (held.part === "start" || held.part === "end") trim(held.origins, held.part === "start", by);
+      else {
+        const out = held.part === "fadeOut";
+        fade(held.clip, out, Math.round(out ? held.clip.start + held.clip.length - step : step - held.clip.start));
+      }
+    }
+    render();
+  });
+  const release = () => {
+    if (held?.alone && !held.moved) only(held.clip);
+    held = null;
+    render();
+  };
+  grid.addEventListener("pointerup", release);
+  grid.addEventListener("pointercancel", release);
+  grid.addEventListener("dblclick", (event) => {
+    const [px, py] = spot(event, grid);
+    const line = lines.find((l) => py >= l.y && py < l.y + l.h);
+    if (line?.kind !== "lane") return;
+    const points = line.lane.points;
+    const index = points.findIndex(([step, value]) => Math.hypot(x(step) - px, y(line, value) - py) <= 12);
+    if (index >= 0) points.splice(index, 1);
+    else {
+      points.push([Math.round(at(px)), within(Math.round((1 - (py - line.y - 10) / (line.h - 20)) * 100), 0, 100)]);
+      points.sort((a, b) => a[0] - b[0]);
+    }
+    render();
+  });
+  grid.addEventListener("keydown", (event) => {
+    const way = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] }[event.key];
+    const list = shown();
+    if (!list.length) return;
+    const here = clipAt(cursor.track, cursor.step);
+    const picked = targets().map((clip) => ({ clip, track: clip.track, start: clip.start, length: clip.length, fadeIn: clip.fadeIn, fadeOut: clip.fadeOut }));
+    if (way && way[1] && (event.ctrlKey || event.metaKey)) {
+      for (const { clip } of picked) {
+        if (event.shiftKey) fade(clip, true, clip.fadeOut - way[1]);
+        else fade(clip, false, clip.fadeIn + way[1]);
+      }
+    } else if (way && way[1] && event.shiftKey) trim(picked, event.altKey, way[1]);
+    else if (way && event.altKey) {
+      move(picked, ...way);
+      if (picked.length) Object.assign(cursor, { track: picked[0].clip.track, step: within(cursor.step + picked[0].clip.start - picked[0].start, 0, LONG - 1) });
+    } else if (way) {
+      cursor.track = list[within(list.indexOf(cursor.track) + way[0], 0, list.length - 1)];
+      cursor.step = within(cursor.step + way[1], 0, LONG - 1);
+    } else if (event.key === "Home") cursor.step = 0;
+    else if (event.key === "End") cursor.step = LONG - 1;
+    else if (event.key === "PageUp") cursor.track = list[0];
+    else if (event.key === "PageDown") cursor.track = list[list.length - 1];
+    else if (event.key === "Enter") {
+      if (event.shiftKey) { if (here) here.on = !here.on; }
+      else if (tool() === "cut") { if (here) cut(here, cursor.step); }
+      else if (here) only(here);
+      else if (tool() === "draw") add(cursor.track, cursor.step, BAR);
+    } else if (event.key === "Delete" || event.key === "Backspace") picked.forEach(({ clip }) => clips.splice(clips.indexOf(clip), 1));
+    else if (event.key === "Escape" && clips.some((c) => c.on)) only();
+    else if (event.key.toLowerCase() === "a" && (event.ctrlKey || event.metaKey)) clips.forEach((c) => { c.on = !c.track.group.folded; });
+    else if (["+", "=", "-"].includes(event.key)) { event.preventDefault(); zoom(event.key === "-" ? 2 : 0.5, cursor.step); return; }
+    else return;
+    event.preventDefault();
+    cursor.shown = true;
+    // The view follows the cursor.
+    if (cursor.step < from) from = cursor.step;
+    if (cursor.step >= from + span) from = cursor.step - span + 1;
+    render();
+  });
+
+  for (const canvas of [grid, ruler]) canvas.addEventListener("wheel", (event) => {
+    const [px] = spot(event, canvas);
+    if (event.ctrlKey || event.metaKey) { event.preventDefault(); zoom(event.deltaY > 0 ? 1.25 : 0.8, at(px)); return; }
+    const across = event.shiftKey ? event.deltaX + event.deltaY : event.deltaX;
+    const to = within(from + Math.round((across / wide()) * span), 0, LONG - span);
+    if (to !== from) { event.preventDefault(); from = to; render(); }
+  }, { passive: false });
+
+  const scrub = (event) => { playhead = Math.round(at(spot(event, ruler)[0])); render(); };
+  ruler.addEventListener("pointerdown", (event) => { if (event.button === 0) { ruler.setPointerCapture(event.pointerId); scrubbing = true; scrub(event); } });
+  ruler.addEventListener("pointermove", (event) => { if (scrubbing) scrub(event); });
+  for (const end of ["pointerup", "pointercancel"]) ruler.addEventListener(end, () => { scrubbing = false; });
+  ruler.addEventListener("keydown", (event) => {
+    const to = {
+      ArrowLeft: playhead - 4, ArrowRight: playhead + 4, Home: 0, End: LONG,
+      PageUp: Math.max(0, ...sections.map((s) => s[2]).filter((start) => start < playhead)),
+      PageDown: Math.min(LONG, ...sections.map((s) => s[2]).filter((start) => start > playhead)),
+    }[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    playhead = within(to, 0, LONG);
+    render();
+  });
+
+  // The names: rebuilt when rows or switches change, and the button that had the focus keeps it.
+  const icon = (id) => {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "ic");
+    svg.setAttribute("viewBox", "0 0 16 16");
+    svg.setAttribute("aria-hidden", "true");
+    const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    use.setAttribute("href", `#i-${id}`);
+    svg.append(use);
+    return svg;
+  };
+  const element = (tag, className, ...children) => {
+    const made = document.createElement(tag);
+    made.className = className;
+    made.append(...children);
+    return made;
+  };
+  const button = (key, label, act, ...children) => {
+    const made = element("button", "", ...children);
+    made.type = "button";
+    made.dataset.key = key;
+    if (label) made.setAttribute("aria-label", label);
+    made.addEventListener("click", () => { act(); render(); });
+    return made;
+  };
+  const names = (p, list) => {
+    const w = words();
+    const focused = heads.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+    heads.replaceChildren(...list.map((row) => {
+      const colour = row.group.colour;
+      let made;
+      if (row.kind === "group") {
+        const { group } = row;
+        const fold = button(`g${groups.indexOf(group)}`, "", () => { group.folded = !group.folded; }, icon(group.folded ? "right" : "fold"), icon(group.icon), element("span", "tlname", name(group.name)));
+        fold.setAttribute("aria-expanded", String(!group.folded));
+        made = element("div", "tlrow tlgroup", fold);
+        made.style.setProperty("--name", seen(colour, blend(p.panel, colour, 0.14), p.text, 4.5));
+      } else if (row.kind === "track") {
+        const { track } = row;
+        const n = tracks.indexOf(track);
+        const full = name(track.name);
+        let fold = element("span", "gap");
+        if (track.lanes.length) {
+          fold = button(`f${n}`, `${full}: ${w.lanes}`, () => { track.folded = !track.folded; }, icon(track.folded ? "right" : "fold"));
+          fold.setAttribute("aria-expanded", String(!track.folded));
+        }
+        const toggle = (key, mark, label) => {
+          const made = button(`${key}${n}`, `${full}: ${label}`, () => { track[key] = !track[key]; }, mark);
+          made.dataset.switch = key;
+          made.setAttribute("aria-pressed", String(track[key]));
+          return made;
+        };
+        const level = element("span", "tllevel");
+        level.style.setProperty("--at", `${track.level * 100}%`);
+        level.setAttribute("role", "meter");
+        level.setAttribute("aria-label", `${full}: ${w.level}`);
+        level.setAttribute("aria-valuenow", String(Math.round(track.level * 100)));
+        made = element("div", faint(track) ? "tlrow faint" : "tlrow", fold, icon(track.icon), element("span", "tlname", full), toggle("mute", "M", w.mute), toggle("solo", "S", w.solo), level);
+        made.style.setProperty("--name", seen(colour, p.panel, p.text, 3));
+      } else {
+        made = element("div", "tllanes");
+        made.style.height = `${HIGH.lane}px`;
+      }
+      made.style.setProperty("--track", seen(colour, p.panel, p.text, 3));
+      return made;
+    }));
+    if (focused) heads.querySelector(`[data-key="${focused}"]`)?.focus();
+  };
+
+  const y = (line, value) => line.y + 10 + (1 - value / 100) * (line.h - 20);
+
+  function render() {
+    const w = words();
+    const p = theme();
+    const style = getComputedStyle(root);
+    const font = style.getPropertyValue("--font-text") || "sans-serif";
+    const rule = p.line === p.accent ? blend(p.bg, p.quiet, 0.35) : p.line;
+    const needle = contrast(p.accent, p.bg) >= 3 ? p.accent : p["accent-text"];
+    let top = 0;
+    const list = rows();
+    lines = list.map((row) => { const line = { ...row, y: top, h: HIGH[row.kind] }; top += line.h; return line; });
+    names(p, list);
+    field.style.height = `${top}px`;
+
+    const c = context(grid);
+    const rect = (x0, y0, width, height, fill) => { c.fillStyle = fill; c.fillRect(x0, y0, width, height); };
+    const round = (x0, y0, width, height, radius) => { c.beginPath(); c.roundRect(x0, y0, Math.max(width, 1), Math.max(height, 1), radius); };
+    const full = grid.clientWidth;
+    for (const line of lines) {
+      if (line.kind === "group") rect(0, line.y, full, line.h, blend(p.bg, line.group.colour, 0.09));
+      rect(0, line.y + line.h - 1, full, 1, rule);
+    }
+    for (const clip of [...clips].sort((a, b) => a.on - b.on)) {
+      const r = place(clip);
+      if (!r || r.x + r.w < 0 || r.x > full) continue;
+      const shades = inks(p, clip.track.group.colour, faint(clip.track));
+      c.fillStyle = shades.fill;
+      round(r.x, r.y, r.w, r.h, 8);
+      c.fill();
+      c.lineWidth = 1;
+      c.strokeStyle = shades.edge;
+      c.stroke();
+      c.save();
+      c.clip();
+      const pictureTop = r.y + r.h * 0.46;
+      const pictureHigh = r.y + r.h - 3 - pictureTop;
+      c.fillStyle = shades.mark;
+      if (clip.kind === "notes") {
+        const steps = [0.1, 0.5, 0.35, 0.65, 0.2, 0.45, 0.05, 0.55];
+        for (let i = 0; i * 4 < clip.length; i++) c.fillRect(x(clip.start + i * 4), r.y + r.h - 6 - steps[i % 8] * (pictureHigh - 3), Math.max((3 / span) * wide() - 2, 2), 3);
+      } else {
+        for (let px = r.x + 4, i = 0; px < r.x + r.w - 4; px += 5, i++) {
+          const high = Math.max((0.25 + 0.7 * Math.abs(Math.sin(i * 0.41) * Math.cos(i * 0.13))) * pictureHigh, 2);
+          c.fillRect(px, pictureTop + (pictureHigh - high) / 2, 3, high);
+        }
+      }
+      // The fades: what is above the line from nothing to all is dimmed.
+      for (const [long, end, way] of [[clip.fadeIn, r.x, 1], [clip.fadeOut, r.x + r.w, -1]]) {
+        if (!long) continue;
+        const far = end + way * (long / span) * wide();
+        c.beginPath();
+        c.moveTo(end, r.y);
+        c.lineTo(far, r.y);
+        c.lineTo(end, r.y + r.h);
+        c.fillStyle = `rgba(${rgb(p.bg)}, 0.55)`;
+        c.fill();
+        c.beginPath();
+        c.moveTo(end, r.y + r.h);
+        c.lineTo(far, r.y);
+        c.lineWidth = 1.5;
+        c.strokeStyle = shades.mark;
+        c.stroke();
+      }
+      const left = Math.max(r.x, 0);
+      let start = left + 10;
+      if (clip.fadeIn && tool() !== "cut" && dot(clip, r, false) - r.x < r.w / 2) start = Math.max(start, dot(clip, r, false) + 8);
+      if (r.w >= 30) {
+        c.font = `${style.getPropertyValue("--heading-weight") || 600} 13px ${font}`;
+        c.textBaseline = "middle";
+        c.fillStyle = shades.title;
+        c.fillText(name(clip.name), start, r.y + 10);
+      }
+      c.restore();
+      if (clip.on) {
+        c.lineWidth = 2;
+        c.strokeStyle = p.text;
+        round(r.x, r.y, r.w, r.h, 8);
+        c.stroke();
+      }
+      if (r.w >= 24 && tool() !== "cut") {
+        c.fillStyle = p.text;
+        for (const out of [false, true]) {
+          c.beginPath();
+          c.arc(dot(clip, r, out), r.y + 5.5, 3.5, 0, 2 * Math.PI);
+          c.fill();
+        }
+      }
+    }
+    for (const line of lines.filter((l) => l.kind === "lane")) {
+      const colour = seen(line.group.colour, p.bg, p.text, 3);
+      c.font = `13px ${font}`;
+      c.textBaseline = "top";
+      c.fillStyle = p.quiet;
+      c.fillText(name(line.lane.name), EDGE, line.y + 4);
+      const points = line.lane.points;
+      c.beginPath();
+      if (points.length) {
+        c.moveTo(x(0), y(line, points[0][1]));
+        for (const [step, value] of points) c.lineTo(x(step), y(line, value));
+        c.lineTo(x(LONG), y(line, points[points.length - 1][1]));
+      }
+      c.lineWidth = 2;
+      c.strokeStyle = colour;
+      c.stroke();
+      for (const [step, value] of points) {
+        c.beginPath();
+        c.arc(x(step), y(line, value), 4, 0, 2 * Math.PI);
+        c.fillStyle = p.panel;
+        c.fill();
+        c.stroke();
+      }
+    }
+    const here = clipAt(cursor.track, cursor.step);
+    if (cursor.shown && !cursor.track.group.folded) {
+      const line = lines.find((l) => l.kind === "track" && l.track === cursor.track);
+      const [start, long] = here ? [here.start, here.length] : [cursor.step, 1];
+      c.lineWidth = 2;
+      c.strokeStyle = p.text;
+      round(x(start) - 1.5, line.y + 1, Math.max((long / span) * wide() + 3, 6), line.h - 3, 9);
+      c.stroke();
+    }
+    if (playhead >= from && playhead <= from + span) rect(x(playhead) - 1, 0, 2, top, needle);
+
+    const r = context(ruler);
+    const across = ruler.clientWidth;
+    r.textBaseline = "middle";
+    for (const [en, de, start, long] of sections) {
+      const left = Math.max(x(start), 0);
+      const width = Math.min(x(start + long), across) - left - 3;
+      if (width <= 5) continue;
+      r.fillStyle = p.raised;
+      r.beginPath();
+      r.roundRect(left, 2, width, 18, 6);
+      r.fill();
+      r.save();
+      r.clip();
+      r.fillStyle = p.text;
+      r.font = `${style.getPropertyValue("--heading-weight") || 600} 13px ${font}`;
+      r.fillText(name([en, de]), left + 8, 11.5);
+      r.restore();
+    }
+    const each = (BAR / span) * wide();
+    let every = 1;
+    while (every * each < 28) every *= 2;
+    r.font = `13px ${style.getPropertyValue("--font-code") || "monospace"}`;
+    for (let bar = Math.ceil(from / BAR / every) * every; bar * BAR < LONG && x(bar * BAR) <= across - 24; bar += every) {
+      r.fillStyle = rule;
+      r.fillRect(x(bar * BAR), 22, 1, 20);
+      r.fillStyle = p.quiet;
+      r.fillText(String(9 + bar), x(bar * BAR) + 5, 32);
+    }
+    if (playhead >= from && playhead <= from + span) {
+      r.fillStyle = needle;
+      r.fillRect(x(playhead) - 1, 22, 2, 20);
+      r.fillRect(x(playhead) - 4, 22, 8, 5);
+    }
+
+    const count = clips.filter((c) => c.on).length;
+    const tracked = shown().includes(cursor.track) ? cursor.track : shown()[0];
+    const said = !tracked ? w.empty : [name(tracked.name), time(cursor.step),
+      here ? `${name(here.name)}, ${time(here.start)} ${w.to} ${time(here.start + here.length)}` : w.empty,
+      here?.fadeIn > 0 && `${w.fadeIn} ${here.fadeIn}`, here?.fadeOut > 0 && `${w.fadeOut} ${here.fadeOut}`,
+      here?.on && w.selected, count > (here?.on ? 1 : 0) && `${count} ${w.selected}`].filter(Boolean).join(", ");
+    grid.setAttribute("aria-label", `${w.timeline}, ${said}`);
+    const section = sections.find(([, , start, long]) => playhead >= start && playhead < start + long);
+    ruler.setAttribute("aria-label", w.playhead);
+    ruler.setAttribute("aria-valuemin", "0");
+    ruler.setAttribute("aria-valuemax", String(LONG));
+    ruler.setAttribute("aria-valuenow", String(playhead));
+    ruler.setAttribute("aria-valuetext", section ? `${time(playhead)}, ${name(section)}` : time(playhead));
+    document.getElementById("tlsay").textContent = cursor.shown ? said : "";
+  }
+
+  // The shared click handler of the page presses the button after this one has run.
+  box.closest(".card").querySelector(".tltool").addEventListener("click", () => setTimeout(render));
+  new ResizeObserver(render).observe(box);
+  new MutationObserver(render).observe(root, { attributes: true, attributeFilter: ["data-theme", "data-mode", "lang"] });
+}
+timelineDemo();
+
 // The curve of controls.value_curve, with the points kept by the page.
 function curveDemo() {
   const box = document.getElementById("vc");
