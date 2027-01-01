@@ -90,6 +90,23 @@ They include a music player bar, rows of a list of songs, a filter bar, menus, c
 
 `controls.sign_in_button` is the "Sign in with …" button for Google, ChatGPT, GitHub and Claude, and there is a dialog that shows how the sign-in goes. Signing in stays in your app. See [the buttons](docs/signin-buttons.md), [the dialog](docs/signin-modal.md) and [what each provider asks for](docs/signin.md). The logos are trademarks of their owners and are not covered by the license of BloodTheme.
 
+### Running card
+
+`controls.running_card` shows something that runs and costs money and stops or starts it:
+
+```blood
+let card = controls.RunningCard { state: .Running, name: "Example model", detail: "GPU", value: "0.34", unit: "USD", caption: "this session" }
+controls.running_card(mut v, "run", card, controls.RunningWords {}, look, width) { move action => .Run { action } }
+```
+
+| Name | Meaning |
+|---|---|
+| `controls.RunningCard` | what the card shows. `state` is `.Running`, `.Starting` or `.Stopped`; a start has its `progress` from 0 to 1 and the `seconds` it has taken |
+| `controls.RunningAction` | what the user wants: `.Stop` or `.Start` |
+| `controls.RunningWords` | the names of the states and the button, in English unless you set them |
+| `controls.running_announcement` | the text the app passes to `ui.Window.a11y_announce` when the state changes |
+| `controls.running_button_id` | the `ui` id of the button |
+
 ### Music player bar
 
 Play or pause, what is playing, the time, the progress of the theme and the length.
@@ -275,6 +292,7 @@ The moving signs move by themselves and stand still with `Look.less_motion`.
 | `controls.token_chip`, `controls.value_pill`, `controls.status_pill`, `controls.entity_chip` | a code token, a value, a state and a name inside a text. `controls.Tone` is `.Neutral`, `.Ok`, `.Warn`, `.Bad` or `.Accent` |
 | `controls.toggle_switch` | a switch that turns one setting on or off |
 | `controls.segmented` | a few choices in one track, with a thumb that slides to the chosen one |
+| `controls.option_tiles` | one choice from a grid of tiles with a title and two short lines, which wraps by the width it gets; a tile that does not fit says why (`controls.Tile.unfit`) |
 | `controls.progress_ring` | a small ring with a short text in it |
 | `controls.text_row` | a label on the left and its value on the right |
 

@@ -212,11 +212,17 @@ function player() {
 const say = (en, de) => (root.lang === "de" ? de : en);
 const all = (selector, within = document) => [...within.querySelectorAll(selector)];
 
+// The first button of the block that moves it on and can be seen takes the keyboard.
+const refocus = (block) => all("[data-go]", block).find((b) => b.offsetParent && !b.disabled)?.focus();
+
 function state(block, now) {
+  const focused = block.contains(document.activeElement) ? document.activeElement : null;
   block.dataset.state = now;
   for (const part of all("[data-in]", block)) {
     if (part.parentElement.closest("[data-state]") === block) part.classList.toggle("off", !part.dataset.in.split(" ").includes(now));
   }
+  // The button with the keyboard may be gone now: keep it in the same block.
+  if (focused && !focused.offsetParent) refocus(block);
   clearTimeout(block.timer);
   const [from, to] = (block.dataset.auto || ":").split(":");
   if (from === now) block.timer = setTimeout(() => state(block, to), 1400);
@@ -306,7 +312,7 @@ function controls() {
     const button = event.target.closest("main button");
     if (!button) return;
     if (button.matches('.switch, .tick, [data-record], .drow[role="switch"]')) flip(button);
-    if (button.matches(".segmented button, .tabs button")) press(button.parentElement.querySelectorAll("button"), button);
+    if (button.matches(".segmented button, .tabs button, .tiles button")) press(button.parentElement.querySelectorAll("button"), button);
     if (button.matches(".step")) press(all(".step", button.parentElement), button);
     if (button.matches(".tick")) {
       const card = button.closest("[data-state]");
@@ -359,8 +365,8 @@ function controls() {
     if (button.dataset.go) {
       const block = button.closest("[data-state]");
       state(block, button.dataset.go);
-      // The pressed button may be gone now: keep the keyboard in the same block.
-      if (!button.offsetParent && event.detail === 0) block.querySelector("[data-go]:not(.off):not([disabled])")?.focus();
+      // Where the browser gave the button no focus of its own, a key press still keeps it in the block.
+      if (!button.offsetParent && event.detail === 0 && !block.contains(document.activeElement)) refocus(block);
     }
   });
 
