@@ -18,8 +18,12 @@ code { font: var(--text-small) var(--font-code); overflow-wrap: anywhere; }
 /* The other pages of BloodApps, and Bloody. bloody/bloody-web.js draws him into his empty box. */
 .sites, .sites nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-l); }
 .sites { margin-bottom: var(--space-s); }
+/* Keeps the pause button in the first line on phones. */
+@media (max-width: 420px) { .sites, .sites nav { column-gap: var(--space-s); } }
 .brand { display: flex; align-items: center; gap: var(--space-s); margin-right: auto; font: var(--heading-weight) var(--text-large) var(--font-heading); }
 .brand svg { width: 36px; height: 36px; }
+/* The logo moves once when it is first seen and under the pointer: blood-logos.js. */
+[data-blood-logo] { display: flex; flex: none; }
 .sites a { padding-block: var(--space-s); }
 .pause { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: var(--radius-round); background: none; color: var(--quiet); cursor: pointer; }
 .pause:hover { background: var(--raised); color: var(--text); }
