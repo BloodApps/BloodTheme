@@ -10,6 +10,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
     provide { ui.WindowHost } {
         if std.sys.Env.arg(0) is .Some(a) && a == "--check" {
             if text_fault() is .Some(fault) { std.sys.Stdio.eprintln("FAIL: ${fault}"); return 1 }
+            if std.os.windows() && frame_fault() is .Some(fault) { std.sys.Stdio.eprintln("FAIL: ${fault}"); return 1 }
             return run(60)
         }
         run(0)
@@ -91,6 +92,42 @@ fn differing_until(a: buf<u8>, b: buf<u8>, width: u64, end: u64) -> u64 {
     if a.len() != b.len() { return std.u64.MAX }
     for i in 0..a.len() { if i / 4 % width < end && a.get(i) != b.get(i) { n += 1 } }
     n
+}
+
+/// What is wrong with a window that draws its own frame, or `None`. Only Windows answers without a
+/// person or a window manager at the other end.
+fn frame_fault() -> Option<str> needs { ui.WindowHost } {
+    let sh = ui.Window.open(640.0, 400.0, "Window test frame", .Dark, .Standard { min_w_pt: 320.0, min_h_pt: 200.0 })
+    if !sh.is_open() { return .Some("no window for the frame test") }
+    defer sh.close()
+    let w = ui.Scene.open<Msg>(64, 640.0, 400.0)
+    let ev: buf<ui.engine.HostEvent> = std.buf.filled<ui.engine.HostEvent>(32, ui.engine.HostEvent { kind: 0u32, mods: 0u32, a: 0, b: 0, t_ns: 0u64 })
+    if !sh.frame(.Own) { return .Some("the system frame stays") }
+    pump(mut sh, mut w, mut ev)
+    if sh.frame(.IsMaximized) { return .Some("maximized before it was asked") }
+    if !sh.frame(.ToggleMaximize) { return .Some("maximizing is refused") }
+    pump(mut sh, mut w, mut ev)
+    if !sh.frame(.IsMaximized) { return .Some("the window did not maximize") }
+    if !sh.frame(.ToggleMaximize) { return .Some("restoring is refused") }
+    pump(mut sh, mut w, mut ev)
+    if sh.frame(.IsMaximized) { return .Some("the window did not restore") }
+    // Without a held mouse button there is nothing to move with.
+    if sh.frame(.Move) { return .Some("a move started without a button") }
+    if !sh.frame(.Minimize) { return .Some("minimizing is refused") }
+    pump(mut sh, mut w, mut ev)
+    .None
+}
+
+/// Draws a few frames and lets the system's messages through.
+fn pump(mut sh: ui.Window, mut w: ui.Scene<Msg>, mut ev: buf<ui.engine.HostEvent>) needs { ui.WindowHost } {
+    let state: str = ""
+    for _frame in 0..20u64 {
+        w.invalidate()
+        let kind = w.step_host_with(state, mut sh, line)
+        if !(kind is ui.engine.FrameKind.Idle) { let _ = sh.present(mut w, kind, w.wants_frame()) }
+        let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut ev, 0u64, 32u64)
+        let _ = sh.poll_inputs_with(16u64, mut into, mut w, mut state, ui.OutlineText {}, line, on)
+    }
 }
 
 /// What is wrong with the text the system draws, or `None`.

@@ -848,18 +848,79 @@ index 2f0447cea..bd0520fd1 100644
  extern uint64_t blood_ui_toggle_fullscreen(uint64_t host);
  extern uint64_t blood_ui_post_event(uint64_t host, uint64_t kind, uint64_t mods, int64_t a, int64_t b);
 diff --git a/win/shell_win.c b/win/shell_win.c
-index 010850e34..f29f05529 100644
+index 010850e34..bcfe8ff14 100644
 --- a/win/shell_win.c
 +++ b/win/shell_win.c
-@@ -6160,3 +6160,6 @@ uint64_t blood_ui_clipboard_read(uint64_t host, uint8_t *out, uint64_t cap) {
+@@ -563,6 +563,7 @@ typedef struct WinShell {
+     bool              is_panel;
+     bool              is_overlay;
+     bool              unified_toolbar;
++    bool              own_frame; // BloodTheme: the app draws the whole frame, caption buttons too
+     bool              no_key;
+     bool              activating;
+     bool              ignores_mouse;
+@@ -1351,6 +1352,9 @@ static LRESULT win_unified_nchittest(const WinShell *s, HWND hwnd, LPARAM lp) {
+         if (bottom) return HTBOTTOM;
+     }
+ 
++    // BloodTheme: the app handles its own bar, so everything inside the edges is the app's.
++    if (s->own_frame) return HTCLIENT;
++
+     float es = effective_scale(s);
+     float lx = (float)pt.x / es;
+     float ly = (float)pt.y / es;
+@@ -6160,3 +6164,49 @@ uint64_t blood_ui_clipboard_read(uint64_t host, uint8_t *out, uint64_t cap) {
  uint64_t blood_ui_clipboard_write(uint64_t host, const uint8_t *text, uint64_t len) {
      return ui_win_clipboard_set_utf8(host, text, len) ? 1 : 0;
  }
 +
-+// BloodTheme: a window frame of the app's own is not built for this system yet.
-+uint64_t blood_ui_window_frame(uint64_t host, uint64_t op) { (void)host; (void)op; return 0u; }
++// BloodTheme: what an app with its own window frame asks for. The values of `op` are those of
++// `Window.frame`: 0 own the frame, 1 move, 2 minimize, 3 maximize or restore, 4 is it maximized.
++uint64_t blood_ui_window_frame(uint64_t host, uint64_t op) {
++    BORROW_SHELL(s, host);
++    if (!s || s->headless || !s->hwnd || s->is_panel || s->is_overlay || ui_shell_core_is_closing(&s->core)) return 0u;
++    if (s->owner_tid != GetCurrentThreadId()) return 0u;
++    HWND hwnd = s->hwnd;
++    switch (op) {
++        case 0u:
++            if (s->own_frame) return 1u;
++            // A unified title bar without the caption buttons of the host.
++            s->own_frame = true;
++            s->unified_toolbar = true;
++            s->titlebar_flags |= BLOOD_WIN_TITLEBAR_CUSTOM_BUTTONS;
++            (void)apply_dwm_attributes(s);
++            // Runs WM_NCCALCSIZE again, which gives the caption's room to the app.
++            (void)SetWindowPos(hwnd, NULL, 0, 0, 0, 0,
++                               SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
++            return 1u;
++        case 1u: {
++            uint8_t left = (uint8_t)(1u << UI_BUTTON_LEFT);
++            POINT pt = { 0 };
++            if (!(s->buttons_down & left) || !GetCursorPos(&pt)) return 0u;
++            // The move loop of Windows keeps the release, so the app gets it here.
++            POINT in_window = pt;
++            (void)ScreenToClient(hwnd, &in_window);
++            float es = effective_scale(s);
++            s->buttons_down = 0u;
++            ReleaseCapture();
++            (void)push_event_shell(s, (HostEvent){
++                .kind = EV_UP,
++                .mods = win_current_mods() | (UI_BUTTON_LEFT << UI_BUTTON_SHIFT),
++                .a = clamp_fp16((double)in_window.x / (double)es),
++                .b = clamp_fp16((double)in_window.y / (double)es),
++                .t_ns = mono_ns(),
++            });
++            // Posted, so that the move loop starts after this call has returned to the app.
++            return PostMessageW(hwnd, WM_NCLBUTTONDOWN, HTCAPTION, MAKELPARAM(pt.x, pt.y)) ? 1u : 0u;
++        }
++        case 2u: return PostMessageW(hwnd, WM_SYSCOMMAND, SC_MINIMIZE, 0) ? 1u : 0u;
++        case 3u: return PostMessageW(hwnd, WM_SYSCOMMAND, IsZoomed(hwnd) ? SC_RESTORE : SC_MAXIMIZE, 0) ? 1u : 0u;
++        case 4u: return IsZoomed(hwnd) ? 1u : 0u;
++        default: return 0u;
++    }
++}
 diff --git a/window/core.blood b/window/core.blood
-index ade49aa8d..5c00bc6af 100644
+index ade49aa8d..8105bdb82 100644
 --- a/window/core.blood
 +++ b/window/core.blood
 @@ -1553,6 +1553,27 @@ pub fn Window.set_panel_origin(mut sh: ui.Window, x: f32, y: f32) -> bool needs
@@ -880,7 +941,7 @@ index ade49aa8d..5c00bc6af 100644
 +}
 +
 +/// Does `op`. `false` when the window is not maximized (`.IsMaximized`), or when this system or
-+/// window cannot do it. Only standard windows on Linux can so far.
++/// window cannot do it. Only standard windows on Linux and Windows can so far.
 +@budget(max_heap_allocs: 0)
 +pub fn Window.frame(mut sh: ui.Window, op: ui.FrameOp) -> bool needs { ui.WindowHost } {
 +    let code: u64 = match op { .Own => 0u64, .Move => 1u64, .Minimize => 2u64, .ToggleMaximize => 3u64, .IsMaximized => 4u64 }
