@@ -7,6 +7,8 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 ### Added
 
 - `controls.knob`: a rotary knob for a value in a range, turned by dragging, the scroll wheel and the keyboard, with fine steps and a double click back to the default.
+- `controls.bar_chart`: a row of bars with labels, one of them marked; each value can be read with
+  the keyboard and a screen reader, in the texts the app passes.
 - `controls.option_tiles`: one choice from a grid of tiles with a title and two short lines; a tile
   that does not fit says why and cannot be chosen.
 - `controls.running_card`: something that runs and costs money, with its state, name, a large value, a
