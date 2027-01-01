@@ -32,6 +32,19 @@ is the name of the page in `sites.js`, or `BloodApps`. The menu follows `lang` o
 On a wide window the menu folds to a strip of logos. It stays folded on every website: one cookie for bloodapps.org and
 its subdomains holds `blood-menu=folded`, and it is removed when the menu is opened again.
 
+## Movement
+
+`menu.js` also brings [`movement.js`](movement.js), which moves every page by the rules of
+[`docs/motion.md`](../docs/motion.md). A page has nothing to do for it:
+
+- Parts of `.page > main` that are below the window at the start appear when they are first scrolled into view.
+- The light of a choice glides when the group has the class `seg` and the chosen one has `aria-pressed="true"` or is a
+  checked radio button with its label text behind it.
+- Light and dark fade when the button has `data-switch-mode`.
+- `<details>` unfolds, in browsers that can animate to the height of a content.
+
+Its rules for how something looks have no weight, so a page can set its own `transition`.
+
 ## Try it
 
 ```sh
@@ -139,7 +152,7 @@ A new Worker and its address need the agreement of the maintainer. Once the page
 | File | What it is |
 | --- | --- |
 | `sites.js` | all pages, for the menu and the blood |
-| `menu.js` | the menu on the left, loaded by every website at runtime |
+| `menu.js`, `movement.js` | the menu on the left and how the pages move, loaded by every website at runtime |
 | `shell.mjs`, `shell.css`, `shell.js` | the column of the menu with its buttons, and the footer |
 | `build.mjs`, `page.css`, `theme.mjs` | the page of one app; the colours come from `stylesheet/themes.css` |
 | `blood.js`, `blood-in.js` | the blood between the pages. bloodapps.org has copies of `blood.js`, `blood-logos.js` and `bloody/`, so change them there too. BloodCode fetches them when its page is built |
@@ -147,4 +160,4 @@ A new Worker and its address need the agreement of the maintainer. Once the page
 | `bloody/`, `fonts/` | the mascot and the two fonts (SIL Open Font License) |
 | `showcase.mjs` | puts menu and footer into the page of BloodTheme, see [`../site/`](../site) |
 
-Tests: `node --test web/build.test.mjs web/menu.test.mjs`.
+Tests: `node --test web/build.test.mjs web/menu.test.mjs web/movement.test.mjs`.

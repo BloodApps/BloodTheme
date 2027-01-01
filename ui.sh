@@ -81,8 +81,8 @@ for package in $packages_here; do
   rm -rf "build/deps/$package"
   cp -R "$here/$package" "build/deps/$package"
   find "build/deps/$package" -name '*_tests.blood' -exec rm {} +
-  # In this repository `ui` comes from Blood itself. In an app it is the one in build/deps.
-  sed 's/, source: \.Blood, allow_ffi: true, allow_callbacks: \[[^]]*\]/, allow_ffi: true/' "$here/$package/package.blood" > "build/deps/$package/package.blood"
+  # In this repository `ui` and `motion` come from Blood itself. In an app they are the ones in build/deps.
+  sed -e 's/, source: \.Blood, allow_ffi: true, allow_callbacks: \[[^]]*\]/, allow_ffi: true/' -e 's/, source: \.Blood }/ }/' "$here/$package/package.blood" > "build/deps/$package/package.blood"
   cp "$here/LICENSE" "build/deps/$package/"
 done
 # BLOOD_NO_WINDOW=1 is for checks that need the packages, because workspace.blood lists them, but no window.

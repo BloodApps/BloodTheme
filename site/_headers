@@ -6,6 +6,8 @@
 # Every website of BloodApps loads the menu from here, and a browser only runs a module of another host with these.
 /menu.js
   Access-Control-Allow-Origin: *
+/movement.js
+  Access-Control-Allow-Origin: *
 /sites.js
   Access-Control-Allow-Origin: *
 /blood-logos.js

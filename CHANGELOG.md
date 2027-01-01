@@ -10,13 +10,20 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
   nothing is chosen and rises and fades in when something plays.
 - `controls.music_player`: the name of what plays and the second line can be pressed (`title_opens`,
   `subtitle_opens`), such as to open the page of a song or an artist.
-
+- The websites move by the rules of [How things move](docs/motion.md): the menu folds smoothly, parts of a page appear when
+  they are scrolled into view, the light of a choice glides, and light and dark fade into each other. It comes with the
+  shared menu (`web/movement.js`), so a website needs no change for it.
+- [How things move](docs/motion.md): one set of rules for the movement of windows, controls, and things that come and go, with
+  the times of each theme. `controls.presence` and `controls.movement_token` follow it in Blood, and `theme.Motion.bounce`
+  says how far a theme swings.
 - `controls.order_list`: a list whose order the user sets by dragging a handle or with Up and Down, with a button
   that takes a row out; `controls.order_move` moves the item in the list of the app.
 - `controls.media_row` can show the versions of a song, all off unless a row asks: a button that folds
   them open (`fold`, `.Fold`), rows that are indented under their song (`child`), a badge with letters
   (`mark`), a button for the version to keep (`keep`, `.Keep`), a sound that plays elsewhere
   (`.Elsewhere`) and a download button in the column of the format (`fetch`).
+- `controls.media_row` can show a heart (`like`, `.Like`, `media_like_id`), with the new signs
+  `controls.Icon` `.Heart` and `.HeartFull`.
 - `controls.colour_swatches`: a row of round colour samples to choose one colour from, by mouse or
   keyboard, with a name per colour for screen readers.
 - The websites share one menu (`web/menu.js`) that every page loads when it is shown, so that a change to it or a new
@@ -24,8 +31,10 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Changed
 
+- **Breaking:** an app that builds a `theme.Motion` itself has to set `bounce`.
 - **Breaking:** a `match` over these needs new cases: `controls.RowSound` (`.Elsewhere`),
-  `controls.RowAction` (`.Fold` and `.Keep`) and `controls.PlayerAction` (`.Title` and `.Subtitle`).
+  `controls.RowAction` (`.Fold`, `.Keep` and `.Like`), `controls.Icon` (`.Heart` and `.HeartFull`) and
+  `controls.PlayerAction` (`.Title` and `.Subtitle`).
 - BloodTheme now needs Blood 0.0.30, and its `ui` is the one of that release. An app sets `toolchain`
   to 0.0.30 when it takes this commit, and follows the `UPGRADE.md` of the releases from 0.0.27 on.
 - Linux: windows follow fractional scaling on Wayland.

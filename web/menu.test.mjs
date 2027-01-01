@@ -56,7 +56,7 @@ test('another website may load the menu and everything it imports', () => {
   const headers = readFileSync(join(web, '../site/_headers'), 'utf8');
   const script = readFileSync(join(web, 'menu.js'), 'utf8');
   const modules = ['menu.js', ...[...script.matchAll(/^import (?:.* from )?'\.\/([^']+)';$/gm)].map((found) => found[1])];
-  assert.equal(modules.length, 3);
+  assert.equal(modules.length, 4);
   for (const name of modules) {
     assert.match(headers, new RegExp(`^/${name.replace('.', '\\.')}\\n  Access-Control-Allow-Origin: \\*$`, 'm'), name);
   }
