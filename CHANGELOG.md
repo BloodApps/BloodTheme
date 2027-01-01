@@ -6,6 +6,8 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Added
 
+- `controls.option_tiles`: one choice from a grid of tiles with a title and two short lines; a tile
+  that does not fit says why and cannot be chosen.
 - `controls.running_card`: something that runs and costs money, with its state, name, a large value, a
   line, the progress of a start and a button to stop or start it.
 - `controls.fader`, upright or lying: dragged, turned with the wheel or moved with keys, and a double click goes back to its default.
