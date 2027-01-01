@@ -88,7 +88,7 @@ They include a music player bar, rows of a list of songs, a filter bar, menus, c
 
 ### Sign-in
 
-`controls.sign_in_button` is the "Sign in with …" button for Google, ChatGPT, GitHub and Claude, and there is a dialog that shows how the sign-in goes. Signing in stays in your app. See [the buttons](docs/signin-buttons.md), [the dialog](docs/signin-dialog.md) and [what each provider asks for](docs/signin.md). The logos are trademarks of their owners and are not covered by the license of BloodTheme.
+`controls.sign_in_button` is the "Sign in with …" button for Google, ChatGPT, GitHub and Claude, and there is a dialog that shows how the sign-in goes. Signing in stays in your app. See [the buttons](docs/signin-buttons.md), [the dialog](docs/signin-modal.md) and [what each provider asks for](docs/signin.md). The logos are trademarks of their owners and are not covered by the license of BloodTheme.
 
 ### Music player bar
 
