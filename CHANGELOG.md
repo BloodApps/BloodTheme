@@ -6,6 +6,9 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Added
 
+- `MusicPlayer.volume`: a speaker on `controls.player_island` that turns the sound off and on. The wheel over it and
+  Up and Down on it change the volume. `controls.volume_card` is a small card with a fader above it, for while the
+  mouse is there. `Fader.filled` gives a fader a round handle and a full line, and there are icons of a speaker.
 - `controls.side_handle`: the edge of a side bar that the mouse drags wider or narrower, for a bar on the left or
   on the right. `controls.side_size` keeps the width between `SideLimits.min` and `max` and folds the bar when it
   is dragged shut. `controls.sidebar_nav_sized` is `sidebar_nav` with a width of your own.

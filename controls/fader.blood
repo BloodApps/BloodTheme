@@ -23,6 +23,8 @@ pub struct Fader {
     pub shown: str = ""
     /// `false`: the handle stands upright on a line from left to right.
     pub vertical: bool = true
+    /// A light look for a volume: a round handle, and the line is full from 0 up to it.
+    pub filled: bool = false
 }
 
 /// The short side of a fader in points, unless the controls of the theme are higher.
@@ -77,9 +79,10 @@ pub fn fader<Msg: std.Clone>(
     v.stack(key, ui.Box { w: .Fixed(wide), h: .Fixed(high) }) { mut v =>
         v.col("face", ui.Box { w: .Fill, h: .Fill }) { mut v =>
             v.decorative()
-            draw_line(mut v, f.vertical, look, wide, high)
+            if f.filled { draw_filled(mut v, f.vertical, look, wide, high, handle_at(value, long, f.vertical)) }
+            else { draw_line(mut v, f.vertical, look, wide, high) }
         }
-        draw_handle(mut v, f.vertical, look, wide, high, handle_at(value, long, f.vertical) - HANDLE_LONG / 2.0)
+        if !f.filled { draw_handle(mut v, f.vertical, look, wide, high, handle_at(value, long, f.vertical) - HANDLE_LONG / 2.0) }
         let cut = v.style(ui.Style { clip_children: true })
         v.col("cut", ui.Box { w: .Fixed(wide), h: .Fixed(high), style: cut }) { mut v =>
             // A drag needs the value at the press, to keep the handle where the pointer took hold of it.
@@ -154,6 +157,26 @@ priv fn draw_line<Msg>(mut v: ui.View<Msg>, vertical: bool, look: controls.Look,
         } else {
             fill(mut c, HANDLE_LONG / 2.0, (high - LINE_WIDE) / 2.0, wide - HANDLE_LONG, LINE_WIDE, ink(p.quiet))
         }
+    }
+}
+
+// A point of a line, `at` from its start.
+priv fn along(at: f32, middle: f32, vertical: bool) -> ui.canvas.Pt { if vertical { ui.canvas.Pt.new(middle, at) } else { ui.canvas.Pt.new(at, middle) } }
+
+// The line with round ends, full from 0 to the round handle at `at`.
+priv fn draw_filled<Msg>(mut v: ui.View<Msg>, vertical: bool, look: controls.Look, wide: f32, high: f32, at: f32) {
+    let p = look.p
+    v.canvas("line", ui.Size { w: wide, h: high }) { mut c, _t =>
+        let middle = (if vertical { wide } else { high }) / 2.0
+        let long = if vertical { high } else { wide }
+        let (first, last) = (HANDLE_LONG / 2.0, long - HANDLE_LONG / 2.0)
+        let rest = ui.canvas.StrokeStyle { width: LINE_WIDE, ink: ink(p.quiet).with_alpha(0.5), caps: ui.CAP_ROUND }
+        let full = ui.canvas.StrokeStyle { width: LINE_WIDE, ink: ink(p.text), caps: ui.CAP_ROUND }
+        c.line(along(first, middle, vertical), along(last, middle, vertical), rest)
+        c.line(along(at, middle, vertical), along(if vertical { last } else { first }, middle, vertical), full)
+        // A circle as thick as its radius is a full disc.
+        let half = (HANDLE_LONG + 2.0) / 4.0
+        c.arc(along(at, middle, vertical), half, 0.0, std.f32.PI * 2.0, ui.canvas.StrokeStyle { width: half * 2.0, ink: ink(p.text) })
     }
 }
 
