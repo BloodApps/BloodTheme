@@ -206,6 +206,25 @@ controls.profile_card(mut v, "person$ix", card, look, width) { button => .Person
 
 The buttons send their place in `actions`. They work with the mouse and the keyboard, and a screen reader hears the name with them ("Edit: Ada Example") and gets a cut text in full. A button with the keyboard gets the focus ring of `ui`, so give `ui` the same mode, dark or light, as the cards.
 
+### Window frame
+
+The parts of a window frame that the app draws itself: the title at the head of the left side area, and a bar with the window buttons and with the buttons that show and hide the side areas. Each column of the window reaches to the top. While the right side area is open, the window buttons stand at its head.
+
+```blood
+controls.window_title(mut v, "title", "BloodExample", look, 200.0)
+let bar = controls.WindowBar { left: .Some(s.left), right: .Some(s.right), buttons: !s.right }
+controls.window_bar(mut v, "bar", bar, controls.WindowWords {}, look, width) { move action => .Window { action } }
+```
+
+| Part | What it does |
+|---|---|
+| `controls.WindowBar` | what one bar shows: `left` and `right` (the buttons for the side areas, `.Some(true)` while open), `buttons`, `maximized`, `active` and a `title` for when the left area is hidden. Leave `buttons` out on macOS, where the system draws its own |
+| `controls.WindowAction` | what the user wants: `.ToggleLeft`, `.ToggleRight`, `.Minimize`, `.Maximize` or `.Close` |
+| `controls.WindowWords` | the names a screen reader says, in English unless you set them |
+| `controls.WINDOW_BAR_HEIGHT`, `controls.WINDOW_BUTTON_WIDTH` | a bar is 32 points high, a window button 46 wide |
+
+The system still draws its own frame around the window, and `ui` cannot yet minimize or maximize from an app. That is [issue 127](https://github.com/BloodApps/BloodTheme/issues/127).
+
 ### Signs
 
 `controls.icon` draws the signs of the controls: play, pause, play again, download, link, a menu that opens, a chosen line, and the three sources `.Generated` (a spark), `.Sequencer` (a grid of steps) and `.File` (a sheet with a note).

@@ -1,0 +1,101 @@
+/// The window frame as an app uses it, without a window.
+namespace controls
+
+priv struct Frame {
+    look: controls.Look = controls.Look.of(theme.find("vein"), false)
+    left: bool = true
+    right: bool = false
+    maximized: bool = false
+    width: f32 = 640.0
+    got: Vec<str> = []
+}
+
+@derive(Copy)
+priv enum FrameMsg { Window { action: controls.WindowAction } }
+
+priv fn draw_frame(s: Frame, mut v: ui.View<FrameMsg>) {
+    v.col("root", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        controls.window_title(mut v, "title", "BloodExample with a rather long name", s.look, 160.0)
+        let bar = controls.WindowBar { left: .Some(s.left), right: .Some(s.right), buttons: !s.right, maximized: s.maximized, title: if s.left { "" } else { "BloodExample" } }
+        controls.window_bar(mut v, "bar", bar, controls.WindowWords {}, s.look, s.width) { move action => .Window { action } }
+        if s.right {
+            controls.window_bar(mut v, "side", controls.WindowBar { maximized: s.maximized }, controls.WindowWords {}, s.look, 160.0) { move action => .Window { action } }
+        }
+    }
+}
+
+priv fn on_frame(mut s: Frame, move msg: FrameMsg, move cmds: ui.Cmds<FrameMsg>) -> ui.Cmds<FrameMsg> {
+    match move msg {
+        .Window { action } => match action {
+            .ToggleLeft => s.left = !s.left,
+            .ToggleRight => s.right = !s.right,
+            .Minimize => s.got.push("minimize"),
+            .Maximize => s.maximized = !s.maximized,
+            .Close => s.got.push("close"),
+        },
+    }
+    move cmds
+}
+
+priv struct FrameShown {
+    w: ui.Scene<FrameMsg>
+    sh: ui.FakeShell
+}
+
+priv fn open_frame(mut s: Frame) -> FrameShown {
+    let c = FrameShown { w: ui.Scene.open<FrameMsg>(1024, 800.0, 600.0), sh: ui.FakeShell {} }
+    c.turn(mut s)
+    c
+}
+
+priv fn FrameShown.turn(mut c: FrameShown, mut s: Frame) {
+    for _i in 0..3u64 {
+        c.w.invalidate()
+        let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, draw_frame)
+    }
+}
+
+priv fn FrameShown.press(mut c: FrameShown, mut s: Frame, id: ui.Id) {
+    let .Some(r) = c.w.rect_of(id) else { assert false; return }
+    let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    for ev in [ui.Input.Move { x, y }, ui.Input.Down { x, y }, ui.Input.Up { x, y }] {
+        c.w.input_with(mut s, ev, draw_frame, on_frame)
+        c.turn(mut s)
+    }
+}
+
+priv fn frame_root() -> ui.Id { ui.Id.root().child("root") }
+
+test "both side areas are hidden and shown, and the window buttons ask" {
+    let s = Frame {}
+    let c = open_frame(mut s)
+    c.press(mut s, controls.window_button_id(frame_root(), "bar", .ToggleLeft))
+    assert !s.left
+    c.press(mut s, controls.window_button_id(frame_root(), "bar", .Minimize))
+    c.press(mut s, controls.window_button_id(frame_root(), "bar", .Maximize))
+    assert s.maximized
+    assert c.w.a11y.speak(controls.window_button_id(frame_root(), "bar", .Maximize)).contains("Restore")
+    c.press(mut s, controls.window_button_id(frame_root(), "bar", .ToggleRight))
+    assert s.right
+    c.press(mut s, controls.window_button_id(frame_root(), "side", .Close))
+    assert s.got == ["minimize", "close"]
+}
+
+test "a screen reader hears what the side button does now" {
+    let s = Frame {}
+    let c = open_frame(mut s)
+    let left = controls.window_button_id(frame_root(), "bar", .ToggleLeft)
+    assert c.w.a11y.speak(left).contains("Hide the left side")
+    c.press(mut s, left)
+    assert c.w.a11y.speak(left).contains("Show the left side")
+}
+
+test "in every theme, wide and narrow, the frame stays inside" {
+    for t in theme.all() {
+        for width in [220.0f32, 640.0] {
+            let s = Frame { look: controls.Look.of(t, true), left: false, width }
+            let c = open_frame(mut s)
+            assert ui.lint_layout(c.w, ui.LayoutLintConfig {}).is_empty()
+        }
+    }
+}
