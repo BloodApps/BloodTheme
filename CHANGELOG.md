@@ -4,6 +4,24 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Added
+
+- Small parts in `controls`: a token chip, value pill, status pill and entity chip, a switch, a segmented control, a progress ring and a text row.
+- The controls for an assistant can do more, such as: several answers to a question, why a request is asked and "Undo" after answering, evidence beside an ask, details of tasks and tool calls, a list of sources, a pager, legend and shares for findings, and filter chips with counts. The [README](README.md#controls) lists each.
+- `Look.shadows`, which `Look.of` takes from the theme.
+- [How the controls compare](docs/beautiful-ui.md) with the [reference repository of Beautiful UI](https://github.com/slev12397/beautiful-ui).
+
+### Changed
+
+- **Breaking:** `controls.insight_cards` takes the finding to show, shows one at a time and sends `controls.InsightAct`.
+- **Breaking:** `controls.streaming_text` takes `sources_open` before the follow-ups.
+- **Breaking:** `controls.selection_actions` takes a `controls.SelectionBar` and `controls.SelectionWords` and sends `controls.SelectionAction`.
+- **Breaking:** `controls.context_cards` takes `controls.ContextWords`.
+- **Breaking:** `controls.table_filter_id` no longer takes `across`.
+- **Breaking:** a `match` over these needs new cases: `AgentAskAction` (`Fold`, `Unfold`, `ShowAgain`), `QuestionAction` (`Restart`), `RequestState` (`Sending`, `TimedOut`), `RequestAction` (`Undo`), `ScreenAction` (`Open`), `TuneAction` (`Set`), `AnswerAction` (`Sources`), `PlanAction` (`Toggle`), `ChatAction` (`Button`), `PromptAction` (`Attach`), `RecordAction` (`SelectAll`) and `NavAction` (`Name`, `Search`, `Footer`).
+- The controls look and behave closer to Beautiful UI: cards cast a shadow and fade in, buttons are pills in several kinds, and tables, tasks, navigation, chat and the other cards have a new layout. With `less_motion` they stand still.
+- The showcase page shows the controls as they are now and can be tried out.
+
 ## [0.1.0] - 2026-12-31
 
 The first release.

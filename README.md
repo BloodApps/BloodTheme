@@ -101,7 +101,7 @@ controls.music_player(mut v, "player", song, controls.PlayerWords {}, look, widt
 | `controls.MusicPlayer` | what the bar shows. `state` is `.Idle`, `.Playing`, `.Paused`, `.Waiting`, `.Ended` or `.Failed` |
 | `controls.PlayerAction` | what the user wants: `.Play`, `.Pause` or `.Seek { ms }` |
 | `controls.PlayerWords` | the words of the bar, in English unless you set them |
-| `controls.Look` | the theme in one mode, the face slots of the loaded fonts, and `less_motion` |
+| `controls.Look` | the theme in one mode with its shadows, the face slots of the loaded fonts, and `less_motion` |
 | `controls.PLAYER_HEIGHT`, `controls.PLAYER_MIN_WIDTH` | the bar is 72 points high. It is as wide as you say, from 320 points on |
 
 On a narrow bar "Loading" moves under the title and the two times are left out. A long title or problem is cut with "…".
@@ -212,25 +212,37 @@ The buttons send their place in `actions`. They work with the mouse and the keyb
 
 ### Loading, thinking and answers
 
-For apps with an assistant, after the components of [Beautiful UI](https://www.beautifului.dev/) (MIT, © 2026 Shane Levine, see [the licence](controls/beautiful_ui_LICENSE-MIT.txt)). All only draw: the app keeps the state.
+For apps with an assistant, after the components of [Beautiful UI](https://www.beautifului.dev/) ([reference repository](https://github.com/slev12397/beautiful-ui), MIT, © 2026 Shane Levine, see [the licence](controls/beautiful_ui_LICENSE-MIT.txt)). All only draw: the app keeps the state. [How they compare](docs/beautiful-ui.md).
+
+Their cards cast the theme's card shadow and their buttons are pills. Cards that appear later fade in, unless `Look.less_motion` is set.
 
 | Name | What it is |
 | --- | --- |
 | `controls.loading` | a moving sign (`controls.LoadingStyle`: `.Grid`, `.Dots` or `.Orbit`), what happens, and the time so far |
-| `controls.thinking` | one line that opens into the steps (`controls.ThinkingStep` with `.Done`, `.Active`, `.Waiting` or `.Note`) |
-| `controls.streaming_text` | an answer in passages (`controls.Passage`) with source chips; after it arrived, buttons to copy, answer again and rate, and follow-up questions |
+| `controls.thinking` | one line that opens into the steps (`controls.ThinkingStep` with `.Done`, `.Active`, `.Waiting` or `.Note`), with the lines a step `added` and `removed` |
+| `controls.streaming_text` | an answer in passages (`controls.Passage`) with source chips; after it arrived, small buttons to copy, answer again and rate, a list of the sources (`sources_open`, flipped on `.Sources`) and follow-up questions |
 | `controls.ThinkingWords`, `controls.AnswerWords` | the words, in English unless you set them |
 
 The moving signs move by themselves and stand still with `Look.less_motion`.
+
+### Small parts
+
+| Name | What it is |
+| --- | --- |
+| `controls.token_chip`, `controls.value_pill`, `controls.status_pill`, `controls.entity_chip` | a code token, a value, a state and a name inside a text. `controls.Tone` is `.Neutral`, `.Ok`, `.Warn`, `.Bad` or `.Accent` |
+| `controls.toggle_switch` | a switch that turns one setting on or off |
+| `controls.segmented` | a few choices in one track, with a thumb that slides to the chosen one |
+| `controls.progress_ring` | a small ring with a short text in it |
+| `controls.text_row` | a label on the left and its value on the right |
 
 ### Approvals and questions
 
 | Name | What it is |
 | --- | --- |
-| `controls.question_card` | a question with choices, a field for something else, skip and continue (`controls.Question`) |
-| `controls.request_card` | a request for permission: waiting with the time left, expired, failed, approved or declined (`controls.Request`) |
-| `controls.agent_ask` | one ask at a time, with an edge for each of up to two that wait (`controls.AgentAsk`) |
-| `controls.recommendation_card` | a suggestion with its confidence, a button to take it and other options (`controls.Recommendation`) |
+| `controls.question_card` | a question with choices, a field for something else, skip and continue one or several (`multi`), and a line once the answers are `sent` (`controls.Question`) |
+| `controls.request_card` | a request for permission: why it is asked, waiting with the time left, sending, expired, timed out, failed, or folded to one line with "Undo" once approved or declined (`controls.Request`) |
+| `controls.agent_ask` | one ask at a time with its evidence, with an edge for each of up to two that wait; it folds to a pill and shows when it is busy, done or empty (`controls.AgentAsk`) |
+| `controls.recommendation_card` | a suggestion, also with names and values set off (`controls.TipPart`), its confidence, a button that says "Accepted" once taken and other options (`controls.Recommendation`) |
 
 Each sends what the user wants (`controls.QuestionAction` and so on) and has words that an app in another language sets (`controls.QuestionWords` and so on).
 
@@ -238,51 +250,52 @@ Each sends what the user wants (`controls.QuestionAction` and so on) and has wor
 
 | Name | What it is |
 | --- | --- |
-| `controls.tool_chips` | the tools used, one line each, under a line that opens and closes (`controls.ToolCall`) |
-| `controls.task_rows` | tasks that wait, run, are done or failed, with a button to try again (`controls.TaskRow`) |
-| `controls.task_plan` | a plan to approve, which then shows how it runs and may ask before it goes on (`controls.TaskPlan`) |
-| `controls.code_block` | code with line numbers, added and removed lines and a button to copy (`controls.CodeBlock`) |
+| `controls.tool_chips` | the tools used, one line each, under a line that opens and closes; a call opens to its `detail` and shows changed lines (`controls.ToolCall`) |
+| `controls.task_rows` | tasks that wait, run, are done or failed, each a capsule that opens to its details, with a button to try again (`controls.TaskRow`, `controls.TaskDetail`) |
+| `controls.task_plan` | a plan to approve, which then shows how it runs, how long, and may ask before it goes on; a finished one folds (`controls.TaskPlan`) |
+| `controls.code_block` | code with line numbers, added and removed lines with their count, and a button to copy that says "Copied" (`controls.CodeBlock`) |
 
 ### Chat and input
 
 | Name | What it is |
 | --- | --- |
-| `controls.chat` | tabs and the messages, the user's on the right (`controls.Chat`) |
-| `controls.prompt_bar` | the field to ask, with attachments, suggestions, model, dictation, send and stop (`controls.Prompt`) |
-| `controls.context_cards` | pieces of looked-up knowledge with their sources (`controls.ContextChunk`) |
-| `controls.selection_actions` | the start of a marked text and a button for each action |
+| `controls.chat` | a card with tabs, buttons in its head and the messages, the user's on the right and replies with a heading (`controls.Chat`, `controls.ChatButton`) |
+| `controls.prompt_bar` | the field to ask, with suggestions, attachment chips, a button to attach, model, dictation, send and stop (`controls.Prompt`) |
+| `controls.context_cards` | pieces of looked-up knowledge with their number and sources (`controls.ContextChunk`, `controls.ContextWords`) |
+| `controls.selection_actions` | a floating bar for a marked text: a field to describe an edit, the actions, busy, and keep or discard (`controls.SelectionBar`, `controls.SelectionAction`, `controls.SelectionWords`) |
 
 ### Navigation, search and tables
 
 | Name | What it is |
 | --- | --- |
-| `controls.sidebar_nav` | the places at the side in groups, with counts, which folds (`controls.NavGroup`) |
-| `controls.search_palette` | a search field and the found lines under their groups, moved with Up and Down (`controls.SearchResult`) |
-| `controls.filter_table` | filters and a table with sortable columns, as cards where it gets narrow (`controls.DataTable`) |
+| `controls.sidebar_nav` | the places at the side in groups, with signs and counts, which folds; a line to search and a button at the foot if wanted (`controls.NavGroup`) |
+| `controls.search_palette` | a search field with a button that empties it, and the found lines under their groups, moved with Up and Down (`controls.SearchResult`) |
+| `controls.filter_table` | filter chips with counts and a table with sortable columns and status pills, as cards where it gets narrow (`controls.DataTable`) |
 
 ### Tables
 
 | Name | What it is |
 | --- | --- |
-| `controls.records_table` | records with sortable columns, selection and actions on the selected ones (`controls.Record`) |
-| `controls.diff_table` | old and new values side by side, to apply or discard (`controls.DiffRow`) |
+| `controls.records_table` | records with columns, tags, strength, sorting, selection of one or all, and a count (`controls.Record`) |
+| `controls.diff_table` | proposed changes as a table with groups and tints; rows can be left out, then apply or discard (`controls.DiffRow`) |
 
 ### Insights and flows
 
 | Name | What it is |
 | --- | --- |
-| `controls.insight_cards` | one finding each: number, change and course (`controls.Insight`) |
-| `controls.flowchart` | the steps of an automation joined by lines, with branches (`controls.FlowStep`) |
-| `controls.automation_sentence` | a rule as a sentence whose parts are buttons (`controls.SentencePart`) |
+| `controls.insight_cards` | one finding at a time with a pager: number, change, one or two courses, shares (`controls.InsightShare`) and a suggestion (`controls.Insight`, `controls.InsightAct`) |
+| `controls.flowchart` | the steps of an automation on a dotted ground, joined by curves, with kinds, signs and branches (`controls.FlowStep`) |
+| `controls.automation_sentence` | a rule as a sentence that wraps, whose parts are buttons (`controls.SentencePart`) |
+| `controls.automation_switch` | the switch that turns the rule on |
 
 ### Assistant and setup
 
 | Name | What it is |
 | --- | --- |
-| `controls.agent_screen` | what an assistant is doing, with take over and stop (`controls.AgentScreen`) |
-| `controls.agent_avatar` | a picture made from a name, with its state (`controls.AvatarState`) |
-| `controls.credential_setup` | connecting a service with a key, which is never drawn (`controls.Credential`) |
-| `controls.fine_tune_card` | settings turned up and down, apply and reset (`controls.Tuning`) |
+| `controls.agent_screen` | what an assistant is doing, as a picture or a log, with take over and stop (`controls.AgentScreen`) |
+| `controls.agent_avatar` | a picture made from a name, with its state; `agent_avatar_sized` takes a size (`controls.AvatarState`) |
+| `controls.credential_setup` | connecting a service with a key, which is never drawn: only its masked ending (`controls.Credential`) |
+| `controls.fine_tune_card` | settings as choices or numbers to drag or step, marked once edited, apply and reset (`controls.Tuning`) |
 
 ## With Blood's window library
 
