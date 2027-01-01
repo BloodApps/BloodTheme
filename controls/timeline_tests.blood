@@ -1196,3 +1196,19 @@ test "no row is passed over where the first track starts out of sight" {
         assert t.cursor.track == 10 && t.top == 0
     }
 }
+
+test "an arrow key moves the cursor at once after the wheel has turned far from it" {
+    let t = tl_song()
+    t.tracks = []
+    for i in 0..100u32 { t.tracks.push(controls.TimelineTrack { id: i + 1, name: "Track $i" }) }
+    t.clips = []
+    let room = controls.TimelineRoom { high: 170.0, ..tl_room() }
+    t.cursor.track = 61
+    t.top = 0
+    t.apply(.Cursor { tracks: 1, steps: 0, room })
+    assert t.cursor.track == 62 && t.top > 0
+    t.cursor.track = 11
+    t.top = 80
+    t.apply(.Cursor { tracks: -1, steps: 0, room })
+    assert t.cursor.track == 10 && t.top <= 9
+}

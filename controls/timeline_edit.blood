@@ -600,6 +600,16 @@ priv fn timeline_climb(mut t: controls.Timeline, here: u64, by: i64, room: contr
     for i in 0..rows.len() { if rows[i].kind is .Track { places.push(i) } }
     let most = timeline_most_top(rows, room)
     let top = std.num.min(t.top, most)
+    // The wheel may have left the cursor far behind, against the way it goes. Where only tracks lie
+    // between, its track is shown first, or the keys would do nothing but scroll until the rows had caught
+    // up.
+    if !places.is_empty() {
+        let row = places[here]
+        if by > 0 && timeline_all_tracks(rows, top + timeline_fit(rows, top, room), row) {
+            while row >= top + timeline_fit(rows, top, room) && top < row { top += 1 }
+        }
+        if by < 0 && row < top && timeline_all_tracks(rows, row, top) { top = row }
+    }
     // The first row below those in sight.
     let below = top + timeline_fit(rows, top, room)
     let want = timeline_shift(here, by, timeline_less(places.len(), 1))
@@ -622,6 +632,12 @@ priv fn timeline_climb(mut t: controls.Timeline, here: u64, by: i64, room: contr
         while to + 1 < here && timeline_span(rows, places[to], top, room) > room.high { to += 1 }
     }
     .Some(to)
+}
+
+// Whether the rows from `from` up to, not with, `to` are all rows of tracks, which the cursor can be on.
+priv fn timeline_all_tracks(rows: Vec<controls.TimelineRow>, from: u64, to: u64) -> bool {
+    for i in from..to { if !(rows[i].kind is .Track) { return false } }
+    true
 }
 
 // How high the rows from `from` up to, not with, `to` are together. 0 where there are none.
