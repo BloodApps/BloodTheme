@@ -62,6 +62,10 @@ function language(lang) {
     element.dataset.enPlaceholder ??= element.placeholder;
     element.placeholder = lang === "de" ? element.dataset.dePlaceholder : element.dataset.enPlaceholder;
   }
+  for (const element of document.querySelectorAll("[data-de-label]")) {
+    element.dataset.enLabel ??= element.getAttribute("aria-label");
+    element.setAttribute("aria-label", lang === "de" ? element.dataset.deLabel : element.dataset.enLabel);
+  }
   const play = document.getElementById("play");
   const playing = play.getAttribute("aria-label") === play.dataset.pause;
   play.dataset.play = lang === "de" ? "Abspielen" : "Play";
@@ -411,6 +415,23 @@ for (const button of document.querySelectorAll(".wintoggle")) {
     const open = button.getAttribute("aria-pressed") !== "true";
     button.setAttribute("aria-pressed", String(open));
     button.closest(".app").classList.toggle(`no${button.dataset.side}`, !open);
+  });
+}
+
+// The tabs of the second window bar choose and add, as with controls.window_tab_bar.
+for (const bar of document.querySelectorAll(".wintabs")) {
+  bar.addEventListener("click", (event) => {
+    let tab = event.target.closest(".wintab");
+    if (event.target.closest(".winadd")) {
+      if (bar.querySelectorAll(".wintab").length >= 6) return;
+      tab = bar.querySelector(".wintab i.idle").parentElement.cloneNode(true);
+      const name = tab.querySelector(".tabname");
+      name.dataset.en = "new";
+      name.dataset.de = "neu";
+      name.textContent = name.dataset[root.lang] ?? "new";
+      bar.querySelector(".winadd").before(tab);
+    }
+    if (tab) press(bar.querySelectorAll(".wintab"), tab);
   });
 }
 
