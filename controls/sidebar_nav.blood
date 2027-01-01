@@ -190,12 +190,12 @@ priv fn nav_button_style<Msg>(mut v: ui.View<Msg>, look: controls.Look, chosen: 
     let p = look.p
     let high = look.d.control_height.to_f32()
     v.style(ui.Style {
-        bg: .Some(ui.Color.clear())
+        // The chosen place is filled, also while the light follows the mouse elsewhere.
+        bg: .Some(if chosen { mix(p.side, p.side_text, 0.06) } else { ui.Color.clear() })
         hover_bg: .Some(mix(p.side, p.side_text, 0.06))
         pressed_bg: .Some(mix(p.side, p.side_text, 0.1))
         border_w: look.d.line_width.to_f32()
-        // The chosen place has a frame, so that colour is not the only sign of it.
-        border: .Some(if chosen { ink(p.side_quiet) } else { ui.Color.clear() })
+        border: .Some(ui.Color.clear())
         pressed_border: .Some(ink(p.side_text))
         radius: std.f32.min(look.d.corners.small.to_f32(), high / 2.0)
         pad: ui.Insets.zero()

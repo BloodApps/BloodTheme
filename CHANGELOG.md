@@ -4,6 +4,16 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Fixed
+
+- The music player is a card like the others, with a centred play sign and a calmer progress edge.
+- The marked search result and the chosen place of the sidebar are filled instead of framed.
+- The search field of the filter bar is a pill, like the buttons beside it.
+- "Open" of the credential card is a button with an edge.
+- The chips of the automation sentence have a softer edge.
+- Showcase: the hover of a task follows its round shape, changed rows and sentence lines have room
+  between them.
+
 ## [0.2.0] - 2027-01-01
 
 ### Added

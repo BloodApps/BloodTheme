@@ -92,7 +92,7 @@ pub fn automation_sentence<Msg>(
                             hover_bg: .Some(mix(p.panel, p.accent, 0.24))
                             pressed_bg: .Some(mix(p.panel, p.accent, 0.32))
                             border_w: look.d.line_width.to_f32()
-                            border: .Some(ink(p.accent_text))
+                            border: .Some(mix(p.panel, p.accent_text, 0.4))
                             pressed_border: .Some(ink(p.text))
                             radius: std.f32.min(look.d.corners.small.to_f32(), high / 2.0)
                             pad: ui.Insets.zero()

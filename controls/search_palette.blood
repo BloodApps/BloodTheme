@@ -166,13 +166,14 @@ priv fn search_line<Msg>(mut v: ui.View<Msg>, key: str, label: str, marked: bool
     let room = std.f32.max(width - pad * 2.0, 1.0)
     v.stack(key, ui.Box { w: .Fixed(width), h: .Fixed(high) }) { mut v =>
         let clear = ui.Color.clear()
+        // The marked line keeps its fill, also while the light follows the mouse elsewhere.
+        let fill = if marked { ink(p.raised) } else { clear }
         let style = v.style(ui.Style {
-            bg: .Some(clear)
-            hover_bg: .Some(clear)
+            bg: .Some(fill)
+            hover_bg: .Some(fill)
             pressed_bg: .Some(ink(p.raised))
             border_w: look.d.line_width.to_f32()
-            // The marked line has an edge, so that colour is not the only sign of it.
-            border: .Some(if marked { ink(p.accent_text) } else { clear })
+            border: .Some(clear)
             pressed_border: .Some(ink(p.text))
             radius: std.f32.min(look.d.corners.small.to_f32(), high / 2.0)
             pad: ui.Insets.zero()
