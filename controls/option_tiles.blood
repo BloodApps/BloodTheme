@@ -49,15 +49,12 @@ pub fn option_tiles<Msg>(mut v: ui.View<Msg>, key: str, name: str, tiles: Vec<co
         lines = std.num.max(lines, n)
     }
     let high = tile_line(look) * lines.to_f32() + look.d.space.m.to_f32() * 2.0
-    v.col(key, ui.Box { w: .Fixed(width), h: .Hug, gap }) { mut v =>
+    let cols: Vec<ui.GridTrack> = []
+    for _ in 0..across { cols.push(ui.GridTrack.Fixed { pt: wide }) }
+    // One grid for all tiles: a tile keeps its id, and so the keyboard, when the rows change.
+    v.grid(key, ui.Box { w: .Fixed(width), gap }, cols[0..across]) { mut v =>
         v.describe_label(name)
-        for row in 0..(count + across - 1) / across {
-            v.row("row$row", ui.Box { w: .Fixed(width), h: .Fixed(high), gap }) { mut v =>
-                for ix in row * across..std.num.min((row + 1) * across, count) {
-                    tile(mut v, "tile$ix", tiles[ix], ix == chosen, look, wide, high, send(ix))
-                }
-            }
-        }
+        for ix in 0..count { tile(mut v, "tile$ix", tiles[ix], ix == chosen, look, wide, high, send(ix)) }
     }
 }
 

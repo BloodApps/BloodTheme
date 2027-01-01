@@ -2,7 +2,7 @@
 namespace controls
 
 @derive(Copy)
-priv enum GridMsg { Gpu { at: u64 } }
+priv enum GridMsg { Plan { at: u64 } }
 
 /// What an app does with the tiles: it keeps which one is chosen.
 priv struct Rack {
@@ -15,13 +15,13 @@ priv struct Rack {
 
 priv fn draw_rack(s: Rack, mut v: ui.View<GridMsg>) {
     v.col("root", ui.Box { h: .Fill }) { mut v =>
-        controls.option_tiles(mut v, "gpu", "Graphics card", s.tiles, s.chosen, s.look, s.width) { at => .Gpu { at } }
+        controls.option_tiles(mut v, "plan", "Plan", s.tiles, s.chosen, s.look, s.width) { at => .Plan { at } }
     }
 }
 
 priv fn on_rack(mut s: Rack, move msg: GridMsg, move cmds: ui.Cmds<GridMsg>) -> ui.Cmds<GridMsg> {
     match msg {
-        .Gpu { at } => {
+        .Plan { at } => {
             s.chosen = at
             s.got.push(at)
         }
@@ -36,10 +36,10 @@ priv struct Bench {
 
 priv fn rack() -> Rack {
     Rack { tiles: [
-        controls.Tile { title: "T4", first: "16 GB", second: "0.60 an hour", unfit: "too small" },
-        controls.Tile { title: "L4", first: "24 GB", second: "0.80 an hour" },
-        controls.Tile { title: "A10", first: "24 GB", second: "1.10 an hour" },
-        controls.Tile { title: "L40S", first: "48 GB", second: "1.95 an hour" },
+        controls.Tile { title: "Solo", first: "1 seat", second: "2 a month", unfit: "too small" },
+        controls.Tile { title: "Small", first: "5 seats", second: "4 a month" },
+        controls.Tile { title: "Medium", first: "10 seats", second: "7 a month" },
+        controls.Tile { title: "Large", first: "20 seats", second: "12 a month" },
     ] }
 }
 
@@ -61,7 +61,7 @@ priv fn Bench.send(mut c: Bench, mut s: Rack, move ev: ui.Input) {
     c.turn(mut s)
 }
 
-priv fn card(ix: u64, per_row: u64) -> ui.Id { ui.Id.root().child("root").child("gpu").child("row${ix / per_row}").child("tile$ix").child("action") }
+priv fn card(ix: u64) -> ui.Id { ui.Id.root().child("root").child("plan").child("tile$ix").child("action") }
 
 priv fn Bench.rect(c: Bench, id: ui.Id) -> ui.Rect {
     let .Some(r) = c.w.rect_of(id) else { assert false; return ui.Rect.zero() }
@@ -79,14 +79,14 @@ priv fn Bench.press(mut c: Bench, mut s: Rack, id: ui.Id) {
 test "a press chooses a tile" {
     let s = rack()
     let c = open_rack(mut s)
-    c.press(mut s, card(2, 3))
+    c.press(mut s, card(2))
     assert s.got.len() == 1 && s.got[0] == 2 && s.chosen == 2
 }
 
 test "a tile that does not fit cannot be pressed or reached with the keyboard" {
     let s = rack()
     let c = open_rack(mut s)
-    c.press(mut s, card(0, 3))
+    c.press(mut s, card(0))
     assert s.got.is_empty()
     // The first Tab goes past it to the next tile.
     c.send(mut s, .Key { key: .Tab })
@@ -106,11 +106,11 @@ test "the keyboard goes from tile to tile and chooses" {
 test "a screen reader hears the texts, which tile is chosen and why one cannot be" {
     let s = rack()
     let c = open_rack(mut s)
-    assert c.w.a11y.speak(card(1, 3)) == "L4, 24 GB, 0.80 an hour, radio button, checked"
-    assert c.w.a11y.speak(card(2, 3)) == "A10, 24 GB, 1.10 an hour, radio button"
-    let off = c.w.a11y.speak(card(0, 3))
-    assert off.contains("T4, 16 GB, too small") && off.contains("dimmed")
-    assert !off.contains("0.60")
+    assert c.w.a11y.speak(card(1)) == "Small, 5 seats, 4 a month, radio button, checked"
+    assert c.w.a11y.speak(card(2)) == "Medium, 10 seats, 7 a month, radio button"
+    let off = c.w.a11y.speak(card(0))
+    assert off.contains("Solo, 1 seat, too small") && off.contains("dimmed")
+    assert !off.contains("2 a month")
 }
 
 test "the grid has as many tiles in a row as the width allows" {
@@ -119,13 +119,23 @@ test "the grid has as many tiles in a row as the width allows" {
         let s = rack()
         s.width = width
         let c = open_rack(mut s)
-        let first = c.rect(card(0, per_row))
+        let first = c.rect(card(0))
         for ix in 1..4u64 {
-            let r = c.rect(card(ix, per_row))
+            let r = c.rect(card(ix))
             assert (r.y == first.y) == (ix < per_row)
             assert r.w == first.w && r.h == first.h && r.x + r.w <= first.x + width + 0.5
         }
     }
+}
+
+test "a tile keeps the keyboard when the rows change" {
+    let s = rack()
+    let c = open_rack(mut s)
+    for _ in 0..3u64 { c.send(mut s, .Key { key: .Tab }) }
+    s.width = 880.0
+    c.turn(mut s)
+    c.send(mut s, .Key { key: .Enter })
+    assert s.got.len() == 1 && s.got[0] == 3
 }
 
 test "in every theme, dark and light, the texts fit" {
@@ -133,7 +143,7 @@ test "in every theme, dark and light, the texts fit" {
         for light in [false, true] {
             let s = rack()
             s.look = controls.Look.of(t, light)
-            s.tiles.push(controls.Tile { title: "A name far too long for one tile", first: "und eine Zeile, die auch nicht passt", unfit: "zu klein für dieses Modell" })
+            s.tiles.push(controls.Tile { title: "A name far too long for one tile", first: "und eine Zeile, die auch nicht passt", unfit: "zu klein für diese Gruppe" })
             let c = open_rack(mut s)
             assert ui.lint_layout(c.w, ui.LayoutLintConfig {}).is_empty()
         }
