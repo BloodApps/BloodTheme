@@ -1,0 +1,82 @@
+/// A row of round colour samples of which one is chosen, such as the colour of a project.
+///
+/// It only draws and says which one was pressed; the app holds the choice. The ring around the
+/// chosen one marks it, so it does not depend on seeing the colours.
+///
+/// ```blood
+/// let colours = [controls.Swatch { colour: 0x2e8b57, name: "Green" }, controls.Swatch { colour: 0x4169e1, name: "Blue" }]
+/// controls.colour_swatches(mut v, "colour", "Colour", colours, s.colour, look, width) { at => .Colour { at } }
+/// ```
+namespace controls
+
+/// One colour to choose.
+pub struct Swatch {
+    /// The colour as `0xRRGGBB`.
+    pub colour: u32,
+    /// What a screen reader says for it, in the language of the app.
+    pub name: str,
+}
+
+/// The side of the place of one sample, with its ring. Also the height of one row of samples.
+pub const SWATCH_SIDE: f32 = 40.0
+
+// The diameter of the colour itself, inside the ring.
+priv const SWATCH_COLOUR: f32 = 30.0
+priv const SWATCH_RING: f32 = 2.0
+
+/// The `ui` id of the sample `ix` of `key`, for an app that moves the keyboard itself. `scope` is
+/// `v.scope_id()` where the samples are drawn.
+pub fn swatch_id(scope: ui.Id, key: str, ix: u64) -> ui.Id { scope.child(key).child("swatch$ix").child("action") }
+
+/// The samples side by side in `width` points, on as many rows as they need. `chosen` counts from 0;
+/// past the last one, none is marked. `name` says to a screen reader what is chosen here. A press
+/// sends what `send` makes of the place of the sample. The keyboard goes from sample to sample with
+/// Tab and chooses with Enter or Space.
+pub fn colour_swatches<Msg>(mut v: ui.View<Msg>, key: str, name: str, colours: Vec<controls.Swatch>, chosen: u64, look: controls.Look, width: f32, send: |u64| -> Msg) {
+    let count = colours.len()
+    if count == 0 { return }
+    let gap = look.d.space.xs.to_f32()
+    let across = std.num.max(std.num.min(((width + gap) / (SWATCH_SIDE + gap)).to_u64(), count), 1u64)
+    let cols: Vec<ui.GridTrack> = []
+    for _ in 0..across { cols.push(ui.GridTrack.Fixed { pt: SWATCH_SIDE }) }
+    let wide = SWATCH_SIDE * across.to_f32() + gap * (across - 1).to_f32()
+    // One grid for all samples: a sample keeps its id, and so the keyboard, when the rows change.
+    v.grid(key, ui.Box { w: .Fixed(wide), gap }, cols[0..across]) { mut v =>
+        v.describe_label(name)
+        for ix in 0..count { swatch(mut v, "swatch$ix", colours[ix], ix == chosen, look, send(ix)) }
+    }
+}
+
+priv fn swatch<Msg>(mut v: ui.View<Msg>, key: str, s: controls.Swatch, chosen: bool, look: controls.Look, move msg: Msg) {
+    let p = look.p
+    let clear = ui.Color.clear()
+    let round = SWATCH_SIDE / 2.0
+    v.stack(key, ui.Box { w: .Fixed(SWATCH_SIDE), h: .Fixed(SWATCH_SIDE) }) { mut v =>
+        let style = v.style(ui.Style {
+            bg: .Some(clear)
+            hover_bg: .Some(ink(p.raised))
+            pressed_bg: .Some(ink(p.raised))
+            border: .Some(if chosen { ink(p.text) } else { clear })
+            pressed_border: .Some(ink(p.text))
+            border_w: SWATCH_RING
+            radius: round
+            pad: ui.Insets.zero()
+            animate: !look.less_motion
+            focus_for: v.scope_id().child("action")
+        })
+        v.button_box("action", "", .Fill, .Fill, style, move msg)
+        v.describe_label(s.name)
+        v.describe_radio(chosen)
+        v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            v.decorative()
+            // The edge keeps a colour close to the page visible.
+            let dot = v.style(ui.Style {
+                bg: .Some(ink(s.colour))
+                border: .Some(ink(p.quiet).with_alpha(0.5))
+                border_w: look.d.line_width.to_f32()
+                radius: SWATCH_COLOUR / 2.0
+            })
+            v.col("colour", ui.Box { w: .Fixed(SWATCH_COLOUR), h: .Fixed(SWATCH_COLOUR), style: dot }) { mut _v => }
+        }
+    }
+}

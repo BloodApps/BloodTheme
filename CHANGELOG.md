@@ -4,6 +4,11 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Added
+
+- `controls.colour_swatches`: a row of round colour samples to choose one colour from, by mouse or
+  keyboard, with a name per colour for screen readers.
+
 ### Changed
 
 - BloodTheme now needs Blood 0.0.30, and its `ui` is the one of that release. An app sets `toolchain`
