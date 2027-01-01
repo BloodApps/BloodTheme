@@ -55,7 +55,7 @@ fn card_fits<Msg>(mut v: ui.View<Msg>, labels: Vec<str>, look: controls.Look, ro
 /// How a button of a card looks.
 @derive(Copy, Eq, Show)
 enum CardKind {
-    /// The panel colour with an edge, for the other choice.
+    /// A soft fill, for the other choice.
     Secondary,
     /// Filled with the accent, for the main choice.
     Accent,
@@ -101,7 +101,7 @@ fn card_button_as<Msg>(
     let shown = std.f32.min(std.f32.ceil(v.measure_text(label, text)) + 1.0, room)
     let clear = ui.Color.clear()
     let (fill, over, down, edge, words): (ui.Color, ui.Color, ui.Color, ui.Color, u32) = match kind {
-        .Secondary => (ink(p.panel), ink(p.raised), chosen_fill(p), ink(p.quiet), p.text),
+        .Secondary => (soft_fill(p), soft_over(p), chosen_fill(p), clear, p.text),
         .Accent => (ink(p.accent), accent_moved(p, 0.12), accent_moved(p, 0.24), ink(p.accent_text), p.on_accent),
         // `ok` is readable on `bg` in every theme, so `bg` is readable on `ok`.
         .Success => (ink(p.ok), mix(p.ok, p.text, 0.2), mix(p.ok, p.text, 0.4), ink(p.ok), p.bg),

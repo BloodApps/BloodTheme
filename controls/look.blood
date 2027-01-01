@@ -67,3 +67,13 @@ fn selected_fill(p: theme.Palette) -> ui.Color { mix(p.panel, p.text, 0.12) }
 
 /// `chosen_fill` as a see-through layer, over a drawing or a picture that a fill would hide.
 fn focus_wash(p: theme.Palette) -> ui.Color { ink(p.text).with_alpha(0.14) }
+
+/// The ground of a resting button or mark, which shows what can be pressed without a frame. It is
+/// see-through, so that it also shows on a raised card.
+fn soft_fill(p: theme.Palette) -> ui.Color { ink(p.text).with_alpha(0.08) }
+
+/// `soft_fill` under the mouse, and the groove of a track.
+fn soft_over(p: theme.Palette) -> ui.Color { ink(p.text).with_alpha(0.13) }
+
+/// The ground of an empty box to tick, which has to be seen without anything in it.
+fn empty_box(p: theme.Palette) -> ui.Color { ink(p.text).with_alpha(0.2) }

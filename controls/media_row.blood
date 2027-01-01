@@ -93,7 +93,7 @@ pub struct RowMark {
     /// One or two letters, such as "A". A longer text is cut.
     pub text: str
     /// Which of four looks the badge has; they repeat, so 4 looks as 0 does. In order: filled with
-    /// the accent, filled with the colour of text, an edge in the accent, a quiet edge. The letters
+    /// the accent, filled with the colour of text, an edge in the accent, a quiet fill. The letters
     /// tell two badges apart also without colour.
     pub kind: u64 = 0
 }
@@ -630,8 +630,10 @@ priv fn badge<Msg>(mut v: ui.View<Msg>, mark: controls.RowMark, words: controls.
         2 => (.None, p.accent_text, p.accent_text),
         _ => (.None, p.quiet, p.quiet),
     }
-    let back = if fill is .Some(rgb) { ink(rgb) } else { ui.Color.clear() }
-    let style = v.style(ui.Style { bg: .Some(back), border: .Some(ink(edge)), border_w: look.d.line_width.to_f32(), radius: look.d.corners.small.to_f32() })
+    // The quiet kind has a ground of its own in place of an edge.
+    let quiet = fill is .None && edge == p.quiet
+    let back = if fill is .Some(rgb) { ink(rgb) } else if quiet { soft_over(p) } else { ui.Color.clear() }
+    let style = v.style(ui.Style { bg: .Some(back), border: .Some(if quiet { ui.Color.clear() } else { ink(edge) }), border_w: look.d.line_width.to_f32(), radius: look.d.corners.small.to_f32() })
     v.row("mark", ui.Box { w: .Fixed(width), h: .Fixed(BADGE), align: .Center, justify: .Center, style }) { mut v =>
         write_cut(mut v, "text", mark.text, f, colour, letters)
         v.decorative()
@@ -696,8 +698,8 @@ priv fn select_cell<Msg: std.Clone>(mut v: ui.View<Msg>, m: controls.MediaRow, w
             v.col("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
                 v.decorative()
                 let frame = v.style(ui.Style {
-                    bg: .Some(if on { ink(p.accent) } else { clear })
-                    border: .Some(ink(if on { p.accent_text } else { p.quiet }))
+                    bg: .Some(if on { ink(p.accent) } else { empty_box(p) })
+                    border: .Some(if on { ink(p.accent_text) } else { clear })
                     border_w: look.d.line_width.to_f32()
                     radius: look.d.corners.small.to_f32()
                 })
@@ -730,8 +732,8 @@ priv fn keep_button<Msg: std.Clone>(mut v: ui.View<Msg>, m: controls.MediaRow, k
         v.col("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
             v.decorative()
             let frame = v.style(ui.Style {
-                bg: .Some(if kept { ink(p.accent) } else { clear })
-                border: .Some(ink(if kept { p.accent_text } else { p.quiet }))
+                bg: .Some(if kept { ink(p.accent) } else { soft_fill(p) })
+                border: .Some(if kept { ink(p.accent_text) } else { clear })
                 border_w: look.d.line_width.to_f32()
                 radius: look.d.corners.small.to_f32()
             })
@@ -916,16 +918,17 @@ priv fn round_button<Msg: std.Clone>(
             v.rect("dim", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x000000, PICTURE_DIM)), radius }) })
             v.decorative()
         }
-        let rim = if on { p.accent_text } else { edge }
-        let fill = if shown || ring { clear } else { ink(if on { p.accent } else { p.panel }) }
-        let over = if shown { ui.Color.from_rgb(0x000000, 0.18) } else if on { accent_moved(p, 0.12) } else { ink(p.raised) }
+        // Only a coloured edge is drawn: the accent of the current row, or a problem.
+        let rim = if on { ink(p.accent_text) } else if edge == p.quiet { clear } else { ink(edge) }
+        let fill = if shown || ring { clear } else if on { ink(p.accent) } else { soft_fill(p) }
+        let over = if shown { ui.Color.from_rgb(0x000000, 0.18) } else if on { accent_moved(p, 0.12) } else { soft_over(p) }
         let down = if shown { ui.Color.from_rgb(0x000000, 0.32) } else if on { accent_moved(p, 0.24) } else { chosen_fill(p) }
         let style = v.style(ui.Style {
             bg: .Some(fill)
             hover_bg: .Some(if ring { clear } else { over })
             pressed_bg: .Some(if ring { focus_wash(p) } else { down })
             border_w: look.d.line_width.to_f32()
-            border: .Some(if ring || (shown && !on) { clear } else { ink(rim) })
+            border: .Some(if ring || (shown && !on) { clear } else { rim })
             radius
             pad: ui.Insets.zero()
         })
@@ -967,11 +970,11 @@ priv fn format_cell<Msg: std.Clone>(
             fetch_button(mut v, "$word: ${called(m)}", look, current, send(if loading { .Wait } else { .Download }))
         }
     } else if m.choose_format {
-        format_button(mut v, m, words, look, width, current, send(.Format))
+        format_button(mut v, m, words, look, width, send(.Format))
     } else if m.fetch {
-        held_format(mut v, m, words, look, width, current, send(.Wait))
+        held_format(mut v, m, words, look, width, send(.Wait))
     } else {
-        let style = v.style(ui.Style { border: .Some(ink(p.quiet)), border_w: look.d.line_width.to_f32(), radius: look.d.corners.small.to_f32() })
+        let style = v.style(ui.Style { bg: .Some(soft_fill(p)), radius: look.d.corners.small.to_f32() })
         v.row("tag", ui.Box { w: .Hug, pad: ui.Insets.xy(TAG_PAD, 2.0), style }) { mut v =>
             write_cut(mut v, "text", m.format, font(look.strong, look.d.text_size.small, 1.3), p.text, width - TAG_PAD * 2.0 - 2.0)
         }
@@ -980,22 +983,18 @@ priv fn format_cell<Msg: std.Clone>(
 
 // The format where a download button was: it looks like the tag and can have the keyboard, so that
 // the keyboard stays when the download is done. There is nothing to press it for.
-priv fn held_format<Msg: std.Clone>(mut v: ui.View<Msg>, m: controls.MediaRow, words: controls.RowWords, look: controls.Look, width: f32, current: bool, move msg: Msg) {
+priv fn held_format<Msg: std.Clone>(mut v: ui.View<Msg>, m: controls.MediaRow, words: controls.RowWords, look: controls.Look, width: f32, move msg: Msg) {
     let p = look.p
     let high = look.d.control_height.to_f32()
     let text = font(look.strong, look.d.text_size.small, 1.3)
     let wanted = std.f32.ceil(v.measure_text(m.format, text)) + 1.0
     let pad = if wanted + TAG_PAD * 2.0 + 2.0 > width { 2.0 } else { TAG_PAD }
     let letters = std.f32.max(std.f32.min(wanted, width - pad * 2.0 - 2.0), 1.0)
-    let clear = ui.Color.clear()
-    let over = if current { p.bg } else { p.raised }
     v.stack("choose", ui.Box { w: .Fixed(letters + pad * 2.0 + 2.0), h: .Fixed(high) }) { mut v =>
         let style = v.style(ui.Style {
-            bg: .Some(clear)
-            hover_bg: .Some(ink(over))
+            bg: .Some(soft_fill(p))
+            hover_bg: .Some(soft_over(p))
             pressed_bg: .Some(chosen_fill(p))
-            border_w: look.d.line_width.to_f32()
-            border: .Some(ink(p.quiet))
             radius: look.d.corners.small.to_f32()
             pad: ui.Insets.zero()
         })
@@ -1010,22 +1009,17 @@ priv fn held_format<Msg: std.Clone>(mut v: ui.View<Msg>, m: controls.MediaRow, w
 
 // The format as a button, with a sign that it opens a choice. It is as high as the other buttons
 // of the row and draws the tag of a format in its middle.
-priv fn format_button<Msg: std.Clone>(mut v: ui.View<Msg>, m: controls.MediaRow, words: controls.RowWords, look: controls.Look, width: f32, current: bool, move msg: Msg) {
+priv fn format_button<Msg: std.Clone>(mut v: ui.View<Msg>, m: controls.MediaRow, words: controls.RowWords, look: controls.Look, width: f32, move msg: Msg) {
     let p = look.p
     let high = look.d.control_height.to_f32()
     let text = font(look.strong, look.d.text_size.small, 1.3)
     let room = std.f32.max(width - TAG_PAD * 2.0 - 2.0 - TAG_GAP - TAG_SIGN, 1.0)
     let wide = std.f32.min(std.f32.ceil(v.measure_text(m.format, text)) + 1.0, room)
-    let clear = ui.Color.clear()
-    // The current row is already raised, so its hover is the other way.
-    let over = if current { p.bg } else { p.raised }
     v.stack("choose", ui.Box { w: .Fixed(wide + TAG_PAD * 2.0 + 2.0 + TAG_GAP + TAG_SIGN), h: .Fixed(high) }) { mut v =>
         let style = v.style(ui.Style {
-            bg: .Some(clear)
-            hover_bg: .Some(ink(over))
+            bg: .Some(soft_fill(p))
+            hover_bg: .Some(soft_over(p))
             pressed_bg: .Some(chosen_fill(p))
-            border_w: look.d.line_width.to_f32()
-            border: .Some(ink(p.quiet))
             radius: look.d.corners.small.to_f32()
             pad: ui.Insets.zero()
         })

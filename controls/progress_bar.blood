@@ -22,9 +22,7 @@ priv const PIECE_NS: u64 = 1_400_000_000
 pub fn progress_bar<Msg>(mut v: ui.View<Msg>, key: str, progress: Option<f32>, seconds: f32, name: str, look: controls.Look, width: f32) {
     let round = look.d.corners.round.to_f32()
     let style = v.style(ui.Style {
-        bg: .Some(ink(look.p.raised))
-        border: .Some(ink(look.p.quiet))
-        border_w: look.d.line_width.to_f32()
+        bg: .Some(soft_over(look.p))
         corners: if round * 2.0 >= BAR_HIGH { .Capsule } else { .Rounded }
         radius: std.f32.min(round, BAR_HIGH / 2.0)
         clip_children: true

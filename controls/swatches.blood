@@ -68,7 +68,7 @@ priv fn swatch<Msg>(mut v: ui.View<Msg>, key: str, s: controls.Swatch, chosen: b
             // The edge keeps a colour close to the page visible.
             let dot = v.style(ui.Style {
                 bg: .Some(ink(s.colour))
-                border: .Some(ink(p.quiet).with_alpha(0.5))
+                border: .Some(ink(p.line))
                 border_w: look.d.line_width.to_f32()
                 radius: SWATCH_COLOUR / 2.0
             })
