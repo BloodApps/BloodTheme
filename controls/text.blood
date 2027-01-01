@@ -10,6 +10,30 @@ fn write_cut<Msg>(mut v: ui.View<Msg>, key: str, text: str, f: ui.Font, colour: 
     if !fits { v.describe_label(line) }
 }
 
+// How wide the part of a line is that fades out.
+priv const FADE: f32 = 28.0
+
+/// One line that fades out at its right end where it gets wider than `width`, instead of being cut
+/// with "…". `ground` is the colour behind the text, which it fades into: pass the fill of what the
+/// text stands on, also while the mouse is over it. A screen reader gets all of it.
+pub fn faded_text<Msg>(mut v: ui.View<Msg>, key: str, text: str, f: ui.Font, colour: u32, width: f32, ground: ui.Color) {
+    let line = text.replace("\n", " ")
+    let wide = std.f32.ceil(v.measure_text(line, f)) + 1.0
+    let style = v.style(ui.Style { font: f, color: .Some(ink(colour)) })
+    if wide <= width {
+        v.text(key, line, style)
+        return
+    }
+    let high = std.f32.ceil(f.line_height)
+    v.stack(key, ui.Box { w: .Fixed(width), h: .Fixed(high), style: v.style(ui.Style { clip_children: true }) }) { mut v =>
+        v.row("whole", ui.Box { w: .Fixed(wide), h: .Fixed(high) }) { mut v => v.text("text", line, style) }
+        v.row("end", ui.Box { w: .Fixed(width), h: .Fixed(high), justify: .End }) { mut v =>
+            let fade = v.style(ui.Style { gradient: .Some(ui.Gradient { from: ground.with_alpha(0.0), to: ground }) })
+            v.rect("fade", ui.Box { style: fade, w: .Fixed(std.f32.min(FADE, width)), h: .Fixed(high) })
+        }
+    }
+}
+
 // At most `most` lines, broken between words. Text that does not fit is cut with "…", and a screen
 // reader still gets all of it.
 fn write_lines<Msg>(mut v: ui.View<Msg>, key: str, text: str, f: ui.Font, colour: u32, width: f32, most: u64) {
