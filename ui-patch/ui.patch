@@ -86,7 +86,7 @@ index cc4cc5b40..ca807e576 100644
  int32_t  blood_ui_launch_prev_pid(uint64_t host) { (void)host; return 0; }
  uint64_t blood_ui_reload_shaders(uint64_t host, const uint8_t *msl_src, uint64_t msl_len) {
 diff --git a/linux/shell_linux.h b/linux/shell_linux.h
-index 9d5ceaf26..57b902399 100644
+index 9d5ceaf26..121adb095 100644
 --- a/linux/shell_linux.h
 +++ b/linux/shell_linux.h
 @@ -167,6 +167,10 @@ typedef struct LinuxShell {
@@ -100,7 +100,7 @@ index 9d5ceaf26..57b902399 100644
      UiImeBuf                          ti_preedit_pend;
      int32_t                           ti_preedit_pend_begin;
      int32_t                           ti_preedit_pend_end;
-@@ -179,6 +183,12 @@ typedef struct LinuxShell {
+@@ -179,6 +183,14 @@ typedef struct LinuxShell {
      bool                  pending_full;
      bool                  acked_full; // the last acked configure was fullscreen
      double                ptr_x, ptr_y;
@@ -109,11 +109,13 @@ index 9d5ceaf26..57b902399 100644
 +    bool                  pending_max, maximized; // from the Wayland configure
 +    uint32_t              float_w_pt, float_h_pt; // the size before maximizing
 +    uint32_t              press_serial;           // Wayland: of the last button press
++    uint64_t              move_ms;                // of the last move request, for a double click
++    double                move_x, move_y;         // and where it was
 +    uint8_t               frame_swallow;          // buttons whose release belongs to a resize
      bool                  axis_fine;
  
      // Keyboard: xkbcommon state, and key repeat on Wayland (X11 repeats on its own).
-@@ -345,11 +355,25 @@ UI_LINUX_INTERNAL uint64_t wayland_set_cursor(LinuxShell *s, uint32_t kind);
+@@ -345,11 +357,40 @@ UI_LINUX_INTERNAL uint64_t wayland_set_cursor(LinuxShell *s, uint32_t kind);
  UI_LINUX_INTERNAL uint64_t fill_wayland_display(const LinuxShell *s, UiDisplayMetrics *out);
  #if UI_LINUX_HAS_TEXT_INPUT
  UI_LINUX_INTERNAL uint64_t wayland_sync_ime_cursor(LinuxShell *s, UiImeCursor next);
@@ -133,6 +135,21 @@ index 9d5ceaf26..57b902399 100644
 +    if (y < FRAME_EDGE_PT) e |= FRAME_TOP; else if (y >= h - FRAME_EDGE_PT) e |= FRAME_BOTTOM;
 +    if (x < FRAME_EDGE_PT) e |= FRAME_LEFT; else if (x >= w - FRAME_EDGE_PT) e |= FRAME_RIGHT;
 +    return e;
++}
++// Two move requests close in time and place are a double click on the bar.
++#define FRAME_DOUBLE_MS 400u
++#define FRAME_DOUBLE_DISTANCE 5.0
++static inline bool frame_double_click(LinuxShell *s, double x, double y) {
++    struct timespec t;
++    clock_gettime(CLOCK_MONOTONIC, &t);
++    uint64_t now = (uint64_t)t.tv_sec * 1000u + (uint64_t)t.tv_nsec / 1000000u;
++    bool twice = s->move_ms && now - s->move_ms <= FRAME_DOUBLE_MS
++              && x - s->move_x <= FRAME_DOUBLE_DISTANCE && s->move_x - x <= FRAME_DOUBLE_DISTANCE
++              && y - s->move_y <= FRAME_DOUBLE_DISTANCE && s->move_y - y <= FRAME_DOUBLE_DISTANCE;
++    s->move_ms = twice ? 0u : now;
++    s->move_x = x;
++    s->move_y = y;
++    return twice;
 +}
 +UI_LINUX_INTERNAL uint64_t wayland_window_frame(LinuxShell *s, uint64_t op);
 +UI_LINUX_INTERNAL uint64_t x11_window_frame(LinuxShell *s, uint64_t op);
@@ -418,7 +435,7 @@ index 24f5fe3b0..d46d68d54 100644
      }
  }
 diff --git a/linux/wayland_linux.c b/linux/wayland_linux.c
-index 669619ce0..2688fd2b4 100644
+index 669619ce0..99a2efe71 100644
 --- a/linux/wayland_linux.c
 +++ b/linux/wayland_linux.c
 @@ -890,6 +890,18 @@ static void ptr_button(void *d, struct wl_pointer *p, uint32_t ser, uint32_t t,
@@ -538,7 +555,7 @@ index 669619ce0..2688fd2b4 100644
      return 1u;
  }
  #endif
-@@ -1982,3 +2023,30 @@ UI_LINUX_INTERNAL uint64_t wayland_clipboard_read(LinuxShell *s, uint8_t *out, u
+@@ -1982,3 +2023,31 @@ UI_LINUX_INTERNAL uint64_t wayland_clipboard_read(LinuxShell *s, uint8_t *out, u
  #else
  typedef int ui_linux_wayland_stub_t;
  #endif
@@ -553,6 +570,7 @@ index 669619ce0..2688fd2b4 100644
 +            break;
 +        case FRAME_MOVE:
 +            if (!s->wl_seat || !s->ptr_buttons) return 0u;
++            if (frame_double_click(s, s->ptr_x, s->ptr_y)) return wayland_window_frame(s, FRAME_TOGGLE_MAXIMIZE);
 +            xdg_toplevel_move(s->xdg_top, s->wl_seat, s->press_serial);
 +            // The compositor keeps the release, so the app gets it here.
 +            s->ptr_buttons = 0u;
@@ -629,7 +647,7 @@ index e131f4252..4c28c77b1 100644
      if (cacheable) {
          ui_measure_width_store(
 diff --git a/linux/x11_linux.c b/linux/x11_linux.c
-index bd563c039..793b45257 100644
+index bd563c039..4e51a4990 100644
 --- a/linux/x11_linux.c
 +++ b/linux/x11_linux.c
 @@ -10,6 +10,8 @@ UI_LINUX_DEP_LIB("xcb-randr");
@@ -649,7 +667,7 @@ index bd563c039..793b45257 100644
      if (ui_shell_core_is_visible(&s->core)) {
          xcb_void_cookie_t mc = xcb_map_window(s->xcb, s->xwin);
          s->x11_map_seq = (uint32_t)mc.sequence;
-@@ -1474,6 +1477,95 @@ static void x11_emit_mods(LinuxShell *s, uint32_t mods) {
+@@ -1474,6 +1477,101 @@ static void x11_emit_mods(LinuxShell *s, uint32_t mods) {
      ui_linux_push(s, (HostEvent){ .kind = EV_MODS, .mods = mods, .t_ns = mono_ns() });
  }
  
@@ -719,6 +737,12 @@ index bd563c039..793b45257 100644
 +            break;
 +        }
 +        case FRAME_MOVE: {
++            // The place on the screen, so that a second drag right after a move is not a double click.
++            xcb_query_pointer_reply_t *at = xcb_query_pointer_reply(s->xcb, xcb_query_pointer(s->xcb, s->xroot), NULL);
++            if (!at) return 0u;
++            bool twice = frame_double_click(s, at->root_x, at->root_y);
++            free(at);
++            if (twice) return x11_window_frame(s, FRAME_TOGGLE_MAXIMIZE);
 +            if (!x11_move_resize(s, 8u)) return 0u;
 +            // The window manager keeps the release, so the app gets it here.
 +            push_point(s, EV_UP, UI_BUTTON_LEFT << UI_BUTTON_SHIFT, -1.0, -1.0);
@@ -745,7 +769,7 @@ index bd563c039..793b45257 100644
  static inline bool x11_button_code(uint8_t detail, uint32_t *out) {
      switch (detail) {
          case 1u: *out = UI_BUTTON_LEFT; return true;
-@@ -1483,11 +1575,20 @@ static inline bool x11_button_code(uint8_t detail, uint32_t *out) {
+@@ -1483,11 +1581,20 @@ static inline bool x11_button_code(uint8_t detail, uint32_t *out) {
      }
  }
  
@@ -767,7 +791,7 @@ index bd563c039..793b45257 100644
          uint8_t type = ev->response_type & 0x7Fu;
          bool synthetic = (ev->response_type & 0x80u) != 0u;
          if (type == XCB_CLIENT_MESSAGE) {
-@@ -1570,6 +1671,23 @@ UI_LINUX_INTERNAL void pump_x11(LinuxShell *s) {
+@@ -1570,6 +1677,23 @@ UI_LINUX_INTERNAL void pump_x11(LinuxShell *s) {
                  const xcb_button_press_event_t *bp = (const xcb_button_press_event_t *)ev;
                  uint32_t btn = 0u;
                  if (x11_button_code(bp->detail, &btn)) {
@@ -791,7 +815,7 @@ index bd563c039..793b45257 100644
                      push_point(s, type == XCB_BUTTON_PRESS ? EV_DOWN : EV_UP, x11_pointer_mods(s, bp->state) | (btn << UI_BUTTON_SHIFT),
                          bp->event_x / effective_scale(s), bp->event_y / effective_scale(s));
                  } else if (type == XCB_BUTTON_PRESS && (bp->detail == 4 || bp->detail == 5)) {
-@@ -1926,6 +2044,7 @@ UI_LINUX_INTERNAL void teardown_x11(LinuxShell *s) {
+@@ -1926,6 +2050,7 @@ UI_LINUX_INTERNAL void teardown_x11(LinuxShell *s) {
              if (s->x11_cursors[i] != XCB_CURSOR_NONE) xcb_free_cursor(s->xcb, s->x11_cursors[i]);
          }
          if (s->x11_cursor_font != (xcb_font_t)XCB_NONE) xcb_close_font(s->xcb, s->x11_cursor_font);
@@ -800,7 +824,7 @@ index bd563c039..793b45257 100644
          if (s->x11_argb_colormap) xcb_free_colormap(s->xcb, s->x11_argb_colormap);
          xcb_disconnect(s->xcb);
 diff --git a/mac/shell_mac.m b/mac/shell_mac.m
-index cd0ca25f5..84df3a397 100644
+index cd0ca25f5..ab62d7508 100644
 --- a/mac/shell_mac.m
 +++ b/mac/shell_mac.m
 @@ -1433,6 +1433,8 @@ static _Thread_local bool     tl_test_ime_skip_saw_repeat = false;
@@ -820,7 +844,7 @@ index cd0ca25f5..84df3a397 100644
      [self pushNonPanelMouseDown:e button:UI_BUTTON_LEFT];
      [super mouseDown:e];
  }
-@@ -6968,3 +6971,40 @@ bool ui_shell_test_modal_present_no_glyph_budget(void) {
+@@ -6968,3 +6971,41 @@ bool ui_shell_test_modal_present_no_glyph_budget(void) {
  
  uint64_t blood_ui_capabilities(void) { return UI_CAP_MAC_ALL; }
  uint64_t blood_ui_now_ns(void) { return any_scripted_headless() ? 0uLL : mac_mono_ns(); }
@@ -842,6 +866,7 @@ index cd0ca25f5..84df3a397 100644
 +            UiMetalView *view = [s->metal_view isKindOfClass:[UiMetalView class]] ? (UiMetalView *)s->metal_view : nil;
 +            NSEvent *down = view.lastDown;
 +            if (!down || !([NSEvent pressedMouseButtons] & 1u)) return 0u;
++            if (down.clickCount == 2) { [win zoom:nil]; return 1u; }
 +            // The drag keeps the release, so the app gets it here.
 +            double inv_ui = (s->ui_scale > 0.0f) ? (1.0 / (double)s->ui_scale) : 1.0;
 +            NSPoint pt = [view convertPoint:down.locationInWindow fromView:nil];
@@ -899,18 +924,20 @@ index 2f0447cea..bd0520fd1 100644
  extern uint64_t blood_ui_toggle_fullscreen(uint64_t host);
  extern uint64_t blood_ui_post_event(uint64_t host, uint64_t kind, uint64_t mods, int64_t a, int64_t b);
 diff --git a/win/shell_win.c b/win/shell_win.c
-index 010850e34..bcfe8ff14 100644
+index 010850e34..3b7577e06 100644
 --- a/win/shell_win.c
 +++ b/win/shell_win.c
-@@ -563,6 +563,7 @@ typedef struct WinShell {
+@@ -563,6 +563,9 @@ typedef struct WinShell {
      bool              is_panel;
      bool              is_overlay;
      bool              unified_toolbar;
++    ULONGLONG         move_ms; // of the last move request, for a double click
++    POINT             move_at;
 +    bool              own_frame; // BloodTheme: the app draws the whole frame, caption buttons too
      bool              no_key;
      bool              activating;
      bool              ignores_mouse;
-@@ -1351,6 +1352,9 @@ static LRESULT win_unified_nchittest(const WinShell *s, HWND hwnd, LPARAM lp) {
+@@ -1351,6 +1354,9 @@ static LRESULT win_unified_nchittest(const WinShell *s, HWND hwnd, LPARAM lp) {
          if (bottom) return HTBOTTOM;
      }
  
@@ -920,7 +947,7 @@ index 010850e34..bcfe8ff14 100644
      float es = effective_scale(s);
      float lx = (float)pt.x / es;
      float ly = (float)pt.y / es;
-@@ -6160,3 +6164,49 @@ uint64_t blood_ui_clipboard_read(uint64_t host, uint8_t *out, uint64_t cap) {
+@@ -6160,3 +6166,57 @@ uint64_t blood_ui_clipboard_read(uint64_t host, uint8_t *out, uint64_t cap) {
  uint64_t blood_ui_clipboard_write(uint64_t host, const uint8_t *text, uint64_t len) {
      return ui_win_clipboard_set_utf8(host, text, len) ? 1 : 0;
  }
@@ -948,6 +975,14 @@ index 010850e34..bcfe8ff14 100644
 +            uint8_t left = (uint8_t)(1u << UI_BUTTON_LEFT);
 +            POINT pt = { 0 };
 +            if (!(s->buttons_down & left) || !GetCursorPos(&pt)) return 0u;
++            // Two move requests close in time and place are a double click on the bar.
++            ULONGLONG now = GetTickCount64();
++            bool twice = s->move_ms && now - s->move_ms <= GetDoubleClickTime()
++                      && labs(pt.x - s->move_at.x) <= GetSystemMetrics(SM_CXDOUBLECLK)
++                      && labs(pt.y - s->move_at.y) <= GetSystemMetrics(SM_CYDOUBLECLK);
++            s->move_ms = twice ? 0u : now;
++            s->move_at = pt;
++            if (twice) return PostMessageW(hwnd, WM_SYSCOMMAND, IsZoomed(hwnd) ? SC_RESTORE : SC_MAXIMIZE, 0) ? 1u : 0u;
 +            // The move loop of Windows keeps the release, so the app gets it here.
 +            POINT in_window = pt;
 +            (void)ScreenToClient(hwnd, &in_window);
@@ -971,10 +1006,10 @@ index 010850e34..bcfe8ff14 100644
 +    }
 +}
 diff --git a/window/core.blood b/window/core.blood
-index ade49aa8d..ee2b87784 100644
+index ade49aa8d..d0913a8a1 100644
 --- a/window/core.blood
 +++ b/window/core.blood
-@@ -1553,6 +1553,27 @@ pub fn Window.set_panel_origin(mut sh: ui.Window, x: f32, y: f32) -> bool needs
+@@ -1553,6 +1553,28 @@ pub fn Window.set_panel_origin(mut sh: ui.Window, x: f32, y: f32) -> bool needs
      sh.core.host_handle() != 0u64 && sh.caps.has(ui.CAP_PANEL_ORIGIN) && ui.WindowHost.set_panel_origin(sh.core.host_handle(), x, y) == 1u64
  }
  
@@ -983,7 +1018,8 @@ index ade49aa8d..ee2b87784 100644
 +pub enum FrameOp {
 +    /// Take the system's frame away. The edges then resize the window.
 +    Own
-+    /// Move the window with the mouse button that is held now. Call it from a drag.
++    /// Move the window with the mouse button that is held now. Call it from a drag. A second one right
++    /// after, at the same place, is a double click and maximizes or restores instead.
 +    Move
 +    Minimize
 +    /// Maximize, or restore.

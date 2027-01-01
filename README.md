@@ -225,7 +225,7 @@ controls.window_bar(mut v, "bar", bar, controls.WindowWords {}, look, width) { m
 
 To take the system's frame away, call `sh.frame(.Own)` on the `ui.Window` after opening it. Then answer `.Drag` with `sh.frame(.Move)`, `.Minimize` with `sh.frame(.Minimize)`, `.Maximize` with `sh.frame(.ToggleMaximize)`, close your window on `.Close`, and set `maximized` from `sh.frame(.IsMaximized)`. The outer 6 points of the window then resize it.
 
-This works on Linux (Wayland and X11), Windows and macOS. On macOS the system keeps its three buttons at the top left, so pass `buttons: false`, and give the bar in the top left corner `system: true` (use a `window_bar` with a `title` there, not `window_title`). Draw the bar only where `sh.frame(.Own)` returned `true`, or without buttons. A double click on the bar does nothing yet. On Linux there is also no shadow around an own frame and the pointer does not change at the edges. On Windows the maximize button does not offer the snap layouts.
+This works on Linux (Wayland and X11), Windows and macOS. On macOS the system keeps its three buttons at the top left, so pass `buttons: false`, and give the bar in the top left corner `system: true` (use a `window_bar` with a `title` there, not `window_title`). Draw the bar only where `sh.frame(.Own)` returned `true`, or without buttons. A double click on the empty part of the bar maximizes or restores, through `.Move`. On Linux there is also no shadow around an own frame and the pointer does not change at the edges. On Windows the maximize button does not offer the snap layouts.
 
 ### Signs
 
