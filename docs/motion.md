@@ -15,7 +15,7 @@ Take one of these. If none fits, the change probably needs no movement.
 
 | Movement | For | What happens | Time |
 |---|---|---|---|
-| **Press** | buttons, signs | shrinks to `press_scale` under the mouse or finger, and its colour changes | `press_ms` |
+| **Press** | buttons, signs | shrinks to `press_scale` under the mouse or finger, and its colour changes. [In Blood](#in-blood) the controls only change the colour | `press_ms` |
 | **Switch** | switch, choice, check mark, play and pause, another page | the thumb or the light glides, colours fade. A page fades out before the next one fades in, so that two texts never lie on each other | `switch_ms` |
 | **Open** | dialog, menu, message, hint, a card that arrives | fades in and travels `open_distance` away from what opened it. Behind a dialog the window darkens | `open_ms`, leaving ⅔ of it |
 | **Edge** | player bar, drawer | fades in and travels `space.xl` from the edge it lives at, and leaves to the same edge | `move_ms`, leaving ⅔ of it |
@@ -34,7 +34,7 @@ In milliseconds, from [`theme/theme.blood`](../theme/theme.blood). 0 means at on
 | Arterial | 60 | 130 | 180 | 220 | 14 | 35 |
 | Plasma | 140 | 360 | 460 | 560 | 18 | 28 |
 | Oxygen | 120 | 300 | 420 | 520 | 28 | 0 |
-| Monitor | 0 | 80 | 120 | 160 | 0 | 0, moves in three steps |
+| Monitor | 0 | 80 | 120 | 160 | 0 | 0, what comes and goes does it in three steps |
 | X-ray | 0 | 0 | 80 | 0 | 0 | 0 |
 | Rescue | 60 | 110 | 160 | 200 | 16 | 0 |
 
@@ -46,7 +46,7 @@ In themes with no distance, things from an edge only fade.
 - **Turn around, never restart.** When the user changes their mind halfway, the movement goes back from where it is.
 - **Leaving is faster than coming**, two thirds of the time.
 - **Only Switch and Open may swing**, and only in themes with a `bounce`. Colours, sizes and things that leave never do.
-- **Rows come one after the other only when a list is opened for the first time:** 30 ms apart for the first six, the rest together. Not after filtering, sorting or scrolling.
+- **Rows come one after the other only when a list is opened for the first time:** 30 ms apart for the first six, the rest together. Not after filtering, sorting or scrolling. The websites do it; the controls show all rows together, and `controls.data_table` fades in rows that are added at its end.
 - **A sign for waiting appears after 300 ms.** What is done sooner shows none.
 - **Nothing blocks.** A button works while it still moves.
 - **Movement never carries the message alone.** A word, a sign or a colour says the same.
@@ -75,7 +75,7 @@ if at.shown {
 }
 ```
 
-Call `presence` in every draw, also while the thing is closed: the first call only takes note of the state. Leave `animate`, `fade_enter` and `fade_exit` off what you draw with it, or it moves twice.
+Call `presence` in every draw, also while the thing is closed: the first call only takes note of the state. Leave `animate`, `fade_enter` and `fade_exit` off what you draw with it, or it moves twice. What leaves can still be pressed until it is gone. `at.open` is false by then, so ignore there what must not happen twice.
 
 A dialog or a menu that is drawn only while it is open needs no state at all:
 
@@ -110,7 +110,7 @@ let look = controls.fading_look(mut v, controls.Look.of(theme.find(s.theme), s.l
 |---|---|
 | Less motion | Set `less_motion` of `controls.Look`. On Linux `ui` cannot read the setting of the system, so give the user a switch for it in the app |
 | Carry along | `v.shared(tag)` with the same tag on both pictures. The second one grows out of the first when it appears in the draw that leaves the first one out |
-| Hover and press | `ui` paints `hover_bg` and `pressed_bg` at once, without a transition |
+| Hover and press | `ui` paints `hover_bg` and `pressed_bg` at once, without a transition, and does not tell `draw` what is pressed. So the controls do not shrink. An app that keeps track of it can set `Style.scale` |
 | `Style.transition` | has one spring for coming and leaving. Use `presence` where leaving has to be faster |
 | `Style.fade_exit` | fades in place and does not travel. What a `canvas` draws, such as a sign, is gone at once |
 

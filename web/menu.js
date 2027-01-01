@@ -206,12 +206,19 @@ function unfoldList(nav, change) {
   const from = nav.getClientRects().length ? nav.getBoundingClientRect().height : 0;
   nav.bmMoving?.cancel();
   nav.classList.remove('bm-closing');
+  nav.inert = false;
   change();
   if (movement.still() || !movement.time('move') || !matchMedia(SMALL_LIST).matches) return;
   const to = nav.getBoundingClientRect().height;
-  if (!to) nav.classList.add('bm-closing'); // Stays there until it is closed.
+  if (!to) { // Stays there until it is closed, but takes no more focus and no presses.
+    nav.classList.add('bm-closing');
+    nav.inert = true;
+  }
   nav.bmMoving = movement.unfold(nav, from, to);
-  nav.bmMoving.onfinish = () => nav.classList.remove('bm-closing');
+  nav.bmMoving.onfinish = () => {
+    nav.classList.remove('bm-closing');
+    nav.inert = false;
+  };
 }
 
 /** Builds the menu into `header`, and builds its words again when the page changes its language. */

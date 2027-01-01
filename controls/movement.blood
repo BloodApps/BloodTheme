@@ -83,6 +83,8 @@ priv fn way_of(kind: controls.Movement, look: controls.Look) -> f32 {
 @derive(Copy, Eq, Show) pub struct Presence {
     /// Whether to draw it at all. It stays true until it has left.
     pub shown: bool,
+    /// False while it leaves. Its buttons can still be pressed then, so leave out what must not happen twice.
+    pub open: bool,
     /// Its opacity, from 0 to 1.
     pub opacity: f32,
     /// How many points it still is from its place, towards where it comes from. A little below 0
@@ -110,7 +112,7 @@ pub fn presence<Msg>(mut v: ui.View<Msg>, key: str, open: bool, kind: controls.M
         .Some(token) => in_steps(v.spring(key, target, token), look)
         .None => target
     }
-    controls.Presence { shown: open || part > 0.0, opacity: std.f32.min(std.f32.max(part, 0.0), 1.0), away: (1.0 - part) * way_of(kind, look) }
+    controls.Presence { shown: open || part > 0.0, open, opacity: std.f32.min(std.f32.max(part, 0.0), 1.0), away: (1.0 - part) * way_of(kind, look) }
 }
 
 /// The number called `name` on its way to `target`, with the speed of `kind`: how far a bar is filled, how
@@ -160,6 +162,18 @@ priv fn fading<Msg>(mut v: ui.View<Msg>, name: str, rgb: u32, token: motion.Toke
     }
     out
 }
+
+// `way` for something that keeps its place beside the edges of the window, and at once while the window
+// changes its size. `ui` does that by itself only for an app that never asks for a new picture then.
+fn while_still<Msg>(mut v: ui.View<Msg>, way: ui.Transition) -> ui.Transition {
+    // A number that always runs after the size of the window, so it differs until the size rests.
+    let rest = motion.Token { enter: RESIZED, exit: RESIZED }
+    let (wide, high) = (v.width(), v.height())
+    let (w, h) = (v.spring("window wide", wide, rest), v.spring("window high", high, rest))
+    if w == wide && h == high { way } else { .Snap }
+}
+
+priv const RESIZED: motion.Spring = motion.Spring { duration: 0.1, bounce: 0.0 }
 
 // Monitor moves in jumps. A spring cannot, so its way is rounded to the nearest step.
 priv fn in_steps(part: f32, look: controls.Look) -> f32 {

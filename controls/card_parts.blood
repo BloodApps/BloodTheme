@@ -12,6 +12,7 @@ fn card_inner(look: controls.Look, width: f32) -> f32 {
 // these cards follow uses smaller corners and lower rows: 36 points stay easy to hit.
 fn card_style<Msg>(mut v: ui.View<Msg>, look: controls.Look) -> ui.StyleId {
     let under = look.shadows.card
+    let glide = while_still(mut v, movement_fade(.Open, look))
     v.style(ui.Style {
         bg: .Some(ink(look.p.panel))
         border: .Some(if look.d.card_line { ink(look.p.line) } else { ui.Color.clear() })
@@ -24,7 +25,7 @@ fn card_style<Msg>(mut v: ui.View<Msg>, look: controls.Look) -> ui.StyleId {
         fade_enter: !look.less_motion
         enter_dy: if look.less_motion { 0.0 } else { look.d.motion.open_distance.to_f32() }
         // It also glides when something above it opens. A window that changes its size moves nothing.
-        transition: movement_fade(.Open, look)
+        transition: glide
     })
 }
 
