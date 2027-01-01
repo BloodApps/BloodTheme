@@ -364,7 +364,7 @@ function controls() {
     const button = event.target.closest("main button");
     if (!button) return;
     if (button.matches('.switch, .tick, [data-record], .drow[role="switch"]')) flip(button);
-    if (button.matches(".segmented button, .tabs button, .tiles button")) press(button.parentElement.querySelectorAll("button"), button);
+    if (button.matches(".segmented button, .tabs button, .tiles button, .samples button")) press(button.parentElement.querySelectorAll("button"), button);
     if (button.matches(".step")) press(all(".step", button.parentElement), button);
     if (button.matches(".tick")) {
       const card = button.closest("[data-state]");
