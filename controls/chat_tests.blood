@@ -26,7 +26,7 @@ priv fn draw_talk(s: Talk, mut v: ui.View<TalkMsg>) {
         let prompt = controls.Prompt { text: s.draft.clone(), attached: ["charts.csv"], suggestions: ["@Sales history"], model: "Fast", dictate: true, attach: true }
         controls.prompt_bar(mut v, "ask", prompt, controls.PromptWords {}, s.look, s.width) { move action => .Prompt { action } }
         let chunks: Vec<controls.ContextChunk> = [controls.ContextChunk { title: "Vendor rule", text: "A certificate has to be checked before a new supplier can be added.", source: "Onboarding.pdf", info: "290 characters" }]
-        controls.context_cards(mut v, "found", chunks, s.look, s.width) { chunk => .Source { chunk } }
+        controls.context_cards(mut v, "found", chunks, controls.ContextWords {}, s.look, s.width) { chunk => .Source { chunk } }
         controls.selection_actions(mut v, "marked", "a rather long marked piece of text that does not fit into one line of the card", ["Explain", "Shorten"], s.look, s.width) { action => .Marked { action } }
     }
 }

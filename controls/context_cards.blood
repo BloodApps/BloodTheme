@@ -4,7 +4,7 @@
 ///
 /// ```blood
 /// let chunks = [controls.ContextChunk { title: "Release rule", text: "Release on Fridays.", source: "rules.pdf" }]
-/// controls.context_cards(mut v, "found", chunks, look, width) { chunk => .Source { chunk } }
+/// controls.context_cards(mut v, "found", chunks, controls.ContextWords {}, look, width) { chunk => .Source { chunk } }
 /// ```
 // Behaviour and design after the component of the same name in Beautiful UI
 // (https://www.beautifului.dev/), MIT License, Copyright (c) 2026 Shane Levine.
@@ -17,18 +17,28 @@ pub struct ContextChunk {
     pub text: str,
     /// Where it is from, such as a file name.
     pub source: str = "",
-    /// A quiet word behind the title, such as "290 characters".
+    /// A quiet word at the right of the title, such as "290 characters".
     pub info: str = "",
+    /// A short word in front of the source, such as "PDF". Empty: the ending of the source.
+    pub kind: str = "",
+}
+
+/// The words, for an app in another language.
+pub struct ContextWords {
+    /// The line above the cards, with their number behind it.
+    pub all: str = "All chunks"
 }
 
 /// The `ui` id of the button of the source of the card `chunk`.
-pub fn context_source_id(scope: ui.Id, key: str, chunk: u64) -> ui.Id { scope.child(key).child("chunk$chunk").child("source").child("action") }
+pub fn context_source_id(scope: ui.Id, key: str, chunk: u64) -> ui.Id { scope.child(key).child("chunk$chunk").child("card").child("source").child("chip").child("action") }
 
-/// The cards under each other, `width` points wide. `send` gets the place of the pressed source.
+/// A line with the number of cards and the cards under each other, `width` points wide. `send` gets
+/// the place of the pressed source.
 pub fn context_cards<Msg>(
     mut v: ui.View<Msg>,
     key: str,
     chunks: Vec<controls.ContextChunk>,
+    words: controls.ContextWords,
     look: controls.Look,
     width: f32,
     send: |u64| -> Msg,
@@ -36,19 +46,48 @@ pub fn context_cards<Msg>(
     let p = look.p
     let inner = card_inner(look, width)
     let gap = look.d.space.s.to_f32()
+    let line = look.d.line_width.to_f32()
+    let side = look.d.space.m.to_f32()
     let head = font(look.strong, look.d.text_size.body, 1.3)
     let small = font(look.text, look.d.text_size.small, 1.3)
     let body = font(look.text, look.d.text_size.small, 1.4)
     v.col(key, ui.Box { w: .Fixed(width), h: .Hug, gap }) { mut v =>
+        card_text(mut v, "all", "${words.all}  ${chunks.len()}", head, p.text, width)
+        v.describe_heading()
         for i in 0..chunks.len() {
-            let style = card_style(mut v, look)
-            v.col("chunk$i", ui.Box { w: .Fixed(width), h: .Hug, gap: look.d.space.xs.to_f32(), pad: ui.Insets.all(look.d.space.m.to_f32() + look.d.line_width.to_f32()), style }) { mut v =>
-                card_text(mut v, "title", chunks[i].title, head, p.text, inner)
-                v.describe_heading()
-                if !chunks[i].info.is_empty() { card_text(mut v, "info", chunks[i].info, small, p.quiet, inner) }
-                card_text(mut v, "text", chunks[i].text, body, p.quiet, inner)
-                if !chunks[i].source.is_empty() { card_line(mut v, "source", chunks[i].source, look, inner, send(i)) }
+            let enter = v.style(ui.Style { fade_enter: !look.less_motion, enter_dy: if look.less_motion { 0.0 } else { gap } })
+            v.col("chunk$i", ui.Box { w: .Fixed(width), h: .Hug, style: enter }) { mut v =>
+                let style = card_style(mut v, look)
+                v.col("card", ui.Box { w: .Fixed(width), h: .Hug, gap, pad: ui.Insets.all(side + line), style }) { mut v =>
+                    v.row("bar", ui.Box { w: .Fixed(inner), h: .Hug, gap, align: .Center }) { mut v =>
+                        let note = if chunks[i].info.is_empty() { 0.0 } else { std.f32.min(std.f32.ceil(v.measure_text(chunks[i].info, small)) + 1.0, inner / 2.0) }
+                        let room = std.f32.max(inner - note - gap, 1.0)
+                        write_cut(mut v, "title", chunks[i].title, head, p.text, std.f32.min(std.f32.ceil(v.measure_text(chunks[i].title, head)) + 1.0, room))
+                        v.describe_heading()
+                        v.col("space", ui.Box { w: .Fill }) { mut _v => }
+                        if !chunks[i].info.is_empty() { write_cut(mut v, "info", chunks[i].info, small, p.quiet, note) }
+                    }
+                    let rule = v.style(ui.Style { bg: .Some(ink(p.line)) })
+                    v.col("rule", ui.Box { w: .Fixed(inner), h: .Fixed(line), style: rule }) { mut _v => }
+                    card_text(mut v, "text", chunks[i].text, body, p.quiet, inner)
+                    if !chunks[i].source.is_empty() {
+                        let kind = if chunks[i].kind.is_empty() { context_kind(chunks[i].source) } else { chunks[i].kind.clone() }
+                        let label = if kind.is_empty() { chunks[i].source.clone() } else { "$kind · ${chunks[i].source}" }
+                        v.row("source", ui.Box { w: .Fixed(inner), h: .Hug }) { mut v =>
+                            let wide = std.f32.min(pill_wide(mut v, label, 0, look), inner)
+                            pill(mut v, "chip", label.clone(), chunks[i].source.clone(), .Soft, false, look, wide, send(i))
+                        }
+                    }
+                }
             }
         }
     }
+}
+
+// The ending of a file name, in capitals, for the endings a source commonly has.
+priv fn context_kind(source: str) -> str {
+    for (ending, kind) in [(".pdf", "PDF"), (".csv", "CSV"), (".md", "MD"), (".txt", "TXT"), (".docx", "DOCX"), (".xlsx", "XLSX"), (".json", "JSON")] {
+        if source.ends_with(ending) { return kind.clone() }
+    }
+    ""
 }
