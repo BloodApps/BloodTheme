@@ -112,6 +112,26 @@ On a narrow bar "Loading" moves under the title and the two times are left out. 
 
 The button and the progress work with the mouse and the keyboard. A screen reader hears the whole of a cut text, and the time on the progress. On the progress, Left and Right go 5 seconds back and on, Home and End to the start and the end. A key that plays or pauses from anywhere, such as Space, belongs to your app. The waves move when you give the bar a new `position_ms`, so they stand still while nothing plays.
 
+### Fader and level meter
+
+A fader sets one value from 0 to 1, upright or lying (`vertical: false`). A level meter shows a level, its held peak and whether it clipped.
+
+```blood
+let gain = controls.Fader { value: s.gain, reset_to: 0.8, shown: s.gain_text.clone() }
+controls.fader(mut v, "gain", words.volume, gain, look, 160.0) { value => .Gain { value } }
+let out = controls.LevelMeter { level: s.level, peak: s.peak, clipped: s.clipped, shown: s.level_text.clone(), clipped_word: words.clipping }
+controls.level_meter(mut v, "out", words.output, out, look, 160.0, 8.0)
+```
+
+| Part | What it does |
+|---|---|
+| `controls.Fader` | the value, where it goes back to, the step of an arrow key and the value in words |
+| `controls.LevelMeter` | level and peak from 0 to 1, clipping, where warning and problem start, and `segments` for blocks |
+
+A press puts the handle under the pointer, a drag moves it, a double click goes back to `reset_to`. The wheel works while the pointer is over it. With the keyboard, the arrows move by a step, PageUp and PageDown by ten, Home and End to the ends, Delete and Backspace back to `reset_to`.
+
+The meter only draws. The app holds the peak, decides when clipping is cleared, and maps decibels or other units to the scale.
+
 ### List rows
 
 One row per song, or per other thing that can be played: a button that plays, pauses or downloads it, the name, where it comes from, the format, the length, the size, a link and, if the app wants it, a bin.

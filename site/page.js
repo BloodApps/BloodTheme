@@ -408,7 +408,58 @@ for (const button of document.querySelectorAll(".wintoggle")) {
   });
 }
 
+// controls.fader: press, drag, wheel, keys and a double click back to where it started.
+function faders() {
+  for (const fader of document.querySelectorAll(".fader")) {
+    const lying = fader.classList.contains("lying");
+    const set = (value) => {
+      const now = Math.round(Math.min(100, Math.max(0, value)));
+      fader.setAttribute("aria-valuenow", now);
+      fader.style.setProperty("--at", now / 100);
+    };
+    const now = () => Number(fader.getAttribute("aria-valuenow"));
+    const back = () => set(Number(fader.dataset.reset));
+    const drag = (event) => {
+      if (!fader.hasPointerCapture(event.pointerId)) return;
+      const box = fader.getBoundingClientRect();
+      const along = lying ? event.clientX - box.left : box.bottom - event.clientY;
+      set(((along - 5) / ((lying ? box.width : box.height) - 10)) * 100);
+    };
+    fader.addEventListener("pointerdown", (event) => { fader.setPointerCapture(event.pointerId); drag(event); });
+    fader.addEventListener("pointermove", drag);
+    fader.addEventListener("dblclick", back);
+    fader.addEventListener("wheel", (event) => { event.preventDefault(); set(now() + (event.deltaY + event.deltaX < 0 ? 2 : -2)); }, { passive: false });
+    fader.addEventListener("keydown", (event) => {
+      const to = { ArrowUp: now() + 1, ArrowRight: now() + 1, ArrowDown: now() - 1, ArrowLeft: now() - 1,
+        PageUp: now() + 10, PageDown: now() - 10, Home: 0, End: 100, Delete: Number(fader.dataset.reset), Backspace: Number(fader.dataset.reset) }[event.key];
+      if (to === undefined) return;
+      event.preventDefault();
+      set(to);
+    });
+    set(now());
+  }
+}
+
+// controls.level_meter with a made-up signal. With reduced motion it stands still. A click clears the clipping.
+function meters() {
+  const levels = [...document.querySelectorAll(".level")].map((box) => ({ box, peak: 0, held: 0 }));
+  for (const { box } of levels) box.addEventListener("click", () => box.classList.remove("clipped"));
+  const draw = (time) => {
+    levels.forEach((meter, n) => {
+      const level = still ? 0.8 : Math.min(1, Math.abs(Math.sin(time / 310 + n)) * 0.6 + Math.abs(Math.sin(time / 1900 + n * 2)) * 0.42);
+      if (level >= meter.peak || time - meter.held > 1200) { meter.peak = level; meter.held = time; }
+      if (level >= 1) meter.box.classList.add("clipped");
+      meter.box.style.setProperty("--level", level);
+      meter.box.style.setProperty("--peak", meter.peak);
+    });
+    if (!still) requestAnimationFrame(draw);
+  };
+  draw(0);
+}
+
 controls();
+faders();
+meters();
 const [wanted, mode] = location.hash.slice(1).split("-");
 const dark = matchMedia("(prefers-color-scheme: dark)").matches;
 show(ids.includes(wanted) ? wanted : ids[0], mode === "light" || mode === "dark" ? mode : dark ? "dark" : "light");
