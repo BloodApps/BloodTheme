@@ -88,7 +88,7 @@ They include a music player bar, rows of a list of songs, a filter bar, menus, c
 
 ### Movement
 
-[How things move](docs/motion.md) has the rules for every app: six movements with the times of the theme, and what stays still. The controls move by them on their own. `controls.presence`, `controls.movement_enter` and `controls.movement_leave` let the dialogs, messages and bars of your app come and go, and `controls.fading_look` fades all colours when the user changes the theme.
+[How things move](docs/motion.md) has the rules for every app: six movements with the times of the theme, and what stays still. The controls move by them on their own, except that a pressed button changes its colour and does not shrink, because `ui` has no style for that. `controls.presence`, `controls.movement_enter` and `controls.movement_leave` let the dialogs, messages and bars of your app come and go, and `controls.fading_look` fades all colours when the user changes the theme.
 
 ### Sign-in
 

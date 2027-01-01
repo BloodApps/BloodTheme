@@ -559,6 +559,8 @@ th, td { padding: var(--space-xs) var(--space-s); height: var(--control-height);
 .vcpoint::after { content: ""; width: 10px; height: 10px; border: 2px solid var(--accent-text); border-radius: 50%; background: var(--panel); }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+/* The same for "Pause animations". */
+:root[data-calm] *, :root[data-calm] *::before, :root[data-calm] *::after { transition: none !important; animation: none !important; }
 .nav .lbl { text-align: left; }
 .task { container-type: inline-size; }
 @container (max-width: 340px) { .task.failed .pill { display: none; } }
