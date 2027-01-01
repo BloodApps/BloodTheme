@@ -3,31 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self' data:; connect-src https://bloodapps.org https://bloodcode.bloodapps.org; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self' data:; connect-src __CONNECT__; base-uri 'none'; form-action 'none'">
 <title>BloodThemes</title>
 <meta name="description" content="Showcase of BloodTheme, the shared themes of the BloodApps.">
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="logos/BloodTheme.svg" type="image/svg+xml">
 <link rel="stylesheet" href="stylesheet/themes.css">
 <link rel="stylesheet" href="page.css">
+<link rel="stylesheet" href="shell.css">
 <script src="blood-in.js"></script>
+<script src="shell.js" defer></script>
 <script src="page.js" defer></script>
-<script src="blood-logos.js" defer></script>
 <script src="bloody/bloody.js" defer></script>
 <script src="bloody/liquid.js" defer></script>
 <script src="bloody/bloody-web.js" defer></script>
+<script src="blood-logos.js" defer></script>
 <script src="blood.js" type="module"></script>
 </head>
 <body>
+<!-- skip -->
 <svg class="sprite" aria-hidden="true"><symbol id="i-stop" viewBox="0 0 16 16"><path d="M5 5h6v6H5z"/></symbol><symbol id="i-play" viewBox="0 0 16 16"><path d="M5 3.5l7 4.5-7 4.5z"/></symbol><symbol id="i-check" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 4.8"/></symbol><symbol id="i-cross" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></symbol><symbol id="i-left" viewBox="0 0 16 16"><path d="M10 3L5 8l5 5"/></symbol><symbol id="i-right" viewBox="0 0 16 16"><path d="M6 3l5 5-5 5"/></symbol><symbol id="i-fold" viewBox="0 0 16 16"><path d="M3 6l5 5 5-5"/></symbol><symbol id="i-copy" viewBox="0 0 16 16"><path d="M6 6h7v7H6zM10 6V3H3v7h3"/></symbol><symbol id="i-again" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.6-3.7M12 2v3H9"/></symbol><symbol id="i-up" viewBox="0 0 16 16"><path d="M3 7h2v6H3zM5 12h6l2-5H9V3L5 7"/></symbol><symbol id="i-down" viewBox="0 0 16 16"><path d="M3 9h2V3H3zM5 4h6l2 5H9v4L5 9"/></symbol><symbol id="i-file" viewBox="0 0 16 16"><path d="M4 2h5l3 3v9H4zM9 2v3h3"/></symbol><symbol id="i-spark" viewBox="0 0 16 16"><path d="M8 2l1.6 4.4L14 8l-4.4 1.6L8 14l-1.6-4.4L2 8l4.4-1.6z"/></symbol><symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol><symbol id="i-clock" viewBox="0 0 16 16"><path d="M14 8a6 6 0 1 1-12 0 6 6 0 0 1 12 0zM8 4.5V8l2.5 1.5"/></symbol><symbol id="i-more" viewBox="0 0 16 16"><path d="M3 8h.01M8 8h.01M13 8h.01"/></symbol><symbol id="i-mic" viewBox="0 0 16 16"><path d="M6 4a2 2 0 0 1 4 0v4a2 2 0 0 1-4 0zM4 8a4 4 0 0 0 8 0M8 12v2.5"/></symbol><symbol id="i-upm" viewBox="0 0 16 16"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5"/></symbol><symbol id="i-search" viewBox="0 0 16 16"><path d="M11.5 7a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0zM10.4 10.4L14 14"/></symbol><symbol id="i-list" viewBox="0 0 16 16"><path d="M3 4h10M3 8h10M3 12h10"/></symbol><symbol id="i-gear" viewBox="0 0 16 16"><path d="M10 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM8 2v2M8 12v2M2 8h2M12 8h2M3.8 3.8l1.4 1.4M10.8 10.8l1.4 1.4M12.2 3.8l-1.4 1.4M5.2 10.8l-1.4 1.4"/></symbol></svg>
-<div class="sites">
-  <span class="brand"><span data-blood-logo="BloodTheme"><svg viewBox="0 0 1024 1024" aria-hidden="true"><rect width="1024" height="1024" rx="210" fill="#1c1517"/><defs><mask id="thumb" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"><path d="M512 70C578 250 818 392 818 628A306 306 0 1 1 206 628C206 392 446 250 512 70Z" fill="#fff"/><circle cx="597" cy="749" r="80" fill="#000"/></mask></defs><path d="M512 70C578 250 818 392 818 628A306 306 0 1 1 206 628C206 392 446 250 512 70Z" fill="#e8213f" mask="url(#thumb)"/><circle cx="328" cy="667" r="64" fill="#ffffff"/><circle cx="377" cy="497" r="64" fill="#ffd0d6"/><circle cx="545" cy="443" r="64" fill="#ff95a3"/><circle cx="684" cy="552" r="64" fill="#8a0c1f"/></svg></span>BloodTheme</span>
-  <nav aria-label="BloodApps">
-    <a href="https://bloodapps.org/" data-bloody-react="wink">BloodApps</a>
-    <a href="https://bloodcode.bloodapps.org/" data-bloody-react="happy">BloodCode</a>
-  </nav>
-  <button type="button" class="pause" data-bloody-pause aria-pressed="false" aria-label="Pause Bloody"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="bars" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/><path class="go" d="M8 5l11 7-11 7z"/></svg></button>
-</div>
-<header class="top">
+<div class="shell">
+<!-- menu -->
+<div class="page">
+<main id="main" tabindex="-1">
+<div class="top">
   <div class="bloody" data-bloody="hero" data-mood="happy" aria-hidden="true"></div>
   <div class="title">
     <h1>BloodThemes</h1>
@@ -37,7 +36,7 @@
     <button type="button" data-lang="en" aria-pressed="true">English</button>
     <button type="button" data-lang="de" aria-pressed="false">Deutsch</button>
   </div>
-</header>
+</div>
 <nav class="bar" aria-label="Theme">
   <div class="seg" id="themes" role="group" aria-label="Theme"></div>
   <div class="seg" role="group" aria-label="Mode">
@@ -45,7 +44,6 @@
     <button type="button" data-mode-set="light" aria-pressed="false" data-de="Hell">Light</button>
   </div>
 </nav>
-<main>
   <section>
     <h2><span class="num">01</span> <span data-de="Beispiel-App">Example app</span></h2>
     <div class="app noright">
@@ -216,9 +214,8 @@
     <ul class="swatches" id="swatches"></ul>
   </section>
 </main>
-<footer>
-  <a href="https://github.com/BloodApps/BloodTheme">BloodApps/BloodTheme</a>
-  <span><span data-de="Aussehen nach">Look after</span> <a href="https://www.beautifului.dev/">Beautiful UI</a> (<a href="https://github.com/slev12397/beautiful-ui">slev12397/beautiful-ui</a>, MIT, Shane Levine)</span>
-</footer>
+<!-- footer -->
+</div>
+</div>
 </body>
 </html>

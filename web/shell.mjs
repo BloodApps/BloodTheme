@@ -33,7 +33,8 @@ function words(lang, toggle) {
   return {
     text: (key) => (toggle ? `<span data-de="${escape(de[key])}">${escape(now[key])}</span>` : escape(now[key])),
     label: (key) => `aria-label="${escape(now[key])}"${toggle ? ` data-de-label="${escape(de[key])}"` : ''}`,
-    hint: (key) => `title="${escape(now[key])}"`,
+    // No tooltip on a page that changes its language in the browser: it would stay in the first one.
+    hint: (key) => (toggle ? '' : `title="${escape(now[key])}"`),
   };
 }
 

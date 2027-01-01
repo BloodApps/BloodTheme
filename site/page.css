@@ -1,8 +1,10 @@
 /* Layout of the showcase. Every colour, size, font and corner comes from themes.css. */
 * { box-sizing: border-box; margin: 0; padding: 0; }
-body { background: var(--bg); color: var(--text); font: var(--text-body)/var(--line-height) var(--font-text); padding: var(--space-xl) var(--space-l); }
-/* Not the canvases of Bloody and the blood, which cover the window. */
-body > :where(:not(canvas)) { max-width: 960px; margin-inline: auto; }
+body { background: var(--bg); color: var(--text); font: var(--text-body)/var(--line-height) var(--font-text); }
+/* Next to the menu of shell.css. */
+.page { min-width: 0; padding: var(--space-xl) var(--space-l); }
+.page > * { max-width: 960px; margin-inline: auto; }
+.page > main:focus { outline: 0; }
 h1, h2, h3, .h1, strong, b { font-family: var(--font-heading); font-weight: var(--heading-weight); }
 h1, .h1 { font-size: var(--text-h1); line-height: 1.2; }
 h2 { font-size: var(--text-body); margin: var(--space-xl) 0 var(--space-m); border-top: 1px dashed var(--line); padding-top: var(--space-l); }
@@ -15,26 +17,9 @@ code { font: var(--text-small) var(--font-code); overflow-wrap: anywhere; }
 .top, .bar, .row, .set { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-s); }
 .top, .bar, .set { justify-content: space-between; }
 .bar { margin-top: var(--space-l); }
-/* The other pages of BloodApps, and Bloody. bloody/bloody-web.js draws him into his empty box. */
-.sites, .sites nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-l); }
-.sites { margin-bottom: var(--space-s); }
-/* Keeps the pause button in the first line on phones. */
-@media (max-width: 420px) { .sites, .sites nav { column-gap: var(--space-s); } }
-.brand { display: flex; align-items: center; gap: var(--space-s); margin-right: auto; font: var(--heading-weight) var(--text-large) var(--font-heading); }
-.brand svg { width: 36px; height: 36px; }
-/* The logo moves once when it is first seen and under the pointer: blood-logos.js. */
-[data-blood-logo] { display: flex; flex: none; }
-.sites a { padding-block: var(--space-s); }
-.pause { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: var(--radius-round); background: none; color: var(--quiet); cursor: pointer; }
-.pause:hover { background: var(--raised); color: var(--text); }
-.pause svg { width: 20px; height: 20px; fill: currentColor; }
-.pause .go, .pause[aria-pressed="true"] .bars { display: none; }
-.pause[aria-pressed="true"] .go { display: inline; }
+/* Bloody. bloody/bloody-web.js draws him into his empty box. */
 .bloody { position: relative; flex: none; width: 112px; height: 112px; }
 .title { flex: 1 1 220px; }
-/* Covers the page before its first picture, when someone arrives through blood. See blood-in.js and blood.js. */
-.blood-in::after { content: ""; position: fixed; inset: 0; z-index: 99; background: #cf2440; animation: drained .3s 4s forwards; }
-@keyframes drained { to { opacity: 0; visibility: hidden; } }
 .end { justify-content: flex-end; }
 .seg { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px; background: var(--raised); border-radius: var(--radius); }
 .seg button { border: 0; background: none; color: var(--quiet); font: inherit; font-size: var(--text-small); padding: var(--space-xs) var(--space-m); border-radius: calc(var(--radius) - 2px); cursor: pointer; }
