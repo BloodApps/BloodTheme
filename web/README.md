@@ -27,6 +27,8 @@ site/
   build.sh        fetches this template at a pinned commit and builds the page
 ```
 
+and add the line `_site/` to `.gitignore`.
+
 `site/build.sh`, with the newest commit of `main` of this repository:
 
 ```sh
@@ -92,7 +94,7 @@ Screenshots show invented data only: no real names, files or paths of a computer
 ## Put a page online
 
 Each page is one Cloudflare Worker with static files, built on every push to `main` (Workers Builds, build command
-`site/build.sh _site`). `wrangler.jsonc` in the app repository:
+`sh site/build.sh _site`). `wrangler.jsonc` in the app repository:
 
 ```jsonc
 {

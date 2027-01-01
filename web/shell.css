@@ -36,8 +36,9 @@ html:not(.js) [data-switch-mode], html:not(.js) [data-bloody-pause], .side .apps
 
 @media (max-width: 60rem) {
   .shell { display: block; }
-  .side { position: static; height: auto; overflow: visible; flex-flow: row wrap; align-items: center; justify-content: space-between; border-right: 0; border-bottom: 1px solid var(--line); }
-  .side nav { order: 3; width: 100%; }
+  .side { position: static; height: auto; overflow: visible; flex-flow: row wrap; align-items: center; border-right: 0; border-bottom: 1px solid var(--line); }
+  .side .brand { margin-right: auto; }
+  .side nav { width: 100%; }
   .side .menu { grid-template-columns: repeat(auto-fill, minmax(min(11rem, 100%), 1fr)); }
   .side .controls { margin: 0; }
   .js .side .apps-toggle { display: inline-grid; }

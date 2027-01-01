@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
@@ -114,6 +114,17 @@ test('the command builds a folder and fails with a message for a broken one', ()
   assert.ok(existsSync(join(temp, 'run/theme.css')));
   writeFileSync(join(temp, 'app.json'), '{}');
   assert.throws(() => run(temp, join(temp, 'broken')), /name is missing/);
+});
+
+test('the command also builds when its path goes through a link', { skip: process.platform === 'win32' }, () => {
+  symlinkSync(web, join(temp, 'link'));
+  execFileSync(process.execPath, [join(temp, 'link/build.mjs'), join(web, 'example'), join(temp, 'linked')]);
+  assert.ok(existsSync(join(temp, 'linked/index.html')));
+});
+
+test('the button that opens the list of apps comes before the list', () => {
+  const html = render({ ...copy(), logo: 'BloodApps' }, 'en');
+  assert.ok(html.indexOf('class="ctl apps-toggle"') < html.indexOf('<nav '));
 });
 
 test('the colours come from the theme Vein, light and dark', () => {

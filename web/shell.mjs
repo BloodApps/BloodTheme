@@ -63,6 +63,7 @@ export function menu({ current, lang = 'en', toggle = false, language, mode = tr
   });
   return `<header class="side">
     <a class="brand" href="${HOME.url}" data-bloody-react="${HOME.mood}">${logo(HOME.name, 36)}<span>${HOME.name}</span></a>
+    <button class="ctl apps-toggle" type="button" aria-expanded="false" aria-controls="menu">${text('apps')}</button>
     <nav ${label('menu')}>
       <ul class="menu" id="menu">
         ${entries.join('\n        ')}
@@ -72,7 +73,6 @@ export function menu({ current, lang = 'en', toggle = false, language, mode = tr
       ${language ? `<a class="ctl" href="${escape(language.href)}" hreflang="${language.lang}" lang="${language.lang}">${escape(language.name)}</a>` : ''}
       ${mode ? `<button class="ctl" type="button" data-switch-mode ${label('mode')} ${hint('mode')}>${MOOD_ICON}</button>` : ''}
       <button class="ctl" type="button" data-bloody-pause aria-pressed="false" ${label('pause')} ${hint('pause')}>${PAUSE_ICON}</button>
-      <button class="ctl apps-toggle" type="button" aria-expanded="false" aria-controls="menu">${text('apps')}</button>
     </div>
   </header>`;
 }

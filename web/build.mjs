@@ -5,7 +5,7 @@
 // It writes an English page, a German page under de/, a page for wrong addresses and everything they need. It needs
 // Node.js and nothing else.
 
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { connect, escape, footer, logo, menu, skip } from './shell.mjs';
@@ -238,7 +238,8 @@ export function build(folder, out) {
   writeFileSync(join(out, '404.html'), lost(app));
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+// Node resolves links in import.meta.url but not in argv, and a temporary folder can be behind one (macOS).
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const [folder, out] = process.argv.slice(2);
   if (!folder || !out) {
     console.error('usage: node web/build.mjs <folder with app.json> <output folder>');
