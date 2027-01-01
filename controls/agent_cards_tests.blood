@@ -19,6 +19,7 @@ priv struct Cards {
     picked: Vec<u64> = []
     sent: bool = false
     asking: u64 = 0
+    accepted: bool = false
     answered: bool = false
 }
 
@@ -31,7 +32,8 @@ priv fn draw_cards(s: Cards, mut v: ui.View<CardsMsg>) {
         controls.request_card(mut v, "order", r, controls.RequestWords {}, s.look, s.width) { move action => .Order { action } }
         let ask = controls.AgentAsk { title: "Let the assistant read your files", text: "You pasted many links this month, and it cannot open any of them yet.", accept: "Connect", waiting: 2, source: "releases", rows: ["example.com/one", "example.com/two"], chip: "38 links", state: match s.asking { 1 => .Folded, 2 => .Busy { doing: "Connecting the files" }, 3 => .Done { said: "Connected" }, 4 => .Empty, _ => .Idle } }
         controls.agent_ask(mut v, "access", ask, controls.AgentAskWords {}, s.look, s.width) { move action => .Access { action } }
-        let tip = controls.Recommendation { question: "Release it on Friday?", text: "Songs released on Fridays were played more.", confidence: .High, others: ["Wait a week"], open: s.open }
+        let parts: Vec<controls.TipPart> = [.Text { text: "Songs that" }, .Entity { name: "Example Band" }, .Text { text: "released on Fridays were played" }, .Value { text: "12% more" }]
+        let tip = controls.Recommendation { question: "Release it on Friday?", parts, confidence: .High, others: ["Wait a week"], open: s.open, accepted: s.accepted }
         controls.recommendation_card(mut v, "tip", tip, controls.RecommendationWords {}, s.look, s.width) { move action => .Tip { action } }
     }
 }
@@ -168,10 +170,12 @@ test "an ask can be folded, opened again and shown again after the last one" {
 test "in every theme, wide and on a phone, the cards stay inside and their texts fit" {
     for t in theme.all() {
         for width in [288.0f32, 560.0] {
-            let s = Cards { look: controls.Look.of(t, false), open: true, width }
-            let c = open_cards(mut s)
-            let found = ui.lint_layout(c.w, ui.LayoutLintConfig {})
-            assert found.is_empty()
+            for asking in 0..5u64 {
+                let s = Cards { look: controls.Look.of(t, false), open: true, width, asking, multi: asking == 1, sent: asking == 2, expired: asking == 1, answered: asking == 2, accepted: asking == 3 }
+                let c = open_cards(mut s)
+                let found = ui.lint_layout(c.w, ui.LayoutLintConfig {})
+                assert found.is_empty()
+            }
         }
     }
 }
