@@ -123,7 +123,7 @@ button:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline:
 .switch[aria-checked="true"]::before { background: var(--accent); border-color: var(--accent-text); }
 .switch[aria-checked="true"] i { background: var(--on-accent); transform: translateX(16px); }
 .dials { gap: var(--space-l); align-items: flex-start; }
-.dial { display: grid; justify-items: center; gap: var(--space-xs); min-width: 56px; }
+.dial { user-select: none; display: grid; justify-items: center; gap: var(--space-xs); min-width: 56px; }
 .dial small { color: var(--quiet); }
 .dial b { font-size: var(--text-small); font-weight: var(--heading-weight); }
 .knob { width: 34px; height: 34px; cursor: ns-resize; touch-action: none; border-radius: 50%; }

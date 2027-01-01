@@ -101,10 +101,36 @@ test "dragging up or right raises the value, and the knob lets go" {
     assert about(s.k.value, 80.0)
     c.send(mut s, .Move { x, y: y + 500.0 })
     assert about(s.k.value, 0.0)
+    // Back from past the end, it turns at once.
+    c.send(mut s, .Move { x, y: y + 480.0 })
+    assert about(s.k.value, 10.0)
+    c.send(mut s, .Move { x, y: y + 500.0 })
     c.send(mut s, .Up { x, y: y + 500.0 })
     assert s.k.grab.is_none() && about(s.k.value, 0.0)
     c.send(mut s, .Move { x, y })
     assert about(s.k.value, 0.0)
+}
+
+test "a value text that grows does not turn the knob during a drag" {
+    // The page hugs the knob, so a wider text moves the dial.
+    let s = Bench { k: controls.Knob { value: 0.0, min: 0.0, max: 100000000.0 } }
+    let c = stage(s)
+    let (x, y) = c.middle()
+    c.send(mut s, .Move { x, y })
+    c.send(mut s, .Down { x, y })
+    c.send(mut s, .Move { x, y: y - 100.0 })
+    let reached = s.k.value
+    c.send(mut s, .Move { x, y: y - 100.0 })
+    assert s.k.value == reached
+}
+
+test "the arrow keys with Alt or Ctrl are left to the app" {
+    let s = Bench {}
+    let c = stage(s)
+    c.key(mut s, .Tab)
+    c.send(mut s, .Key { key: .Up, mods: ui.Mods { ctrl: true } })
+    c.send(mut s, .Key { key: .Left, mods: ui.Mods { opt: true } })
+    assert about(s.k.value, 50.0)
 }
 
 test "the scroll wheel turns the knob" {
@@ -112,10 +138,13 @@ test "the scroll wheel turns the knob" {
     let c = stage(s)
     let (x, y) = c.middle()
     c.send(mut s, .Move { x, y })
-    c.send(mut s, .Wheel { x, y, dy: -1.0, dx: 0.0 })
+    c.send(mut s, .Wheel { x, y, dy: -24.0, dx: 0.0 })
     assert about(s.k.value, 51.0)
-    c.send(mut s, .Wheel { x, y, dy: 1.0, dx: 0.0 })
+    c.send(mut s, .Wheel { x, y, dy: 24.0, dx: 0.0 })
     assert about(s.k.value, 50.0)
+    // A touchpad sends small moves: six of four points make one step.
+    for _i in 0..6u64 { c.send(mut s, .Wheel { x, y, dy: -4.0, dx: 0.0 }) }
+    assert about(s.k.value, 51.0)
 }
 
 // A test cannot hold Shift while it moves the mouse: `ui.Input.Move` carries no modifiers.

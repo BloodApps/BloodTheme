@@ -297,9 +297,12 @@ function knobs() {
     knob.addEventListener("wheel", (event) => {
       event.preventDefault();
       const roll = event.deltaY || event.deltaX;
-      if (roll) turn(knob, now() - Math.sign(roll) * step(event.shiftKey));
+      // A touchpad sends many small moves, which add up.
+      const part = event.deltaMode === 0 ? Math.min(Math.abs(roll) / 24, 1) : 1;
+      if (roll) turn(knob, now() - Math.sign(roll) * part * step(event.shiftKey));
     }, { passive: false });
     knob.addEventListener("keydown", (event) => {
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
       const by = step(event.shiftKey);
       const to = { ArrowUp: now() + by, ArrowRight: now() + by, ArrowDown: now() - by, ArrowLeft: now() - by,
         PageUp: now() + by * 10, PageDown: now() - by * 10, Home: min, End: max }[event.key];

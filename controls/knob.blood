@@ -3,7 +3,8 @@
 /// Dragging up or to the right, the scroll wheel and the arrow keys raise the value; with Shift
 /// they move in fine steps. PageUp and PageDown take ten steps, Home and End go to the ends, and a
 /// double click returns to the default. The app holds the [`controls.Knob`], gives it every action
-/// and writes the text of the value.
+/// and writes the text of the value. An app that takes a knob off the screen while it may be
+/// dragged gives it `.Release`, because the end of the drag then never arrives.
 ///
 /// ```blood
 /// controls.knob(mut v, "pan", s.pan, "Pan", "$at %", look, 34.0) { action => .Pan { action } }
@@ -29,18 +30,17 @@ pub struct Knob {
     pub fine: f32 = 0.0
     /// The colour of the edge as `0xRRGGBB`, such as that of a track. `.None` is the accent.
     pub color: Option<u32> = .None
-    /// Where a drag began. Set by `apply`; an app leaves it alone.
+    /// Whether the name is drawn under the knob. A screen reader gets it either way.
+    pub show_label: bool = true
+    /// Where the mouse is while it drags. Set by `apply`.
     pub grab: Option<controls.KnobGrab> = .None
 }
 
-/// Where the mouse and the value were when a drag began.
+/// Where the mouse was last, in the window.
 @derive(Copy, Eq, Show)
 pub struct KnobGrab {
-    pub value: f32
     pub x: f32
     pub y: f32
-    /// Whether Shift was held.
-    pub fine: bool
 }
 
 /// What the user did with a knob. Give it to [`Knob.apply`].
@@ -48,8 +48,10 @@ pub struct KnobGrab {
 pub enum KnobAction {
     /// The value is now this one, already inside the range.
     Set { value: f32 }
-    /// A drag began, or Shift changed during one.
+    /// A drag began.
     Grab { grab: controls.KnobGrab }
+    /// The mouse moved during a drag.
+    Drag { value: f32, grab: controls.KnobGrab }
     /// The drag ended.
     Release
 }
@@ -59,12 +61,18 @@ pub fn Knob.apply(mut k: controls.Knob, action: controls.KnobAction) {
     match action {
         .Set { value } => k.value = value,
         .Grab { grab } => k.grab = .Some(grab),
+        .Drag { value, grab } => {
+            k.value = value
+            k.grab = .Some(grab)
+        }
         .Release => k.grab = .None,
     }
 }
 
 // Points of mouse travel from one end of the range to the other.
 priv const KNOB_TRAVEL: f32 = 200.0
+// A wheel notch is about 24 points. A touchpad sends many smaller ones, which add up.
+priv const KNOB_NOTCH: f32 = 24.0
 priv const KNOB_EDGE: f32 = 2.0
 // From the lower left over the top to the lower right, as a part of a half turn to each side.
 priv const KNOB_SWEEP: f32 = 0.75
@@ -77,8 +85,8 @@ priv fn Knob.by(k: controls.Knob, fine: bool) -> f32 {
 }
 
 /// A knob `size` points across. `label` names it and `text` is its value as the app writes it; both
-/// are drawn under the knob and read by screen readers, for which a press takes one step up. An
-/// empty `label` or `text` is not drawn.
+/// are drawn under the knob and read by screen readers, for which a press takes one step up. Always
+/// pass a `label`; `show_label` keeps it off the screen. An empty `text` is not drawn.
 pub fn knob<Msg>(mut v: ui.View<Msg>, key: str, k: controls.Knob, label: str, text: str, look: controls.Look, size: f32, send: |controls.KnobAction| -> Msg) {
     let p = look.p
     let value = k.held(k.value)
@@ -95,30 +103,32 @@ pub fn knob<Msg>(mut v: ui.View<Msg>, key: str, k: controls.Knob, label: str, te
             v.describe(0u8, text)
             v.on_input({ move e =>
                 let fine = e.mods.shift
+                // Where the pointer is in the window: the knob itself can move under it.
+                let at = controls.KnobGrab { x: e.rect.x + e.x, y: e.rect.y + e.y }
                 match e.kind {
                     .Down { button, clicks } => {
                         if button != .Left { return .Pass }
                         if clicks > 1 { return .Send(send(.Set { value: k.held(k.default) })) }
-                        .Send(send(.Grab { grab: controls.KnobGrab { value, x: e.x, y: e.y, fine } }))
+                        .Send(send(.Grab { grab: at }))
                     }
                     .Move => {
-                        let .Some(g) = k.grab else { return .Pass }
-                        // Start again from here, so that the value does not jump.
-                        if g.fine != fine { return .Send(send(.Grab { grab: controls.KnobGrab { value, x: e.x, y: e.y, fine } })) }
+                        let .Some(last) = k.grab else { return .Pass }
                         let travel = if fine { KNOB_TRAVEL * 10.0 } else { KNOB_TRAVEL }
-                        let moved = (e.x - g.x) + (g.y - e.y)
-                        .Send(send(.Set { value: k.held(g.value + moved / travel * (k.max - k.min)) }))
+                        let moved = (at.x - last.x) + (last.y - at.y)
+                        .Send(send(.Drag { value: k.held(value + moved / travel * (k.max - k.min)), grab: at }))
                     }
                     .Up { .. } | .Cancel => if k.grab.is_some() { .Send(send(.Release)) } else { .Take },
                     .Wheel { dx, dy, precise } => {
                         // Some systems turn the wheel sideways while Shift is held.
                         let roll = if dy != 0.0 { dy } else { dx }
                         if roll == 0.0 { return .Pass }
-                        // A touchpad counts in points, a wheel in notches.
-                        let by = if precise { std.f32.abs(roll) / KNOB_TRAVEL * (k.max - k.min) * (if fine { 0.1 } else { 1.0 }) } else { k.by(fine) }
+                        // A precise touchpad turns as a drag does, anything else at most a step at a time.
+                        let by = if precise { std.f32.abs(roll) / KNOB_TRAVEL * (k.max - k.min) * (if fine { 0.1 } else { 1.0 }) } else { k.by(fine) * std.f32.min(std.f32.abs(roll) / KNOB_NOTCH, 1.0) }
                         .Send(send(.Set { value: k.held(if roll < 0.0 { value + by } else { value - by }) }))
                     }
                     .Key { key: pressed, .. } => {
+                        // Alt+Left and the like belong to the app.
+                        if e.mods.cmd || e.mods.ctrl || e.mods.opt { return .Pass }
                         let to = match pressed {
                             .Up | .Right => value + k.by(fine),
                             .Down | .Left => value - k.by(fine),
@@ -154,7 +164,7 @@ pub fn knob<Msg>(mut v: ui.View<Msg>, key: str, k: controls.Knob, label: str, te
                 }
             }
         }
-        if !label.is_empty() {
+        if k.show_label && !label.is_empty() {
             v.col("label", ui.Box {}) { mut v =>
                 v.decorative()
                 v.text("text", label, v.style(ui.Style { font: font(look.text, look.d.text_size.small, 1.3), color: .Some(ink(p.quiet)) }))
