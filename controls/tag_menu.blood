@@ -1,0 +1,143 @@
+/// The tags that fit what is being typed, in groups, as a card at the caret of a text field. One of
+/// them is marked.
+///
+/// It only draws and says which tag was pressed. The keyboard stays in the field, so the app opens
+/// and closes the menu, narrows the tags to what is typed, moves the mark with Up and Down, takes it
+/// with Enter and closes it with Escape.
+///
+/// ```blood
+/// // In the `v.stack` that holds the whole window, after everything else:
+/// let groups = [controls.TagGroup { title: "Structure", tags: ["[Verse]", "[Chorus]"] }]
+/// controls.tag_menu(mut v, "tags", "Tags", groups, s.marked, look, caret, window) { tag => .TakeTag { tag } }
+/// ```
+namespace controls
+
+/// One group of tags under its heading.
+pub struct TagGroup {
+    pub title: str,
+    pub tags: Vec<str>,
+}
+
+// The card is this wide where the window has the room, and a tag this high.
+priv const TAGS_WIDE: f32 = 420.0
+priv const TAGS_HIGH: f32 = 28.0
+priv const TAGS_GAP: f32 = 6.0
+
+/// The `ui` id of the tag at `ix` of the open menu `key`, counted through all groups. `scope` is
+/// `v.scope_id()` where the menu is drawn.
+pub fn tag_item_id(scope: ui.Id, key: str, ix: u64) -> ui.Id { scope.child(key).child("place").child("panel").child("list").child("all").child("tag$ix").child("spot").child("action") }
+/// The `ui` id of the list of the open menu `key`, as `tag_item_id`. It scrolls where the window has
+/// no room for every tag.
+pub fn tag_list_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("place").child("panel").child("list") }
+
+/// The open menu, over the whole window. Draw it in the `v.stack` that holds the whole window,
+/// after everything else, so that it lies on top. `window` is the size of the window.
+///
+/// `name` says to a screen reader what the tags are for. `at` is where the caret is in the window:
+/// the card opens below it, or above it where there is more room. While `at` has no height, because
+/// the place is not known yet, and while there are no tags, nothing is drawn. `marked` counts
+/// through all groups, as `send` does.
+pub fn tag_menu<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    name: str,
+    groups: Vec<controls.TagGroup>,
+    marked: u64,
+    look: controls.Look,
+    at: ui.Rect,
+    window: ui.Size,
+    send: |u64| -> Msg,
+) {
+    let any = groups.any(|g| !g.tags.is_empty())
+    if !any || at.h <= 0.0 { return }
+    let p = look.p
+    let line = look.d.line_width.to_f32()
+    let text = font(look.text, look.d.text_size.body, 1.3)
+    let small = font(look.text, look.d.text_size.small, 1.3)
+    let pad = look.d.space.m.to_f32()
+    let side = look.d.space.s.to_f32()
+    let wide = std.f32.min(TAGS_WIDE, std.f32.max(window.w - 16.0, 1.0))
+    let across = std.f32.max(wide - pad * 2.0, 1.0)
+    // Every tag gets its place first, so that its id does not depend on how the rows break.
+    let heads: Vec<(str, f32)> = []
+    let tags: Vec<str> = []
+    let places: Vec<(f32, f32, f32)> = []
+    let y: f32 = 0.0
+    for g in groups {
+        if g.tags.is_empty() { continue }
+        if !heads.is_empty() { y += pad }
+        heads.push((g.title.clone(), y))
+        y += small.line_height + TAGS_GAP
+        let x: f32 = 0.0
+        for tag in g.tags {
+            let w = std.f32.min(std.f32.ceil(v.measure_text(tag, text)) + side * 2.0 + line * 2.0, across)
+            if x > 0.0 && x + w > across { x = 0.0; y += TAGS_HIGH + TAGS_GAP }
+            tags.push(tag.clone())
+            places.push((x, y, w))
+            x += w + TAGS_GAP
+        }
+        y += TAGS_HIGH
+    }
+    let content = y
+    let full = content + pad * 2.0
+    // Below the caret, or above it where there is more room.
+    let below = window.h - at.y - at.h - 12.0
+    let above = at.y - 12.0
+    let down = full <= below || below >= above
+    let room = std.f32.max(if down { below } else { above }, TAGS_HIGH + pad * 2.0)
+    let high = std.f32.min(std.f32.min(full, room), std.f32.max(window.h - 8.0, 1.0))
+    let left = std.f32.max(std.f32.min(at.x, window.w - wide - 8.0), 8.0)
+    let top = std.f32.max(if down { std.f32.min(at.y + at.h + 4.0, window.h - high - 4.0) } else { at.y - high - 4.0 }, 4.0)
+    let from: f32 = if down { -1.0 } else { 1.0 }
+    v.stack(key, ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { overlay: true, ..movement_enter(.Open, from, look) }) }) { mut v =>
+        v.col("place", ui.Box { w: .Hug, h: .Hug, style: v.style(movement_leave(.Open, look)), pad: ui.Insets { left, top, right: 0.0, bottom: 0.0 } }) { mut v =>
+            let panel = v.style(ui.Style {
+                overlay: true
+                blocks_input: true
+                bg: .Some(ink(p.panel))
+                border: .Some(ink(p.quiet))
+                border_w: line
+                radius: look.d.corners.medium.to_f32()
+                shadow_blur: 14.0, shadow_dy: 6.0, shadow_alpha: 0.24
+            })
+            v.col("panel", ui.Box { w: .Fixed(wide), h: .Fixed(high), pad: ui.Insets.all(pad), style: panel }) { mut v =>
+                v.describe_label(name)
+                v.scroll("list", ui.Box { h: .Fill }) { mut v =>
+                    v.stack("all", ui.Box { w: .Fixed(across), h: .Fixed(content) }) { mut v =>
+                        for i in 0..heads.len() {
+                            v.col("head$i", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: 0.0, top: heads[i].1, right: 0.0, bottom: 0.0 } }) { mut v =>
+                                write_cut(mut v, "text", heads[i].0, small, p.quiet, across)
+                            }
+                        }
+                        for ix in 0..tags.len() {
+                            let (x, y, w) = places[ix]
+                            v.col("tag$ix", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: x, top: y, right: 0.0, bottom: 0.0 } }) { mut v =>
+                                v.stack("spot", ui.Box { w: .Fixed(w), h: .Fixed(TAGS_HIGH) }) { mut v =>
+                                    let on = ix == marked
+                                    let fill = if on { mix(p.panel, p.accent, 0.24) } else { ui.Color.clear() }
+                                    let style = v.style(ui.Style {
+                                        bg: .Some(fill)
+                                        hover_bg: .Some(if on { fill } else { ink(p.raised) })
+                                        pressed_bg: .Some(ink(p.raised))
+                                        border_w: line
+                                        border: .Some(ink(if on { p.accent_text } else { p.line }))
+                                        pressed_border: .Some(ink(p.text))
+                                        radius: look.d.corners.small.to_f32()
+                                        pad: ui.Insets.zero()
+                                    })
+                                    v.button_box("action", "", .Fill, .Fill, style, send(ix))
+                                    v.describe_label(tags[ix])
+                                    v.describe_radio(on)
+                                    v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                                        v.decorative()
+                                        write_cut(mut v, "text", tags[ix], text, p.text, std.f32.max(w - side * 2.0, 1.0))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

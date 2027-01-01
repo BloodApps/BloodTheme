@@ -258,6 +258,15 @@ It works like the menu of the filter bar above: the app keeps whether it is open
 | `controls.ChoiceAction` | what the user wants: `.Pick`, `.Close`, and `.Step` to move the keyboard |
 | `controls.choice_item_id`, `controls.choice_list_id` | the `ui` ids of a line and of the list, as for the filter menu above |
 
+### Tags at the caret
+
+`tag_menu` is a card of tags in groups that opens at the caret of a text field, such as the parts of a song while a "[" is typed. It only draws and says which tag was pressed. The keyboard stays in the field, so the app opens the menu, narrows the tags, moves the mark and takes it.
+
+```blood
+// In the `v.stack` that holds the whole window, after everything else:
+controls.tag_menu(mut v, "tags", "Tags", groups, marked, look, caret, window) { tag => .TakeTag { tag } }
+```
+
 ### Profile card
 
 A card about one person or thing: a round badge with initials, the name, a second line, a text of up to three lines, a highlighted line and buttons, such as for the members of a team.
@@ -289,10 +298,34 @@ controls.window_bar(mut v, "bar", bar, controls.WindowWords {}, look, width) { m
 
 | Part | What it does |
 |---|---|
-| `controls.WindowBar` | what one bar shows: `left` and `right` (the buttons for the side areas, `.Some(true)` while open), `buttons`, `maximized`, `active` and a `title` for when the left area is hidden. Leave `buttons` out on macOS, where the system draws its own |
-| `controls.WindowAction` | what the user wants: `.ToggleLeft`, `.ToggleRight`, `.Drag` (the empty part of the bar is dragged), `.Minimize`, `.Maximize` or `.Close` |
+| `controls.WindowBar` | what one bar shows: `menu` (the button of the window menu), `left` and `right` (the buttons for the side areas, `.Some(true)` while open), `buttons`, `maximized`, `active` and a `title`, the app name, set in the middle of the bar. Leave `buttons` out on macOS, where the system draws its own |
+| `controls.WindowAction` | what the user wants: `.ToggleLeft`, `.ToggleRight`, `.Drag` (the empty part of the bar is dragged), `.Minimize`, `.Maximize`, `.Close` or `.Menu` |
 | `controls.WindowWords` | the names a screen reader says, in English unless you set them |
 | `controls.WINDOW_BAR_HEIGHT`, `controls.WINDOW_BUTTON_WIDTH` | a bar is 32 points high, a window button 46 wide |
+
+### Window menu
+
+One panel with a search on top, the groups on the left and the entries of the chosen one on the right. The button that opens it is `WindowBar.menu`.
+
+```blood
+// In the `v.stack` that holds the whole window, after everything else:
+if s.menu_open {
+    controls.window_menu(mut v, "menu", groups(s), s.menu, controls.MenuWords {}, look, at, window) { move action => .Menu { action } }
+}
+```
+
+| Part | What it does |
+|---|---|
+| `controls.MenuGroup`, `controls.MenuItem` | a name and its entries. An entry has a `label`, the `keys` that do the same (only shown), `divided` for a line above it, `unfolded` for one that unfolds more entries, and `child` for those |
+| `controls.WindowMenu` | the chosen group, the searched text and the marked line. The app keeps it, starts with a new one when the menu opens, and hands every action to `update`, which returns the `controls.MenuPick` of the chosen entry |
+| `controls.MenuAction` | what the user wants. On `.Close` the app closes the menu |
+| `controls.window_menu_field_id` | the search: give it the keyboard when the menu opens, and give it back to the button when it closes |
+| `controls.window_menu_lines` | the entries on the right, as `update` counts them |
+| `controls.MenuWords` | the search field and what is said when nothing is found, in English unless you set them |
+
+`at` is `ui.Scene.rect_of` of `controls.window_button_id(scope, key, .Menu)`. With the keyboard, Up and Down mark an entry, Enter picks it, Tab changes the group and Escape closes.
+
+### Window tabs
 
 The bar in the middle can carry tabs that switch between places, such as workspaces, each with a name, a dot for its state and a short value, and a button that adds one:
 
@@ -429,6 +462,8 @@ Each sends what the user wants (`controls.QuestionAction` and so on) and has wor
 | Name | What it is |
 | --- | --- |
 | `controls.sidebar_nav` | the places at the side in groups, with signs and counts, which folds; a line to search, a button at the foot and an account line if wanted (`controls.NavGroup`, `controls.NavWords`) |
+| `controls.side_handle` | the edge of a side bar that the mouse drags wider or narrower, left or right; dragged shut, the bar folds (`controls.SideLimits`, `controls.side_size`) |
+| `controls.faded_text` | one line that fades out where it is too long |
 | `controls.search_palette` | a search field with a button that empties it, and the found lines under their groups, moved with Up and Down (`controls.SearchResult`) |
 | `controls.filter_table` | filter chips with counts and a table with sortable columns and status pills, as cards where it gets narrow (`controls.DataTable`) |
 

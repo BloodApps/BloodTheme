@@ -1,0 +1,68 @@
+/// The edge of a side bar that the mouse drags to make the bar wider or narrower, between a narrowest
+/// and a widest width. Dragged well below the narrowest width, the bar folds, and a folded bar dragged
+/// out opens again. It works for a side bar on the left and for one on the right.
+///
+/// It only draws and says how wide the user wants the bar. The app keeps the width and whether the bar
+/// is folded:
+///
+/// ```blood
+/// v.stack("side", ui.Box { w: .Fixed(s.wide), h: .Fill }) { mut v =>
+///     side_bar(mut v, s)
+///     controls.side_handle(mut v, "handle", .Left, 0.0, look) { move wanted => .SideDragged { wanted } }
+/// }
+/// // In the update:
+/// let size = controls.side_size(wanted, controls.NAV_FOLDED_WIDTH, controls.SideLimits {})
+/// s.folded = size.folded
+/// if !size.folded { s.wide = size.width }
+/// ```
+namespace controls
+
+/// Where the side bar lies in the window.
+@derive(Copy, Eq, Show)
+pub enum SideEdge { Left, Right }
+
+/// The narrowest and the widest an open side bar can be.
+@derive(Copy, Eq, Show)
+pub struct SideLimits {
+    pub min: f32 = 200.0
+    pub max: f32 = 420.0
+}
+
+/// What a side bar should be after it was dragged.
+@derive(Copy, Eq, Show)
+pub struct SideSize {
+    pub folded: bool
+    /// Of the open bar, within the limits. Folded, the narrowest width.
+    pub width: f32
+}
+
+/// The width of the strip that takes the mouse.
+pub const SIDE_HANDLE_WIDTH: f32 = 6.0
+
+/// What a side bar that the user wants `wanted` wide should be. Halfway between the folded width and
+/// the narrowest open one it folds or opens.
+pub fn side_size(wanted: f32, folded_width: f32, limits: controls.SideLimits) -> controls.SideSize {
+    if wanted < (folded_width + limits.min) / 2.0 { return controls.SideSize { folded: true, width: limits.min } }
+    controls.SideSize { folded: false, width: std.f32.round(std.f32.max(std.f32.min(wanted, limits.max), limits.min)) }
+}
+
+/// The strip at the inner edge of a side bar: the right edge of a left bar, the left edge of a right
+/// one. Draw it in a stack over the bar, as high as the bar. `outer` is where the other edge of the
+/// bar is in the window: 0 for a left bar, the width of the window for a right one. `send` gets the
+/// width that the mouse asks for, which `side_size` turns into what the bar should be.
+pub fn side_handle<Msg>(mut v: ui.View<Msg>, key: str, edge: controls.SideEdge, outer: f32, look: controls.Look, send: |move f32| -> Msg) {
+    let justify: ui.Justify = if edge == .Left { .End } else { .Start }
+    v.row(key, ui.Box { w: .Fill, h: .Fill, justify }) { mut v =>
+        let style = v.style(ui.Style { hover_bg: .Some(mix(look.p.side, look.p.side_text, 0.16)), pressed_bg: .Some(mix(look.p.side, look.p.side_text, 0.24)) })
+        v.col("grip", ui.Box { w: .Fixed(SIDE_HANDLE_WIDTH), h: .Fill, style }) { mut v =>
+            v.cursor(.ResizeEW)
+            v.on_drag(|e: ui.DragEvent| -> Option<Msg> {
+                if e.kind is .Cancel || e.kind is .Start { return .None }
+                .Some(send(if edge == .Left { e.x - outer } else { outer - e.x }))
+            })
+        }
+    }
+}
+
+/// The `ui` id of the strip that takes the mouse.
+pub fn side_handle_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("grip") }

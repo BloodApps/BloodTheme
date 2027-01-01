@@ -1,0 +1,61 @@
+/// The menu of tags as it is used, without a window: a mouse from the test.
+namespace controls
+
+@derive(Copy)
+priv enum TagMsg { Take { tag: u64 } }
+
+priv struct Typist {
+    look: controls.Look = controls.Look.of(theme.find("vein"), false)
+    at: ui.Rect = ui.Rect { x: 40.0, y: 40.0, w: 1.0, h: 20.0 }
+    got: Vec<u64> = []
+}
+
+priv fn draw_typist(s: Typist, mut v: ui.View<TagMsg>) {
+    v.stack("root", ui.Box { h: .Fill }) { mut v =>
+        let groups: Vec<controls.TagGroup> = [controls.TagGroup { title: "Structure", tags: ["[Verse]", "[Chorus]"] }, controls.TagGroup { title: "Empty", tags: [] }, controls.TagGroup { title: "Voice", tags: ["[Whispered]"] }]
+        controls.tag_menu(mut v, "tags", "Tags", groups, 1, s.look, s.at, ui.Size { w: 600.0, h: 400.0 }) { tag => .Take { tag } }
+    }
+}
+
+priv fn on_typist(mut s: Typist, move msg: TagMsg, move cmds: ui.Cmds<TagMsg>) -> ui.Cmds<TagMsg> {
+    match move msg {
+        .Take { tag } => s.got.push(tag)
+    }
+    move cmds
+}
+
+priv struct TagPage {
+    w: ui.Scene<TagMsg>
+    sh: ui.FakeShell
+    now: u64 = 0
+}
+
+// Long enough for every movement to end.
+priv fn TagPage.turn(mut c: TagPage, mut s: Typist) {
+    for _i in 0..3u64 {
+        c.now += 500_000_000
+        c.w.input_with(mut s, .Tick { now_ns: c.now }, draw_typist, on_typist)
+        c.w.invalidate()
+        let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, draw_typist)
+    }
+}
+
+priv fn TagPage.send(mut c: TagPage, mut s: Typist, move ev: ui.Input) {
+    c.w.input_with(mut s, ev, draw_typist, on_typist)
+    c.turn(mut s)
+}
+
+test "the tags open below the caret, and a press says which one, counted through the groups" {
+    let s = Typist {}
+    let c = TagPage { w: ui.Scene.open<TagMsg>(256, 600.0, 400.0), sh: ui.FakeShell {} }
+    c.turn(mut s)
+    let scope = ui.Id.root().child("root")
+    for ix in 0..3u64 {
+        let .Some(r) = c.w.rect_of(controls.tag_item_id(scope, "tags", ix)) else { assert false; return }
+        assert r.y >= s.at.y + s.at.h && r.x >= s.at.x && r.w > 0.0
+        let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
+        c.send(mut s, .Down { x, y })
+        c.send(mut s, .Up { x, y })
+    }
+    assert s.got == [0, 1, 2]
+}

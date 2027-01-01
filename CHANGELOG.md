@@ -4,15 +4,27 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Added
+
+- `controls.side_handle`: the edge of a side bar that the mouse drags wider or narrower, for a bar on the left or
+  on the right. `controls.side_size` keeps the width between `SideLimits.min` and `max` and folds the bar when it
+  is dragged shut. `controls.sidebar_nav_sized` is `sidebar_nav` with a width of your own.
+- `controls.faded_text`: one line that fades out where it is too long, instead of being cut with "…". The places
+  of `sidebar_nav` use it.
+
 ### Changed
 
 - `controls.sidebar_nav`: the chosen place is filled, a step lighter than the light under the mouse, and has
   no frame around it.
+- `controls.window_bar` sets the app name (`WindowBar.title`) in the middle of the bar, not at its start.
 
 ### Added
 
 - `controls.rising_hearts`: hearts that leap up from a place, in different directions, and fade, for the moment
   somebody loves something. [How things move](docs/motion.md#the-one-celebration) says when.
+- `controls.window_menu`: the menu of a window, one panel with a search on top, the groups on the left and their
+  entries on the right. The button that opens it is `WindowBar.menu`; its press arrives as `.Menu`, so a `match`
+  over `WindowAction` needs that case, and `WindowWords` has its name in `menu`.
 - `controls.comment_card`: a comment at a place of a song, as a card that points to it. It pops up word by word, can
   be opened to read, and grows into the card that writes, loves, saves and removes it. `controls.comment_behind`
   takes the presses beside it. `controls.Icon` has the new `.Edit`, `.Save` and `.Close`.
@@ -21,6 +33,7 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
   be dragged to another place, a drag in the lane marks a part, and three buttons comment, love and choose what is
   shown. All of it comes as `PlayerAction.Mark`, so a `match` over `PlayerAction` needs it, and one over `Icon` needs
   the new `.CommentFull` and `.Eye`. `controls.player_island_height` says how high such an island is.
+- `controls.tag_menu`: the tags that fit what is being typed, in groups, as a card at the caret of a text field.
 - `controls.media_row` can show a picture, such as the cover of a song: `MediaRow.picture` fills the button
   before the title, and its sign lies on the dimmed picture.
 - `controls.music_player` and `controls.player_island` have a small size (`MusicPlayer.compact`): the button and
