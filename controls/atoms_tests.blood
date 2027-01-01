@@ -1,0 +1,126 @@
+/// The small shared parts as they are used, without a window.
+namespace controls
+
+@derive(Copy)
+priv enum AtomMsg { Flip, Pick { at: u64 } }
+
+priv struct Atoms {
+    look: controls.Look = controls.Look.of(theme.find("vein"), false)
+    on: bool = false
+    chosen: u64 = 0
+}
+
+priv fn draw_atoms(s: Atoms, mut v: ui.View<AtomMsg>) {
+    v.col("root", ui.Box { w: .Fill, h: .Fill, gap: 8.0 }) { mut v =>
+        controls.toggle_switch(mut v, "switch", "Run automatically", s.on, s.look, .Flip)
+        controls.segmented(mut v, "tabs", ["Day", "Week", "Month"], s.chosen, s.look, 304.0) { at => .Pick { at } }
+        controls.token_chip(mut v, "chip", "updated_at", .Neutral, s.look, 200.0)
+        controls.value_pill(mut v, "value", "3 May", .Warn, s.look, 200.0)
+        controls.status_pill(mut v, "status", "A state with a name that is far too long", .Ok, true, s.look, 120.0)
+        controls.entity_chip(mut v, "entity", "Ärger Supplies", .None, s.look, 200.0)
+        controls.progress_ring(mut v, "ring", 1.5, .Accent, "2", "Step 2", s.look, 28.0)
+        controls.text_row(mut v, "row", "Due", "3 May", "in 4 days", s.look, 300.0)
+    }
+}
+
+priv fn on_atoms(mut s: Atoms, move msg: AtomMsg, move cmds: ui.Cmds<AtomMsg>) -> ui.Cmds<AtomMsg> {
+    match move msg {
+        .Flip => s.on = !s.on,
+        .Pick { at } => s.chosen = at,
+    }
+    move cmds
+}
+
+priv struct AtomsShown {
+    w: ui.Scene<AtomMsg>
+    sh: ui.FakeShell
+}
+
+priv fn open_atoms(mut s: Atoms) -> AtomsShown {
+    let c = AtomsShown { w: ui.Scene.open<AtomMsg>(256, 600.0, 600.0), sh: ui.FakeShell {} }
+    c.turn(mut s)
+    c
+}
+
+priv fn AtomsShown.turn(mut c: AtomsShown, mut s: Atoms) {
+    for _i in 0..3u64 {
+        c.w.invalidate()
+        let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, draw_atoms)
+    }
+}
+
+priv fn AtomsShown.press(mut c: AtomsShown, mut s: Atoms, key: ui.KeyIn) {
+    c.w.input_with(mut s, .Key { key }, draw_atoms, on_atoms)
+    c.turn(mut s)
+}
+
+test "the switch and the segments work with the keyboard" {
+    let s = Atoms {}
+    let c = open_atoms(mut s)
+    c.press(mut s, .Tab)
+    c.press(mut s, .Enter)
+    assert s.on
+    c.press(mut s, .Enter)
+    assert !s.on
+    c.press(mut s, .Tab)
+    c.press(mut s, .Tab)
+    c.press(mut s, .Enter)
+    assert s.chosen == 1
+    let .Some(thumb) = c.w.rect_of(ui.key("root").child("tabs").child("under").child("thumb")) else { assert false; return }
+    assert thumb.w == 100.0 && thumb.h == 28.0
+}
+
+test "the parts draw in every theme, with and without motion" {
+    for t in theme.all() {
+        for light in [false, true] {
+            for still in [false, true] {
+                let look = controls.Look.of(theme.find(t.id), light)
+                look.less_motion = still
+                let s = Atoms { look }
+                let c = open_atoms(mut s)
+                // The ring lies behind the five parts above it.
+                let .Some(ring) = c.w.rect_of(ui.key("root").child("ring")) else { assert false; return }
+                assert ring.w == 28.0 && ring.h == 28.0
+            }
+        }
+    }
+}
+
+test "the text of a tone can be read on its fill" {
+    for t in theme.all() {
+        for light in [false, true] {
+            let p = controls.Look.of(theme.find(t.id), light).p
+            for tone in [controls.Tone.Neutral, .Ok, .Warn, .Bad, .Accent] {
+                let back = tone_fill(p, tone)
+                let fore = ink(tone_ink(p, tone))
+                let (a, b) = (light_of(fore), light_of(back))
+                assert (std.f32.max(a, b) + 0.05) / (std.f32.min(a, b) + 0.05) >= 4.5
+            }
+        }
+    }
+}
+
+// `ui.Color` holds linear light, so this is the relative luminance of WCAG.
+priv fn light_of(c: ui.Color) -> f32 { 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b }
+
+@derive(Copy)
+priv enum GlideMsg { Nothing }
+
+priv struct Lines { at: Option<(f32, f32)> = .None, look: controls.Look = controls.Look.of(theme.find("vein"), false) }
+
+priv fn draw_lines(s: Lines, mut v: ui.View<GlideMsg>) {
+    v.stack("list", ui.Box { w: .Fixed(200.0) }) { mut v =>
+        assert glide_hovered(mut v, [v.scope_id().child("none")]) is .None
+        glide(mut v, "glide", s.at, 200.0, s.look)
+    }
+}
+
+test "the highlight takes the height of its place" {
+    let w = ui.Scene.open<GlideMsg>(256, 300.0, 300.0)
+    let sh = ui.FakeShell {}
+    let s = Lines { at: .Some((36.0, 36.0)) }
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_lines)
+    let .Some(r) = w.rect_of(ui.key("list").child("glide").child("light")) else { assert false; return }
+    assert r.y == 36.0
+    assert r.h == 36.0
+}
