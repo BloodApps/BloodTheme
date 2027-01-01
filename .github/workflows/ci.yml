@@ -19,3 +19,16 @@ jobs:
     uses: BloodApps/.github/.github/workflows/blood-check.yml@main
     with:
       os: '["ubuntu-24.04", "windows-2025"]'
+
+  # The websites: the template in web/ and the showcase page in site/.
+  website:
+    name: website
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Node.js is part of the runner.
+      - run: node --test web/build.test.mjs
+      - run: site/build.sh "$RUNNER_TEMP/showcase"

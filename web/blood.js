@@ -2,13 +2,16 @@
 // page starts in the same color, and the blood gathers in him again. Back and forward do that too, but only on arrival, because a
 // browser gives a page no time to do something before it goes there.
 //
-// This file is the same on bloodapps.org, bloodcode.bloodapps.org and bloodtheme.bloodapps.org, so change it in all three. It
-// needs the lines about blood in the head of the page, which cover it before the first paint. Without them, links are plain links.
+// The source of this file is web/ in BloodTheme, and the pages it knows are in sites.js. bloodapps.org and BloodCode have
+// copies. It needs the lines about blood in the head of the page (or blood-in.js), which cover it before the first paint.
+// Without them, links are plain links.
 //
 // history.state remembers for each step of the history: `blood`, if someone came or left through blood here, and `away`,
-// if a link to another website was used after that. Then coming back has nothing to do with our pages.
+// if a link to another website, or to another page of this one, was used after that. Then coming back has nothing to do with our
+// pages.
 
-const PAGES = ['https://bloodapps.org/', 'https://bloodcode.bloodapps.org/', 'https://bloodtheme.bloodapps.org/'];
+import { PAGES } from './sites.js';
+
 const FULL = '#cf2440'; // The color of Bloody, also in the head of each page
 const FILL = 750; // Milliseconds
 const DRAIN = 1150;
@@ -168,6 +171,7 @@ document.addEventListener('click', (event) => {
   if (!link || event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   if (link.target === '_blank' || !link.protocol.startsWith('http')) return;
   if (link.origin === location.origin && link.pathname === location.pathname) return;
+  if (link.origin === location.origin) return note({ away: true }); // The other language of this page
   if (!PAGES.includes(link.href) || still()) return note({ away: true });
   event.preventDefault();
   const { left, top, width, height } = link.getBoundingClientRect();
