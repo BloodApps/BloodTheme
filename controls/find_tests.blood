@@ -48,7 +48,7 @@ priv fn on_find(mut s: Find, move msg: FindMsg, move cmds: ui.Cmds<FindMsg>) -> 
             .Pick { result } => s.got.push("result $result"),
             .Step { down } => s.marked = if down { s.marked + 1 } else { 0 },
             .Close => s.got.push("close"),
-            .Text { .. } => {}
+            .Text { text } => s.got.push("text $text"),
         },
         .Table { action } => match action {
             .Filter { filter } => s.got.push("filter $filter"),
@@ -127,4 +127,31 @@ test "a filter chip says how many rows it has, and a narrow table keeps all chip
         let .Some(r) = c.w.rect_of(controls.table_filter_id(find_root(), "songs", i)) else { assert false; return }
         assert r.w <= 240.0
     }
+}
+
+priv fn draw_empty(s: Find, mut v: ui.View<FindMsg>) {
+    v.scroll("root", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        controls.search_palette(mut v, "find", "sorbet", [], s.marked, controls.SearchWords {}, s.look, s.width) { move action => .Search { action } }
+    }
+}
+
+test "a search that finds nothing says so, and its button empties the field" {
+    let s = Find { width: 288.0 }
+    let w = ui.Scene.open<FindMsg>(1024, 600.0, 400.0)
+    let sh = ui.FakeShell {}
+    let turn = 0u64
+    while turn < 3 {
+        w.invalidate()
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_empty)
+        turn += 1
+    }
+    let .Some(r) = w.rect_of(controls.search_clear_id(find_root(), "find")) else { assert false; return }
+    let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    for ev in [ui.Input.Move { x, y }, ui.Input.Down { x, y }, ui.Input.Up { x, y }] {
+        w.input_with(mut s, ev, draw_empty, on_find)
+        w.invalidate()
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_empty)
+    }
+    assert s.got == ["text "]
+    assert ui.lint_layout(w, ui.LayoutLintConfig {}).is_empty()
 }
