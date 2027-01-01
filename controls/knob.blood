@@ -28,7 +28,7 @@ pub struct Knob {
     pub step: f32 = 0.0
     /// The same with Shift. 0 is a tenth of `step`.
     pub fine: f32 = 0.0
-    /// The colour of the edge as `0xRRGGBB`, such as that of a track. `.None` is the accent.
+    /// The colour of the edge as `0xRRGGBB`, such as that of a track. `.None` is the accent, in its shade for edges.
     pub color: Option<u32> = .None
     /// Whether the name is drawn under the knob. A screen reader gets it either way.
     pub show_label: bool = true
@@ -147,7 +147,7 @@ pub fn knob<Msg>(mut v: ui.View<Msg>, key: str, k: controls.Knob, label: str, te
                 v.decorative()
                 let disc = v.style(ui.Style {
                     bg: .Some(ink(p.raised))
-                    border: .Some(ink(k.color.unwrap_or(p.accent)))
+                    border: .Some(ink(k.color.unwrap_or(p.accent_text)))
                     border_w: KNOB_EDGE
                     radius: size / 2.0
                     focus_for: owner

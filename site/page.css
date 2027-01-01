@@ -127,7 +127,7 @@ button:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline:
 .dial small { color: var(--quiet); }
 .dial b { font-size: var(--text-small); font-weight: var(--heading-weight); }
 .knob { width: 34px; height: 34px; cursor: ns-resize; touch-action: none; border-radius: 50%; }
-.knob circle { fill: var(--raised); stroke: var(--accent); stroke-width: 2; }
+.knob circle { fill: var(--raised); stroke: var(--accent-text); stroke-width: 2; }
 .knob line { stroke: var(--text); stroke-width: 2; }
 .segmented { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; height: 32px; padding: 2px; background: var(--raised); border-radius: var(--radius-round); }
 .segmented button { position: relative; min-width: 0; overflow: hidden; background: none; border: 1px solid transparent; border-radius: var(--radius-round); color: var(--quiet); font-size: var(--text-small); font-weight: var(--heading-weight); cursor: pointer; }
