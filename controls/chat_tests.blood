@@ -5,7 +5,7 @@ priv enum TalkMsg {
     Prompt { action: controls.PromptAction },
     Chat { action: controls.ChatAction },
     Source { chunk: u64 },
-    Marked { action: u64 },
+    Marked { action: controls.SelectionAction },
 }
 
 priv struct Talk {
@@ -13,6 +13,8 @@ priv struct Talk {
     width: f32 = 420.0
     draft: str = ""
     tab: u64 = 0
+    edit: str = ""
+    state: controls.SelectionState = .Ready
     got: Vec<str> = []
 }
 
@@ -27,7 +29,8 @@ priv fn draw_talk(s: Talk, mut v: ui.View<TalkMsg>) {
         controls.prompt_bar(mut v, "ask", prompt, controls.PromptWords {}, s.look, s.width) { move action => .Prompt { action } }
         let chunks: Vec<controls.ContextChunk> = [controls.ContextChunk { title: "Vendor rule", text: "A certificate has to be checked before a new supplier can be added.", source: "Onboarding.pdf", info: "290 characters" }]
         controls.context_cards(mut v, "found", chunks, controls.ContextWords {}, s.look, s.width) { chunk => .Source { chunk } }
-        controls.selection_actions(mut v, "marked", "a rather long marked piece of text that does not fit into one line of the card", ["Explain", "Shorten"], s.look, s.width) { action => .Marked { action } }
+        let bar = controls.SelectionBar { marked: "a rather long marked piece of text", actions: ["Explain", "Shorten"], more: ["Change tone"], draft: s.edit.clone(), state: s.state.clone() }
+        controls.selection_actions(mut v, "marked", bar, controls.SelectionWords {}, s.look, s.width) { move action => .Marked { action } }
     }
 }
 
@@ -48,7 +51,15 @@ priv fn on_talk(mut s: Talk, move msg: TalkMsg, move cmds: ui.Cmds<TalkMsg>) -> 
             .Button { button } => s.got.push(match button { .New => "new", .History => "history", .More => "more" }),
         },
         .Source { chunk } => s.got.push("source $chunk"),
-        .Marked { action } => s.got.push("marked $action"),
+        .Marked { action } => match action {
+            .Run { action } => s.got.push("marked $action"),
+            .Text { text } => s.edit = text.clone(),
+            .Describe => s.got.push("describe"),
+            .More => s.got.push("more"),
+            .Keep => s.got.push("keep"),
+            .Discard => s.got.push("discard"),
+            .Retry => s.got.push("retry"),
+        },
     }
     move cmds
 }
@@ -121,9 +132,29 @@ test "with nothing typed there is nothing to press to send" {
     assert c.w.rect_of(controls.prompt_button_id(talk_root(), "ask", "send")).is_some()
 }
 
-test "the head of the chat says which button was pressed" {
+test "the head of the chat and the bar at the selection say what was pressed" {
     let s = Talk {}
     let c = open_talk(mut s)
     c.press(mut s, controls.chat_button_id(talk_root(), "chat", .History))
-    assert s.got == ["history"]
+    c.press(mut s, controls.selection_button_id(talk_root(), "marked", "more"))
+    assert s.got == ["history", "more"]
+    s.state = .Result
+    c.turn(mut s)
+    for name in ["keep", "discard", "retry"] { c.press(mut s, controls.selection_button_id(talk_root(), "marked", name)) }
+    assert s.got == ["history", "more", "keep", "discard", "retry"]
+}
+
+test "what is typed at the selection can be sent" {
+    let s = Talk { edit: "shorter" }
+    let c = open_talk(mut s)
+    c.press(mut s, controls.selection_button_id(talk_root(), "marked", "send"))
+    assert s.got == ["describe"]
+}
+
+test "the busy bar and the result stay inside on a phone" {
+    for state in [controls.SelectionState.Busy { label: "Improving" }, .Result] {
+        let s = Talk { width: 288.0, state: state.clone() }
+        let c = open_talk(mut s)
+        assert ui.lint_layout(c.w, ui.LayoutLintConfig {}).is_empty()
+    }
 }
