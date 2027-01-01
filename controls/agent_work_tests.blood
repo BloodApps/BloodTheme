@@ -13,6 +13,7 @@ priv struct Work {
     look: controls.Look = controls.Look.of(theme.find("vein"), false)
     width: f32 = 420.0
     open: bool = false
+    detail: bool = false
     running: bool = false
     got: Vec<str> = []
 }
@@ -21,8 +22,8 @@ priv fn draw_work(s: Work, mut v: ui.View<WorkMsg>) {
     v.scroll("root", ui.Box { w: .Fill, h: .Fill, gap: 8.0 }) { mut v =>
         let calls: Vec<controls.ToolCall> = [
             controls.ToolCall { kind: .Think, label: "Thinking", target: "Planning the release" },
-            controls.ToolCall { kind: .Write, label: "Write 204 lines", target: "a_rather_long_file_name_for_the_schedule.blood" },
-            controls.ToolCall { kind: .Run, label: "Rebuild and check", target: "check.sh", running: true },
+            controls.ToolCall { kind: .Write, label: "Write 204 lines", target: "a_rather_long_file_name_for_the_schedule.blood", added: 74, removed: 41 },
+            controls.ToolCall { kind: .Run, label: "Rebuild and check", target: "check.sh", running: true, detail: ["34 checks passed", "built in 1.2s"], open: s.detail },
             controls.ToolCall { kind: .Read, label: "Read image", target: "chart.png" },
         ]
         controls.tool_chips(mut v, "tools", "4 tool calls, 2 messages", calls, s.open, controls.ToolWords {}, s.look, s.width) { move action => .Tools { action } }
@@ -52,7 +53,10 @@ priv fn on_work(mut s: Work, move msg: WorkMsg, move cmds: ui.Cmds<WorkMsg>) -> 
     match move msg {
         .Tools { action } => match action {
             .Toggle => s.open = !s.open,
-            .Open { call } => s.got.push("call $call"),
+            .Open { call } => {
+                if call == 2 { s.detail = !s.detail }
+                s.got.push("call $call")
+            }
         },
         .Task { action } => match action {
             .Open { task } => s.got.push("task $task"),
@@ -107,6 +111,7 @@ test "the calls open and a press on one says which" {
     c.press(mut s, controls.tools_toggle_id(work_root(), "tools"))
     c.press(mut s, controls.tools_call_id(work_root(), "tools", 2))
     assert s.got == ["call 2"]
+    assert c.w.rect_of(work_root().child("tools").child("detail2").child("line1")) is .Some(_)
 }
 
 test "a failed task can be tried again, and each row says its state" {
@@ -130,7 +135,7 @@ test "an approved plan can be stopped, and code can be copied" {
 test "in every theme, wide and on a phone, the work of an assistant stays inside and its texts fit" {
     for t in theme.all() {
         for width in [288.0f32, 560.0] {
-            let s = Work { look: controls.Look.of(t, false), open: true, width }
+            let s = Work { look: controls.Look.of(t, false), open: true, detail: true, width }
             let c = open_work(mut s)
             let found = ui.lint_layout(c.w, ui.LayoutLintConfig {})
             assert found.is_empty()
