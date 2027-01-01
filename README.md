@@ -84,7 +84,11 @@ The package [`signin/`](signin) makes the page the browser shows after a sign-in
 
 The package [`controls/`](controls) has ready controls for Blood's window library in the look of the chosen theme, with `caps: []`. An app gets it with [`ui.sh`](ui.sh), together with `ui` and `theme` ([the guide](docs/window.md)). `blood pkg add` does not work for it.
 
-So far it has the music player bar, the rows of a list of songs, a filter bar, a menu of choices and profile cards. They only draw and say what the user wants. Playing and downloading stay in the app.
+They include a music player bar, rows of a list of songs, a filter bar, menus, cards, tables, the parts of a window frame, sign-in buttons and the components for apps with an assistant. They only draw and say what the user wants. What happens then stays in the app.
+
+### Sign-in
+
+`controls.sign_in_button` is the "Sign in with …" button for Google, ChatGPT, GitHub and Claude, and there is a dialog that shows how the sign-in goes. Signing in stays in your app. See [the buttons](docs/signin-buttons.md), [the dialog](docs/signin-modal.md) and [what each provider asks for](docs/signin.md). The logos are trademarks of their owners and are not covered by the license of BloodTheme.
 
 ### Music player bar
 
