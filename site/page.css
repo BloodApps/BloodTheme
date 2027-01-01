@@ -408,6 +408,19 @@ th, td { padding: var(--space-xs) var(--space-s); height: var(--control-height);
 .track input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .track:focus-within { outline: 2px solid var(--text); border-radius: var(--radius-round); }
 
+/* The waveform of controls.waveform: the lines and bars are drawn, what can be taken hold of is here. */
+.wf { position: relative; height: 140px; user-select: none; touch-action: none; }
+.wf canvas, .wfwave { position: absolute; inset: 0; width: 100%; height: 100%; }
+.wfmark, .wfedge, .wffade { position: absolute; display: flex; justify-content: center; width: 24px; translate: -50% 0; border-radius: var(--radius-s); cursor: ew-resize; }
+.wfmark { top: 0; height: 100%; z-index: 1; align-items: flex-start; }
+.wfmark b { width: 18px; height: 16px; background: var(--raised); color: var(--text); border-radius: var(--radius-s); font-size: var(--text-small); line-height: 16px; text-align: center; }
+.wfmark.on b { background: var(--accent); color: var(--on-accent); }
+.wfedge { bottom: 2px; height: 28px; z-index: 2; align-items: center; }
+.wfedge::after, .wffade::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--accent-text); box-shadow: 0 0 0 1px var(--panel); }
+.wffade { top: 13px; height: 24px; z-index: 3; align-items: center; }
+.wffade::after { width: 14px; height: 14px; background: var(--text); }
+.wf [hidden] { display: none; }
+
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 .nav .lbl { text-align: left; }
 .task { container-type: inline-size; }

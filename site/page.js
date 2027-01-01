@@ -382,6 +382,221 @@ function controls() {
   tuning();
 }
 
+// The waveform of controls.waveform. The sound is made up here, and what is chosen is kept by the
+// page, as an app does it: the control only draws and says what is wanted.
+function waveformDemo() {
+  const box = document.getElementById("wf");
+  const canvas = box.querySelector("canvas");
+  const LENGTH = 16000;
+  const STEP = LENGTH / 100;
+  const EDGE = 12;
+  const WORDS = {
+    en: { waveform: "Waveform", start: "Selection start", end: "Selection end", mark: "Cut mark", fadeIn: "Fade in", fadeOut: "Fade out", cursor: "Cursor", selected: "selected", to: "to", decimal: "." },
+    de: { waveform: "Wellenform", start: "Anfang der Auswahl", end: "Ende der Auswahl", mark: "Schnittmarke", fadeIn: "Einblenden", fadeOut: "Ausblenden", cursor: "Position", selected: "ausgewählt", to: "bis", decimal: "," },
+  };
+  // A hit on every second and a softer one between them, over a quiet bed.
+  const sound = Array.from({ length: 1600 }, (_, i) => {
+    const t = i / 100;
+    const hit = Math.exp(-(t % 1) * 5) * 0.8 + Math.exp(-((t + 0.5) % 1) * 9) * 0.4;
+    return Math.min(1, (0.12 + hit * (0.75 + 0.25 * Math.sin(t * 0.9))) * (0.55 + 0.45 * Math.abs(Math.sin(i * 12.9898))));
+  });
+  const take = { cursor: 3000, selection: [3000, 6500], marks: [2000, 8000, 12000], fadeIn: 1200, fadeOut: 2400 };
+
+  const within = (v, low, high) => Math.round(Math.min(Math.max(v, low), high));
+  const words = () => WORDS[root.lang === "de" ? "de" : "en"];
+  const time = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}${words().decimal}${String(ms % 1000).padStart(3, "0")}`;
+  const across = () => box.clientWidth - 2 * EDGE;
+  const x = (ms) => EDGE + (ms / LENGTH) * across();
+  const at = (event) => within(((event.clientX - box.getBoundingClientRect().left - EDGE) / across()) * LENGTH, 0, LENGTH);
+
+  const point = (ms) => { take.cursor = within(ms, 0, LENGTH); take.selection = null; };
+  const select = (a, b) => { take.selection = a === b ? null : [Math.min(a, b), Math.max(a, b)]; take.cursor = Math.min(a, b); };
+  const add = (ms) => { if (!take.marks.includes(ms)) take.marks = [...take.marks, ms].sort((a, b) => a - b); };
+
+  const part = (name, before = null) => {
+    const element = document.createElement("div");
+    element.className = name;
+    element.tabIndex = 0;
+    element.setAttribute("role", "slider");
+    element.setAttribute("aria-valuemin", "0");
+    box.insertBefore(element, before);
+    return element;
+  };
+  // A press that does not travel is a tap, as in the control.
+  const hold = (element, drag, tap) => {
+    let from = null;
+    let moved = false;
+    element.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      element.setPointerCapture(event.pointerId);
+      from = event.clientX;
+      moved = false;
+    });
+    element.addEventListener("pointermove", (event) => {
+      if (from === null || (!moved && Math.abs(event.clientX - from) < 3)) return;
+      moved = true;
+      drag(at(event), at({ clientX: from }));
+      render();
+    });
+    element.addEventListener("pointerup", () => {
+      if (from !== null && !moved && tap) { tap(at({ clientX: from })); render(); }
+      from = null;
+    });
+    element.addEventListener("pointercancel", () => { from = null; });
+  };
+  const keys = (element, press) => element.addEventListener("keydown", (event) => {
+    const way = { ArrowLeft: -1, ArrowRight: 1 }[event.key] || 0;
+    if (press(event, way, STEP * (event.shiftKey ? 10 : 1)) === false) return;
+    event.preventDefault();
+    render();
+  });
+
+  const wave = part("wfwave");
+  hold(wave, (now, start) => select(start, now), point);
+  wave.addEventListener("dblclick", (event) => { add(at(event)); render(); });
+  keys(wave, (event, way) => {
+    const from = take.cursor;
+    if (way && event.shiftKey) {
+      const [a, b] = take.selection || [from, from];
+      if (way < 0) select(within(a - STEP, 0, LENGTH), b); else select(a, within(b + STEP, 0, LENGTH));
+    } else if (way) point(from + way * STEP);
+    else if (event.key === "Home") point(0);
+    else if (event.key === "End") point(LENGTH);
+    else if (event.key === "Escape" && take.selection) point(from);
+    else if (event.key === "Enter") add(from);
+    else return false;
+  });
+
+  const edges = [0, 1].map((side) => {
+    const element = part("wfedge");
+    const to = (ms) => {
+      const [a, b] = take.selection;
+      select(side ? a : within(ms, 0, b - 1), side ? within(ms, a + 1, LENGTH) : b);
+    };
+    hold(element, to);
+    keys(element, (event, way, by) => { if (!way) return false; to(take.selection[side] + way * by); });
+    return element;
+  });
+
+  const marks = [];
+  const mark = () => {
+    const index = marks.length;
+    const element = part("wfmark", edges[0]);
+    element.append(document.createElement("b"));
+    const move = (ms) => { take.marks[index] = within(ms, 0, LENGTH); };
+    const remove = () => { take.marks.splice(index, 1); wave.focus(); };
+    hold(element, move, () => point(take.marks[index]));
+    element.addEventListener("dblclick", () => { remove(); render(); });
+    keys(element, (event, way, by) => {
+      if (way) move(take.marks[index] + way * by);
+      else if (event.key === "Delete" || event.key === "Backspace") remove();
+      else return false;
+    });
+    marks.push(element);
+  };
+
+  // The fade in ends where it says, the fade out starts there.
+  const fades = ["fadeIn", "fadeOut"].map((key) => {
+    const element = part("wffade");
+    const most = () => LENGTH - take[key === "fadeIn" ? "fadeOut" : "fadeIn"];
+    const turn = key === "fadeIn" ? 1 : -1;
+    const to = (long) => { take[key] = within(long, 0, most()); };
+    hold(element, (ms) => to(key === "fadeIn" ? ms : LENGTH - ms));
+    keys(element, (event, way, by) => {
+      if (way) to(take[key] + turn * way * by);
+      else if (event.key === "Home") to(0);
+      else if (event.key === "End") to(most());
+      else return false;
+    });
+    return { element, key, most };
+  });
+
+  const slider = (element, name, ms, most, place, text = time(ms)) => {
+    element.setAttribute("aria-label", name);
+    element.setAttribute("aria-valuemax", String(most));
+    element.setAttribute("aria-valuenow", String(ms));
+    element.setAttribute("aria-valuetext", text);
+    if (place !== null) element.style.left = `${place}px`;
+  };
+
+  const draw = () => {
+    const ratio = devicePixelRatio || 1;
+    const wide = box.clientWidth;
+    const high = box.clientHeight;
+    canvas.width = Math.round(wide * ratio);
+    canvas.height = Math.round(high * ratio);
+    const c = canvas.getContext("2d");
+    c.setTransform(ratio, 0, 0, ratio, 0, 0);
+    const style = getComputedStyle(root);
+    const colour = (key) => style.getPropertyValue("--" + key).trim();
+    const top = 18;
+    const middle = (top + high - 2) / 2;
+    const room = high - 2 - top;
+    const rect = (from, y, width, height, fill) => { c.fillStyle = fill; c.fillRect(from, y, width, height); };
+    if (take.selection) {
+      const [a, b] = take.selection;
+      rect(x(a), 0, x(b) - x(a), high, mix(colour("panel"), colour("accent-text"), 0.14));
+    }
+    const count = Math.max(1, Math.floor(across() / 6));
+    c.lineCap = "round";
+    for (let i = 0; i < count; i++) {
+      const from = Math.floor((i * sound.length) / count);
+      const level = Math.max(...sound.slice(from, Math.max(from + 1, Math.floor(((i + 1) * sound.length) / count))));
+      const long = Math.max(level * room - 4, 0.5);
+      const mid = EDGE + ((i + 0.5) * across()) / count;
+      line(c, [[mid, middle - long / 2], [mid, middle + long / 2]], colour("accent-text"), 4);
+    }
+    // What a fade takes away is dimmed, outside of its shape.
+    const crest = 25;
+    const foot = 2 * middle - crest;
+    for (const [end, long, full] of [[0, take.fadeIn, take.fadeIn], [LENGTH, take.fadeOut, LENGTH - take.fadeOut]]) {
+      if (!long) continue;
+      // Taken out of what is drawn, so that no box of another shade stands on the card.
+      c.globalCompositeOperation = "destination-out";
+      c.fillStyle = "rgb(0 0 0 / 0.7)";
+      for (const [near, far] of [[0, crest], [high, foot]]) {
+        c.beginPath();
+        for (const point of [[x(end), near], [x(full), near], [x(full), far], [x(end), middle]]) c.lineTo(...point);
+        c.fill();
+      }
+      c.globalCompositeOperation = "source-over";
+      line(c, [[x(full), crest], [x(end), middle], [x(full), foot]], colour("quiet"), 1.5);
+    }
+    rect(x(take.cursor) - 0.75, 16, 1.5, high - 16, colour("text"));
+    for (const ms of take.marks) rect(x(ms) - 1, 1, 2, high - 1, colour("text"));
+    for (const ms of take.selection || []) rect(x(ms) - 1, 16, 2, high - 16, colour("accent-text"));
+  };
+
+  function render() {
+    const w = words();
+    const picked = take.selection ? `${w.selected} ${time(take.selection[0])} ${w.to} ${time(take.selection[1])}` : "";
+    box.setAttribute("aria-label", w.waveform);
+    slider(wave, w.waveform, take.cursor, LENGTH, null, [time(take.cursor), picked].filter(Boolean).join(", "));
+    while (marks.length < take.marks.length) mark();
+    marks.forEach((element, i) => {
+      element.hidden = i >= take.marks.length;
+      if (element.hidden) return;
+      element.firstChild.textContent = String(i + 1);
+      element.classList.toggle("on", take.selection?.[0] === take.marks[i]);
+      slider(element, `${w.mark} ${i + 1}`, take.marks[i], LENGTH, x(take.marks[i]));
+    });
+    edges.forEach((element, side) => {
+      element.hidden = !take.selection;
+      if (take.selection) slider(element, side ? w.end : w.start, take.selection[side], LENGTH, x(take.selection[side]));
+    });
+    for (const { element, key, most } of fades) {
+      const long = take[key];
+      slider(element, w[key], long, most(), x(key === "fadeIn" ? long : LENGTH - long));
+    }
+    document.getElementById("wfsay").textContent = picked ? picked[0].toUpperCase() + picked.slice(1) : `${w.cursor} ${time(take.cursor)}`;
+    draw();
+  }
+
+  new ResizeObserver(render).observe(box);
+  new MutationObserver(render).observe(root, { attributes: true, attributeFilter: ["data-theme", "data-mode", "lang"] });
+}
+waveformDemo();
+
 const ids = themeIds();
 document.getElementById("themes").replaceChildren(...ids.map((id) => {
   const button = document.createElement("button");

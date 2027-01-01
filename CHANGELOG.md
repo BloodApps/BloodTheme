@@ -7,6 +7,7 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 ### Added
 
 - A double click on the empty part of the window bar maximizes or restores the window.
+- `controls.waveform`: a sound drawn as a waveform, with a selection, numbered cut marks and fade handles at both ends, for the mouse, the keyboard and screen readers, and `controls.Peaks`, which keeps long sounds quick to draw.
 
 ## [0.2.1] - 2027-01-01
 
