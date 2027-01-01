@@ -7,7 +7,12 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 ### Added
 
 - `controls.knob`: a rotary knob for a value in a range, turned by dragging, the scroll wheel and the keyboard, with fine steps and a double click back to the default.
+- `controls.option_tiles`: one choice from a grid of tiles with a title and two short lines; a tile
+  that does not fit says why and cannot be chosen.
+- `controls.running_card`: something that runs and costs money, with its state, name, a large value, a
+  line, the progress of a start and a button to stop or start it.
 - A double click on the empty part of the window bar maximizes or restores the window.
+- Tabs in the window bar (`controls.window_tab_bar`), each with a name, a state dot and an optional short value, and a button to add one.
 
 ## [0.2.1] - 2027-01-01
 
