@@ -17,6 +17,7 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 - `controls.level_meter`: a level with its held peak and a mark for clipping, as one bar or in blocks.
 - A double click on the empty part of the window bar maximizes or restores the window.
 - Tabs in the window bar (`controls.window_tab_bar`), each with a name, a state dot and an optional short value, and a button to add one.
+- `controls.waveform`: a sound drawn as a waveform, with a selection, numbered cut marks and fade handles at both ends, for the mouse, the keyboard and screen readers, and `controls.Peaks`, which keeps long sounds quick to draw.
 
 ### Changed
 

@@ -1,0 +1,71 @@
+/// The loudness of a sound, ready to be drawn by `controls.waveform` at any zoom.
+namespace controls
+
+// How many values of one level the next level sums up.
+priv const FAN: u64 = 4
+
+/// The largest magnitude of any stretch of a sound. Build it once with `Peaks.of` when the sound is
+/// loaded and keep it: asking it costs about the same for a thousand values and for ten million.
+pub struct Peaks {
+    // The magnitudes, then the largest of each `FAN` of them, and so on up to one level of a few.
+    priv levels: Vec<Vec<f32>>
+}
+
+/// The peaks of `amplitudes`, from -1 to 1, which span the whole sound at an even pace. Only the
+/// magnitude counts. A value past 1 counts as 1, and one that is no number as silence.
+pub fn Peaks.of(amplitudes: [f32]) -> controls.Peaks {
+    let level = Vec.with_capacity<f32>(amplitudes.len())
+    for i in 0..amplitudes.len() {
+        let size = std.f32.abs(amplitudes[i])
+        // No comparison holds for what is no number.
+        level.push(if size <= 1.0 { size } else if size > 1.0 { 1.0 } else { 0.0 })
+    }
+    let levels: Vec<Vec<f32>> = []
+    while level.len() > FAN {
+        let next = Vec.with_capacity<f32>(level.len() / FAN + 1)
+        let at: u64 = 0
+        while at < level.len() {
+            let top: f32 = 0.0
+            for i in at..std.num.min(at + FAN, level.len()) { top = std.f32.max(top, level[i]) }
+            next.push(top)
+            at += FAN
+        }
+        levels.push(std.mem.replace(mut level, move next))
+    }
+    levels.push(move level)
+    controls.Peaks { levels }
+}
+
+/// How many amplitudes the sound has.
+pub fn Peaks.len(p: controls.Peaks) -> u64 { p.levels[0].len() }
+
+/// The largest magnitude of the amplitudes from `from` up to, but without, `to`, from 0 to 1. Past the
+/// end there is nothing, and an empty stretch gives 0.
+pub fn Peaks.max(p: controls.Peaks, from: u64, to: u64) -> f32 { p.scan(from, to).0 }
+
+// `max`, and how many values it looked at: at most `FAN - 1` at each end of each level.
+fn Peaks.scan(p: controls.Peaks, from: u64, to: u64) -> (f32, u64) {
+    let a = from
+    let b = std.num.min(to, p.len())
+    let top: f32 = 0.0
+    let looked: u64 = 0
+    let level: u64 = 0
+    // Takes what does not fill a whole value of the next level, and goes up with the rest.
+    while a < b {
+        let last = level + 1 == p.levels.len()
+        while a < b && (last || a % FAN != 0) {
+            top = std.f32.max(top, p.levels[level][a])
+            a += 1
+            looked += 1
+        }
+        while a < b && b % FAN != 0 {
+            b -= 1
+            top = std.f32.max(top, p.levels[level][b])
+            looked += 1
+        }
+        a /= FAN
+        b /= FAN
+        level += 1
+    }
+    (top, looked)
+}

@@ -1,0 +1,782 @@
+/// A sound drawn as a waveform: a selection, numbered cut marks and fade handles at both ends.
+///
+/// It only draws and says what the user wants. The sound, the selection, the marks and the fades stay
+/// in the app, which tells the control every time what to show. The app builds the `controls.Peaks` of a
+/// sound once, when it loads it:
+///
+/// ```blood
+/// s.peaks = controls.Peaks.of(s.amplitudes)
+/// let sound = controls.Waveform { length_ms: s.length_ms, selection: s.selection, marks: s.marks.clone() }
+/// controls.waveform(mut v, "sound", sound, s.peaks, controls.WaveWords {}, look, width, 240.0) { action =>
+///     .Sound { action }
+/// }
+/// ```
+///
+/// For an overview above a zoomed view, draw a second waveform of the same peaks that shows everything,
+/// outlines the zoomed part with `frame` and has `can_select`, `can_mark` and `can_fade` off: a press or
+/// a drag on it then gives `Point`, and the app moves the zoomed view there.
+namespace controls
+
+/// A stretch of a sound, in milliseconds from its start.
+@derive(Copy, Eq, Show)
+pub struct Span {
+    pub from_ms: u64
+    pub to_ms: u64
+}
+
+/// What the waveform shows.
+pub struct Waveform {
+    /// How long the sound is. 0 means there is none, and the control says so.
+    pub length_ms: u64 = 0
+    /// The part shown, or `None` for all of the sound. A part whose end is not after its start shows all.
+    pub view: Option<controls.Span> = .None
+    /// The selected part.
+    pub selection: Option<controls.Span> = .None
+    /// A part to outline, such as what a zoomed view below shows.
+    pub frame: Option<controls.Span> = .None
+    /// Where the cursor or the play position is.
+    pub cursor_ms: Option<u64> = .None
+    /// Where the sound is cut. They are numbered from 1 in this order.
+    pub marks: Vec<u64> = []
+    /// How long the sound fades in at its start.
+    pub fade_in_ms: u64 = 0
+    /// How long it fades out at its end. Together with `fade_in_ms` it is at most `length_ms`.
+    pub fade_out_ms: u64 = 0
+    /// The colour of the bars as `0xRRGGBB`, such as the colour of a track. `None` is the accent of the
+    /// theme. The app sees to it that a colour of its own stands out from the card.
+    pub colour: Option<u32> = .None
+    /// `false` shows the selection without handles: a drag then points instead of selecting.
+    pub can_select: bool = true
+    /// `false` shows the cut marks, but none can be added, moved or removed.
+    pub can_mark: bool = true
+    /// `false` shows the fades without handles.
+    pub can_fade: bool = true
+}
+
+/// What the user wants. All times are in milliseconds from the start of the sound.
+@derive(Copy, Eq, Show)
+pub enum WaveAction {
+    /// A press without a drag: move the cursor there and drop the selection.
+    Point { ms: u64 },
+    /// Select this part. `from_ms` is never after `to_ms`.
+    Select { from_ms: u64, to_ms: u64 },
+    /// Cut here. The app decides where in `marks` the new one goes, and so its number.
+    AddMark { ms: u64 },
+    /// Move the cut mark at `mark` in `marks`. A drag names the mark by this place from its start to its
+    /// end, so the app must not reorder `marks` while one is dragged, for example to keep them sorted.
+    MoveMark { mark: u64, ms: u64 },
+    /// Remove the cut mark at `mark` in `marks`.
+    RemoveMark { mark: u64 },
+    /// Fade in this long.
+    FadeIn { ms: u64 },
+    /// Fade out this long.
+    FadeOut { ms: u64 },
+}
+
+/// The words of the waveform, for an app in another language.
+pub struct WaveWords {
+    /// The name of the wave itself for a screen reader.
+    pub waveform: str = "Waveform"
+    pub selection_start: str = "Selection start"
+    pub selection_end: str = "Selection end"
+    /// Comes before the number of a cut mark.
+    pub mark: str = "Cut mark"
+    pub fade_in: str = "Fade in"
+    pub fade_out: str = "Fade out"
+    /// Said with the two times of the selection: "selected 0:01.000 to 0:02.000".
+    pub selected: str = "selected"
+    pub to: str = "to"
+    /// The sign between seconds and milliseconds.
+    pub decimal: str = "."
+    /// Shown when there is no sound.
+    pub empty: str = "No sound."
+}
+
+/// The narrowest width the waveform is drawn at, in points.
+pub const WAVEFORM_MIN_WIDTH: f32 = 320.0
+/// The lowest height the waveform is drawn at, in points.
+pub const WAVEFORM_MIN_HEIGHT: f32 = 80.0
+
+// The room a handle needs, and half of it, which the wave keeps free left and right.
+priv const WAVE_ZONE: f32 = 24.0
+priv const WAVE_EDGE: f32 = 12.0
+// Free above and below the wave, inside the card.
+priv const WAVE_VPAD: f32 = 6.0
+// From one bar to the next, how wide a bar is, and the most bars: one canvas takes 256 strokes.
+priv const WAVE_PITCH: f32 = 6.0
+priv const WAVE_BAR: f32 = 4.0
+priv const WAVE_MAX_BARS: u64 = 240
+// A press that moves less than this is no drag.
+priv const WAVE_SLOP: f32 = 3.0
+// A handle this close to where it was taken is still there.
+priv const WAVE_REST: f32 = 0.25
+// The number of a cut mark.
+priv const WAVE_CHIP_HIGH: f32 = 16.0
+priv const WAVE_CHIP_WIDE: f32 = 18.0
+// The part at the bottom that takes an edge of the selection.
+priv const WAVE_GRIP_ZONE: f32 = 28.0
+// How strongly a handle is lit while the mouse is on it. Colours are mixed as light, so a little is a lot.
+priv const WAVE_HOVER: f32 = 0.02
+// See `wave_grab`.
+priv const WAVE_PLACE_UNIT: f32 = 4096.0
+priv const WAVE_SLACK: f32 = 2.0
+
+/// A time as minutes, seconds and milliseconds, with hours when there are any.
+fn wave_time(ms: u64, decimal: str) -> str {
+    let rest = ms % 1000
+    let zeros = if rest < 10 { "00" } else if rest < 100 { "0" } else { "" }
+    "${clock_text(ms)}$decimal$zeros$rest"
+}
+
+/// One bar: which one of the sound it is, where it is drawn and how loud its time is.
+@derive(Copy)
+struct WaveBar {
+    at: u64
+    x: f32
+    level: f32
+}
+
+// How wide the bars of a wave this wide are: wider ones where the bars are far apart.
+fn wave_bar_wide(wide: f32) -> f32 {
+    let pitch = wide / std.f32.max(wave_bar_count(wide).to_f32(), 1.0)
+    std.f32.clamp(pitch * 0.66, WAVE_BAR, 10.0)
+}
+
+fn wave_bar_count(wide: f32) -> u64 {
+    if !(wide >= WAVE_PITCH) { return 0 }
+    std.num.min(std.f32.floor(wide / WAVE_PITCH).to_u64(), WAVE_MAX_BARS)
+}
+
+/// The bars of `view` on a wave `wide` points wide. Bar `at` covers the same time of the sound wherever
+/// the view is, so the shape stays while the view scrolls.
+fn wave_bars(peaks: controls.Peaks, length_ms: u64, view: controls.Span, wide: f32) -> Vec<controls.WaveBar> {
+    let out: Vec<controls.WaveBar> = []
+    let count = wave_bar_count(wide)
+    if count == 0 || length_ms == 0 || view.to_ms <= view.from_ms { return out }
+    let half = wave_bar_wide(wide) / 2.0
+    let from = view.from_ms.to_f64()
+    let span = (view.to_ms - view.from_ms).to_f64()
+    let length = length_ms.to_f64()
+    let step = span / count.to_f64()
+    let values = peaks.len()
+    // Where a time is among the values. The little that is added keeps a rounding error from taking
+    // in the next value.
+    let per_ms = values.to_f64() / length
+    let k = std.f64.floor(from / step + 0.000001).to_u64()
+    loop {
+        let start = k.to_f64() * step
+        if start >= from + span || start >= length { break }
+        let x = ((start + step / 2.0 - from) / span).to_f32() * wide
+        if x >= half && x <= wide - half {
+            let level: f32 = 0.0
+            if values > 0 {
+                let a = std.num.min(std.f64.floor(start * per_ms + 0.000001).to_u64(), values - 1)
+                let b = std.f64.ceil((start + step) * per_ms - 0.000001).to_u64()
+                level = peaks.max(a, std.num.max(b, a + 1))
+            }
+            out.push(controls.WaveBar { at: k, x, level })
+        }
+        k += 1
+    }
+    out
+}
+
+/// The colours of the waveform, as `0xRRGGBB`.
+@derive(Copy)
+struct WaveInk {
+    bar: u32
+    /// The ground of the selection.
+    picked: u32
+    /// The line of a cut mark.
+    mark: u32
+    /// Edges of the selection and of the frame.
+    edge: u32
+    /// The cursor, and the dots of the fades.
+    handle: u32
+    /// Around what has the keyboard.
+    ring: u32
+    chip: u32
+    chip_text: u32
+    /// The number of the mark where the selection starts.
+    chip_on: u32
+    chip_on_text: u32
+}
+
+fn wave_ink(p: theme.Palette, colour: Option<u32>) -> controls.WaveInk {
+    let bar = colour ?? p.accent_text
+    WaveInk {
+        bar
+        picked: wave_blend(p.panel, bar, 0.14)
+        mark: p.text
+        edge: p.accent_text
+        handle: p.text
+        ring: p.text
+        chip: p.raised
+        chip_text: p.text
+        chip_on: p.accent
+        chip_on_text: p.on_accent
+    }
+}
+
+// `a` moved `part` of the way to `b`, as one opaque colour.
+priv fn wave_blend(a: u32, b: u32, part: f32) -> u32 {
+    let out: u32 = 0
+    let shifts: [u32; 3] = [16, 8, 0]
+    for shift in shifts {
+        let (x, y) = (((a >> shift) & 0xff).to_f32(), ((b >> shift) & 0xff).to_f32())
+        out |= std.f32.round(x + (y - x) * part).to_u32() << shift
+    }
+    out
+}
+
+// Between times of the sound and places on the wave.
+@derive(Copy)
+priv struct WaveAxis {
+    from: u64
+    to: u64
+    length: u64
+    wide: f32
+}
+
+priv fn WaveAxis.x(a: WaveAxis, ms: u64) -> f32 {
+    ((ms.to_f64() - a.from.to_f64()) / (a.to - a.from).to_f64()).to_f32() * a.wide
+}
+
+// The time at a place, which stays on the wave and in the sound.
+priv fn WaveAxis.ms(a: WaveAxis, x: f32) -> u64 {
+    let part = (ui.clamp01(x / a.wide)).to_f64()
+    std.num.min(a.from + std.f64.round(part * (a.to - a.from).to_f64()).to_u64(), a.length)
+}
+
+priv fn WaveAxis.shows(a: WaveAxis, ms: u64) -> bool { ms >= a.from && ms <= a.to && ms <= a.length }
+
+// `ms` moved into `low..=high`.
+priv fn wave_within(ms: u64, low: u64, high: u64) -> u64 { std.num.max(std.num.min(ms, high), low) }
+
+priv fn wave_less(ms: u64, by: u64) -> u64 { if ms > by { ms - by } else { 0 } }
+
+// What all parts of one waveform share.
+priv struct WaveStage {
+    axis: WaveAxis
+    ink: controls.WaveInk
+    high: f32
+    // What an arrow key moves by: a hundredth of what is shown.
+    step: u64
+}
+
+/// The waveform of `peaks`, `width` points wide and `height` high, at least `WAVEFORM_MIN_WIDTH` and
+/// `WAVEFORM_MIN_HEIGHT`, as a card. `send` turns what the user wants into a message of the app.
+///
+/// With the mouse: a press on the wave points, a drag selects, a double click adds a cut mark or removes
+/// the one under it, and marks, fade handles and the lower ends of the selection edges can be dragged. A
+/// press on one of these does nothing but give it the keyboard. Where two handles are close, each takes
+/// the mouse on its side of the middle between them.
+///
+/// With the keyboard on the wave, Left and Right move the cursor by a hundredth of what is shown, Home
+/// and End go to the start and the end, Shift with Left or Right selects, Escape drops the selection and
+/// Enter cuts. On an edge of the selection or a cut mark, Left and Right move it, ten times as far with
+/// Shift. On a mark, Enter points at it and Delete or Backspace removes it. On a fade handle, Left and
+/// Right move the handle, and Home and End set the shortest and the longest fade. Handles are moved no
+/// further than what is shown. Space is never taken, so that it stays with the app, for example to play.
+pub fn waveform<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    key: str,
+    m: controls.Waveform,
+    peaks: controls.Peaks,
+    words: controls.WaveWords,
+    look: controls.Look,
+    width: f32,
+    height: f32,
+    send: |controls.WaveAction| -> Msg,
+) {
+    let across = std.f32.max(width, controls.WAVEFORM_MIN_WIDTH)
+    let down = std.f32.max(height, controls.WAVEFORM_MIN_HEIGHT)
+    let rule = look.d.line_width.to_f32()
+    let style = card_style(mut v, look)
+    let inner = across - rule * 2.0
+    v.col(key, ui.Box { w: .Fixed(across), h: .Fixed(down), pad: ui.Insets.all(rule), style }) { mut v =>
+        if m.length_ms == 0 {
+            v.col("empty", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                write_cut(mut v, "text", words.empty, font(look.text, look.d.text_size.body, 1.3), look.p.quiet, inner - WAVE_ZONE)
+            }
+            return
+        }
+        let whole = controls.Span { from_ms: 0, to_ms: m.length_ms }
+        let part = m.view ?? whole
+        let shown = if part.to_ms > part.from_ms { part } else { whole }
+        let high = down - rule * 2.0 - WAVE_VPAD * 2.0
+        let axis = WaveAxis { from: shown.from_ms, to: shown.to_ms, length: m.length_ms, wide: inner - WAVE_ZONE }
+        let stage = WaveStage { axis, ink: wave_ink(look.p, m.colour), high, step: std.num.max((shown.to_ms - shown.from_ms) / 100, 1) }
+        v.col("in", ui.Box { pad: ui.Insets.xy(0.0, WAVE_VPAD) }) { mut v =>
+            v.stack("field", ui.Box { w: .Fixed(inner), h: .Fixed(high) }) { mut v =>
+                wave_ground(mut v, m, peaks, look, stage)
+                wave_area(mut v, m, words, look, stage, send)
+                wave_marks(mut v, m, words, look, stage, send)
+                wave_edges(mut v, m, words, look, stage, send)
+                wave_fade_handles(mut v, m, words, look, stage, send)
+            }
+        }
+    }
+}
+
+// The room the numbers of the cut marks take at the top, and nothing where there are none.
+priv fn wave_numbers(m: controls.Waveform, high: f32) -> f32 {
+    if (m.can_mark || !m.marks.is_empty()) && high >= 56.0 { WAVE_CHIP_HIGH + 2.0 } else { 0.0 }
+}
+
+// Where the lines of the cursor and of the selection edges start, so that none crosses a number.
+priv fn wave_under_numbers(m: controls.Waveform, high: f32) -> f32 { std.f32.max(wave_numbers(m, high) - 2.0, 0.0) }
+
+// The top of the dot of a fade: in the corner, or below the numbers of the cut marks.
+priv fn wave_fade_top(m: controls.Waveform, high: f32) -> f32 { std.f32.max(wave_numbers(m, high), 1.0) }
+
+// What is drawn under everything that can be reached.
+priv fn wave_ground<Msg>(mut v: ui.View<Msg>, m: controls.Waveform, peaks: controls.Peaks, look: controls.Look, stage: WaveStage) {
+    let axis = stage.axis
+    let high = stage.high
+    let top = std.f32.max(wave_numbers(m, high), 2.0)
+    let bottom = high - 2.0
+    for g in wave_grounds(m.selection, controls.Span { from_ms: axis.from, to_ms: axis.to }, axis.length, axis.wide) {
+        if g.picked { wave_fill(mut v, "picked", WAVE_EDGE + g.from, 0.0, g.to - g.from, high, ink(stage.ink.picked)) }
+    }
+    let bars = wave_bars(peaks, axis.length, controls.Span { from_ms: axis.from, to_ms: axis.to }, axis.wide)
+    let thick = wave_bar_wide(axis.wide)
+    let pen = ui.canvas.StrokeStyle { width: thick, ink: ink(stage.ink.bar), caps: ui.CAP_ROUND }
+    let middle = (top + bottom) / 2.0
+    let room = bottom - top
+    v.col("bars", wave_at(WAVE_EDGE, 0.0)) { mut v =>
+        v.canvas("bars", ui.Size { w: axis.wide, h: high }) { mut c, _t =>
+            for bar in bars {
+                // The round ends add the width. At least a dot is left.
+                let long = std.f32.max(bar.level * room - thick, 0.5)
+                c.line(pt(bar.x, middle - long / 2.0), pt(bar.x, middle + long / 2.0), pen)
+            }
+        }
+    }
+    wave_fades(mut v, m, look, stage, middle)
+}
+
+/// A stretch of the wave from `from` to `to` points, and whether the ground there is the selection's.
+@derive(Copy, Eq, Show)
+struct WaveGround {
+    from: f32
+    to: f32
+    picked: bool
+}
+
+/// The grounds of a wave `wide` points wide that shows `view`, from its left to its right.
+fn wave_grounds(selection: Option<controls.Span>, view: controls.Span, length_ms: u64, wide: f32) -> Vec<controls.WaveGround> {
+    let axis = WaveAxis { from: view.from_ms, to: view.to_ms, length: length_ms, wide }
+    if selection is .Some(s) {
+        let (from, to) = (std.num.max(s.from_ms, view.from_ms), std.num.min(std.num.min(s.to_ms, view.to_ms), length_ms))
+        if to > from {
+            let (a, b) = (axis.x(from), axis.x(to))
+            let out: Vec<controls.WaveGround> = []
+            if a > 0.0 { out.push(controls.WaveGround { from: 0.0, to: a, picked: false }) }
+            out.push(controls.WaveGround { from: a, to: b, picked: true })
+            if b < wide { out.push(controls.WaveGround { from: b, to: wide, picked: false }) }
+            return out
+        }
+    }
+    [controls.WaveGround { from: 0.0, to: wide, picked: false }]
+}
+
+// A fade narrows to nothing at its end of the sound: what is outside of that shape is dimmed towards
+// the ground behind it.
+priv fn wave_fades<Msg>(mut v: ui.View<Msg>, m: controls.Waveform, look: controls.Look, stage: WaveStage, middle: f32) {
+    let (fade_in, fade_out) = wave_fade_lengths(m)
+    if fade_in == 0 && fade_out == 0 { return }
+    let axis = stage.axis
+    let high = stage.high
+    let grounds = wave_grounds(m.selection, controls.Span { from_ms: axis.from, to_ms: axis.to }, axis.length, axis.wide)
+    let (panel, picked) = (ui.Color.from_rgb(look.p.panel, 0.7), ui.Color.from_rgb(stage.ink.picked, 0.7))
+    let pen = ui.canvas.StrokeStyle { width: 1.5, ink: ink(look.p.quiet), caps: ui.CAP_ROUND }
+    // From where nothing is left to where all of the sound is.
+    let ramps: [(u64, u64, u64); 2] = [(0, fade_in, fade_in), (axis.length, axis.length - fade_out, fade_out)]
+    // The shape ends in the middle of the dots.
+    let crest = wave_fade_top(m, high) + 7.0
+    let foot = 2.0 * middle - crest
+    v.col("fades", wave_at(WAVE_EDGE, 0.0)) { mut v =>
+        v.canvas("fades", ui.Size { w: axis.wide, h: high }) { mut c, _t =>
+            for g in grounds {
+                c.set_clip(ui.Rect.new(g.from, 0.0, g.to - g.from, high))
+                let shade = if g.picked { picked } else { panel }
+                for (end, full, long) in ramps {
+                    if long == 0 { continue }
+                    let (x, to) = (axis.x(end), axis.x(full))
+                    c.tri_solid(pt(x, 0.0), pt(to, 0.0), pt(to, crest), shade, 0u32)
+                    c.tri_solid(pt(x, 0.0), pt(to, crest), pt(x, middle), shade, 0u32)
+                    c.tri_solid(pt(x, middle), pt(to, foot), pt(to, high), shade, 0u32)
+                    c.tri_solid(pt(x, middle), pt(to, high), pt(x, high), shade, 0u32)
+                }
+            }
+            c.set_clip(ui.Rect.new(0.0, 0.0, axis.wide, high))
+            for (end, full, long) in ramps {
+                if long == 0 { continue }
+                c.line(pt(axis.x(end), middle), pt(axis.x(full), crest), pen)
+                c.line(pt(axis.x(end), middle), pt(axis.x(full), foot), pen)
+            }
+            c.clear_clip()
+        }
+    }
+}
+
+// The two fades, cut so that together they are never longer than the sound.
+priv fn wave_fade_lengths(m: controls.Waveform) -> (u64, u64) {
+    let fade_in = std.num.min(m.fade_in_ms, m.length_ms)
+    (fade_in, std.num.min(m.fade_out_ms, m.length_ms - fade_in))
+}
+
+// The wave itself: the frame and the cursor, and over them a part without a look that takes the mouse
+// and the keyboard.
+priv fn wave_area<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    m: controls.Waveform,
+    words: controls.WaveWords,
+    look: controls.Look,
+    stage: WaveStage,
+    send: |controls.WaveAction| -> Msg,
+) {
+    let axis = stage.axis
+    let high = stage.high
+    let radius = std.f32.min(look.d.corners.small.to_f32(), 8.0)
+    if m.frame is .Some(f) {
+        let (from, to) = (std.num.max(f.from_ms, axis.from), std.num.min(std.num.min(f.to_ms, axis.to), axis.length))
+        if to > from {
+            let style = v.style(ui.Style { border: .Some(ink(stage.ink.edge)), border_w: 2.0, radius })
+            v.col("frame", wave_at(WAVE_EDGE + axis.x(from), 0.0)) { mut v =>
+                v.rect("line", ui.Box { w: .Fixed(std.f32.max(axis.x(to) - axis.x(from), 4.0)), h: .Fixed(high), style })
+                v.decorative()
+            }
+        }
+    }
+    if m.cursor_ms is .Some(ms) && axis.shows(ms) {
+        let x = WAVE_EDGE + axis.x(ms)
+        let under = wave_under_numbers(m, high)
+        wave_fill(mut v, "cursor", x - 0.75, under, 1.5, high - under, ink(stage.ink.handle))
+        wave_dot(mut v, "cursor_end", x - 3.5, high - 7.0, 7.0, ink(stage.ink.handle), 0.0, ink(stage.ink.handle))
+    }
+    let at = std.num.min(m.cursor_ms ?? axis.from, axis.length)
+    let style = v.style(wave_reach_style(stage, radius, ui.Color.clear()))
+    let said = wave_time(at, words.decimal)
+    if m.selection is .Some(s) {
+        said = "$said, ${words.selected} ${wave_time(s.from_ms, words.decimal)} ${words.to} ${wave_time(s.to_ms, words.decimal)}"
+    }
+    let (can_select, can_mark) = (m.can_select, m.can_mark)
+    v.col("at_wave", wave_at(WAVE_EDGE, 0.0)) { mut v =>
+        // No `on_click`: it would take Space, which belongs to the app.
+        v.rect("wave", ui.Box { w: .Fixed(axis.wide), h: .Fixed(high), style })
+        v.describe_label(words.waveform)
+        v.describe_range(at.to_f32() / 1000.0, 0.0, axis.length.to_f32() / 1000.0, true, true)
+        v.describe(0u8, said)
+        v.on_drag(|e: ui.DragEvent| -> Option<Msg> {
+            if !(e.kind is .Move | .End) { return .None }
+            let start = axis.ms(e.start_x - e.rect.x)
+            if std.f32.abs(e.x - e.start_x) < WAVE_SLOP {
+                return if e.kind is .End { .Some(send(.Point { ms: start })) } else { .None }
+            }
+            let now = axis.ms(e.x - e.rect.x)
+            if !can_select { return .Some(send(.Point { ms: now })) }
+            .Some(send(.Select { from_ms: std.num.min(start, now), to_ms: std.num.max(start, now) }))
+        })
+        if can_mark {
+            v.on_input(|move e: ui.InputEvent| -> ui.Reply<Msg> {
+                if e.kind is .Down { button, clicks } && button is .Left && clicks == 2 {
+                    return .Send(send(.AddMark { ms: axis.ms(e.x) }))
+                }
+                .Pass
+            })
+            v.on_key(.Enter, ui.Mods {}, send(.AddMark { ms: at }))
+        }
+        v.on_key(.Left, ui.Mods {}, send(.Point { ms: wave_less(at, stage.step) }))
+        v.on_key(.Right, ui.Mods {}, send(.Point { ms: std.num.min(at + stage.step, axis.length) }))
+        v.on_key(.Home, ui.Mods {}, send(.Point { ms: 0 }))
+        v.on_key(.End, ui.Mods {}, send(.Point { ms: axis.length }))
+        // Without a selection, Escape stays with the app, for example to close a dialog.
+        if m.selection is .Some(_) { v.on_key(.Escape, ui.Mods {}, send(.Point { ms: at })) }
+        if can_select {
+            let s = m.selection ?? controls.Span { from_ms: at, to_ms: at }
+            let shift = ui.Mods { shift: true }
+            let from = wave_less(s.from_ms, stage.step)
+            if from < s.to_ms { v.on_key(.Left, shift, send(.Select { from_ms: from, to_ms: s.to_ms })) }
+            let to = std.num.min(s.to_ms + stage.step, axis.length)
+            if s.from_ms < to { v.on_key(.Right, shift, send(.Select { from_ms: s.from_ms, to_ms: to })) }
+        }
+    }
+}
+
+// The cut marks: a line with its number, and around it the part that is dragged.
+priv fn wave_marks<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    m: controls.Waveform,
+    words: controls.WaveWords,
+    look: controls.Look,
+    stage: WaveStage,
+    send: |controls.WaveAction| -> Msg,
+) {
+    let axis = stage.axis
+    let high = stage.high
+    let digits = font(look.strong, look.d.text_size.small, 1.0)
+    let radius = std.f32.min(look.d.corners.small.to_f32(), WAVE_CHIP_HIGH / 2.0)
+    for i in 0..m.marks.len() {
+        let ms = m.marks[i]
+        if !axis.shows(ms) { continue }
+        let x = axis.x(ms)
+        if m.can_mark {
+            let zone = high - WAVE_SLACK
+            let style = wave_reach_style(stage, radius, ui.Color.from_rgb(look.p.text, WAVE_HOVER))
+            let name = "${words.mark} ${i + 1}"
+            let (left, right) = wave_zone(x, .None, axis.wide)
+            v.col("mark$i", wave_at(WAVE_EDGE + left, 0.0)) { mut v =>
+                wave_grab(mut v, x, right - left, zone, style)
+                v.describe_label(name)
+                wave_describe_time(mut v, ms, axis.length, words)
+                v.on_drag(|e: ui.DragEvent| -> Option<Msg> {
+                    let .Some(place) = wave_dragged(e, zone, x) else { return .None }
+                    let now = axis.ms(place)
+                    if now == ms { .None } else { .Some(send(.MoveMark { mark: i, ms: now })) }
+                })
+                v.on_key(.Enter, ui.Mods {}, send(.Point { ms }))
+                v.on_input(|move e: ui.InputEvent| -> ui.Reply<Msg> {
+                    if e.kind is .Down { button, clicks } && button is .Left && clicks == 2 {
+                        return .Send(send(.RemoveMark { mark: i }))
+                    }
+                    .Pass
+                })
+                let last = std.num.min(axis.to, axis.length)
+                let keys: [(ui.KeyIn, bool, u64); 4] = [
+                    (.Left, false, wave_within(wave_less(ms, stage.step), axis.from, last)),
+                    (.Right, false, wave_within(ms + stage.step, axis.from, last)),
+                    (.Left, true, wave_within(wave_less(ms, stage.step * 10), axis.from, last)),
+                    (.Right, true, wave_within(ms + stage.step * 10, axis.from, last)),
+                ]
+                for (key, shift, to) in keys {
+                    v.on_key(key, ui.Mods { shift }, send(.MoveMark { mark: i, ms: to }))
+                }
+                v.on_key(.Delete, ui.Mods {}, send(.RemoveMark { mark: i }))
+                v.on_key(.Backspace, ui.Mods {}, send(.RemoveMark { mark: i }))
+            }
+        }
+        wave_fill(mut v, "mark_line$i", WAVE_EDGE + x - 1.0, 1.0, 2.0, high - 1.0, ink(stage.ink.mark))
+        let on = m.selection is .Some(s) && s.from_ms == ms
+        let number = "${i + 1}"
+        let wide = std.f32.min(std.f32.max(std.f32.ceil(v.measure_text(number, digits)) + 8.0, WAVE_CHIP_WIDE), WAVE_ZONE)
+        let chip = v.style(ui.Style { bg: .Some(ink(if on { stage.ink.chip_on } else { stage.ink.chip })), radius })
+        let words_colour = ink(if on { stage.ink.chip_on_text } else { stage.ink.chip_text })
+        v.col("mark_number$i", wave_at(WAVE_EDGE + x - wide / 2.0, 0.0)) { mut v =>
+            v.row("chip", ui.Box { w: .Fixed(wide), h: .Fixed(WAVE_CHIP_HIGH), align: .Center, justify: .Center, style: chip }) { mut v =>
+                v.decorative()
+                v.text("number", number, v.style(ui.Style { font: digits, color: .Some(words_colour) }))
+            }
+        }
+    }
+}
+
+// The selection `s` with its start or its end moved to `ms`.
+priv fn wave_edge_to(s: controls.Span, start: bool, ms: u64) -> controls.WaveAction {
+    if start { .Select { from_ms: ms, to_ms: s.to_ms } } else { .Select { from_ms: s.from_ms, to_ms: ms } }
+}
+
+// The two edges of the selection. Each is dragged at its lower end, which leaves the rest of the line to
+// a cut mark at the same time.
+priv fn wave_edges<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    m: controls.Waveform,
+    words: controls.WaveWords,
+    look: controls.Look,
+    stage: WaveStage,
+    send: |controls.WaveAction| -> Msg,
+) {
+    let .Some(s) = m.selection else { return }
+    if s.to_ms <= s.from_ms { return }
+    let axis = stage.axis
+    let high = stage.high
+    let radius = std.f32.min(look.d.corners.small.to_f32(), 8.0)
+    // Each with where it may go, which is no further than what is shown.
+    let last = std.num.min(axis.to, axis.length)
+    let edges: [(bool, u64, u64, u64); 2] = [
+        (true, s.from_ms, axis.from, std.num.min(wave_less(s.to_ms, 1), last)),
+        (false, s.to_ms, std.num.max(s.from_ms + 1, axis.from), last),
+    ]
+    for (start, ms, low, most) in edges {
+        if !axis.shows(ms) { continue }
+        let x = axis.x(ms)
+        let key = if start { "start" } else { "end" }
+        if m.can_select {
+            let zone = WAVE_GRIP_ZONE
+            let style = wave_reach_style(stage, radius, ui.Color.from_rgb(look.p.text, WAVE_HOVER))
+            let other = if start { s.to_ms } else { s.from_ms }
+            let near: Option<(f32, bool)> = if axis.shows(other) { .Some((axis.x(other), start)) } else { .None }
+            let (from, to) = wave_zone(x, near, axis.wide)
+            v.col(key, wave_at(WAVE_EDGE + from, high - zone - WAVE_SLACK)) { mut v =>
+                wave_grab(mut v, x, to - from, zone, style)
+                v.describe_label(if start { words.selection_start } else { words.selection_end })
+                wave_describe_time(mut v, ms, axis.length, words)
+                v.on_drag(|e: ui.DragEvent| -> Option<Msg> {
+                    let .Some(place) = wave_dragged(e, zone, x) else { return .None }
+                    let now = wave_within(axis.ms(place), low, most)
+                    if now == ms { .None } else { .Some(send(wave_edge_to(s, start, now))) }
+                })
+                let keys: [(ui.KeyIn, bool, u64); 4] = [
+                    (.Left, false, wave_less(ms, stage.step)),
+                    (.Right, false, ms + stage.step),
+                    (.Left, true, wave_less(ms, stage.step * 10)),
+                    (.Right, true, ms + stage.step * 10),
+                ]
+                for (key, shift, to) in keys {
+                    v.on_key(key, ui.Mods { shift }, send(wave_edge_to(s, start, wave_within(to, low, most))))
+                }
+            }
+        }
+        let under = wave_under_numbers(m, high)
+        wave_fill(mut v, if start { "start_line" } else { "end_line" }, WAVE_EDGE + x - 1.0, under, 2.0, high - under, ink(stage.ink.edge))
+        if m.can_select {
+            wave_dot(mut v, if start { "start_grip" } else { "end_grip" }, WAVE_EDGE + x - 5.0, high - 22.0, 10.0, ink(stage.ink.edge), 20.0, ink(look.p.panel))
+        }
+    }
+}
+
+priv fn wave_fade_to(opens: bool, ms: u64) -> controls.WaveAction {
+    if opens { .FadeIn { ms } } else { .FadeOut { ms } }
+}
+
+// The dots in the top corners that set how long the sound fades.
+priv fn wave_fade_handles<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    m: controls.Waveform,
+    words: controls.WaveWords,
+    look: controls.Look,
+    stage: WaveStage,
+    send: |controls.WaveAction| -> Msg,
+) {
+    if !m.can_fade { return }
+    let axis = stage.axis
+    let radius = std.f32.min(look.d.corners.small.to_f32(), 8.0)
+    let (fade_in, fade_out) = wave_fade_lengths(m)
+    // A handle that cannot move lies under the other one, which then is on the same spot.
+    let order: [bool; 2] = if fade_in == axis.length { [false, true] } else { [true, false] }
+    for opens in order {
+        let long = if opens { fade_in } else { fade_out }
+        // Where the fade ends, and how long it can be.
+        let ms = if opens { long } else { axis.length - long }
+        let most = axis.length - (if opens { fade_out } else { fade_in })
+        if !axis.shows(ms) { continue }
+        let x = axis.x(ms)
+        let zone = std.f32.min(WAVE_ZONE, stage.high / 2.0)
+        // The part that takes the mouse has the dot in its middle, and stays inside the wave.
+        let top = wave_fade_top(m, stage.high)
+        let y = std.f32.max(top + 7.0 - zone / 2.0, 0.0)
+        let style = wave_reach_style(stage, radius, ui.Color.from_rgb(look.p.text, WAVE_HOVER))
+        // The fades whose handle is in what is shown.
+        let shortest = if opens { axis.from } else { wave_less(axis.length, axis.to) }
+        let longest = std.num.min(most, if opens { axis.to } else { wave_less(axis.length, axis.from) })
+        // Where both can move, they share the ground between them.
+        let other = if opens { axis.length - fade_out } else { fade_in }
+        let both = fade_in < axis.length && fade_out < axis.length && axis.shows(other)
+        let near: Option<(f32, bool)> = if both { .Some((axis.x(other), opens)) } else { .None }
+        let (from, to) = wave_zone(x, near, axis.wide)
+        v.col(if opens { "fade_in" } else { "fade_out" }, wave_at(WAVE_EDGE + from, y)) { mut v =>
+            wave_grab(mut v, x, to - from, zone, style)
+            v.describe_label(if opens { words.fade_in } else { words.fade_out })
+            wave_describe_time(mut v, long, most, words)
+            v.on_drag(|e: ui.DragEvent| -> Option<Msg> {
+                let .Some(place) = wave_dragged(e, zone, x) else { return .None }
+                let at = axis.ms(place)
+                let now = std.num.min(if opens { at } else { wave_less(axis.length, at) }, most)
+                if now == long { .None } else { .Some(send(wave_fade_to(opens, now))) }
+            })
+            // The arrows move the handle the way they point, so at the end Left makes the fade longer.
+            let keys: [(ui.KeyIn, bool, u64); 4] = [(.Left, false, 1), (.Right, false, 1), (.Left, true, 10), (.Right, true, 10)]
+            for (key, shift, steps) in keys {
+                let by = stage.step * steps
+                let longer = (key == .Right) == opens
+                let to = wave_within(if longer { long + by } else { wave_less(long, by) }, shortest, longest)
+                v.on_key(key, ui.Mods { shift }, send(wave_fade_to(opens, to)))
+            }
+            v.on_key(.Home, ui.Mods {}, send(wave_fade_to(opens, shortest)))
+            v.on_key(.End, ui.Mods {}, send(wave_fade_to(opens, longest)))
+        }
+        let middle = std.f32.clamp(x, 6.0, axis.wide - 6.0)
+        wave_dot(mut v, if opens { "fade_in_dot" } else { "fade_out_dot" }, WAVE_EDGE + middle - 7.0, top, 14.0, ink(stage.ink.handle), 14.0, ink(look.p.panel))
+    }
+}
+
+priv fn wave_describe_time<Msg>(mut v: ui.View<Msg>, ms: u64, most: u64, words: controls.WaveWords) {
+    v.describe_range(ms.to_f32() / 1000.0, 0.0, most.to_f32() / 1000.0, true, true)
+    v.describe(0u8, wave_time(ms, words.decimal))
+}
+
+// The look of a part that takes the mouse and the keyboard. Its edge is the sign that it has the
+// keyboard.
+priv fn wave_reach_style(stage: WaveStage, radius: f32, over: ui.Color) -> ui.Style {
+    let clear = ui.Color.clear()
+    ui.Style {
+        bg: .Some(clear)
+        hover_bg: .Some(over)
+        pressed_bg: .Some(over)
+        border_w: 2.0
+        border: .Some(clear)
+        pressed_border: .Some(ink(stage.ink.ring))
+        radius
+        pad: ui.Insets.zero()
+    }
+}
+
+// A box that puts what is in it `x` points from the left and `y` from the top of the field.
+priv fn wave_at(x: f32, y: f32) -> ui.Box {
+    ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: x, top: y, right: 0.0, bottom: 0.0 } }
+}
+
+// The stretch of the wave that takes the mouse for a handle at `x`, `WAVE_ZONE` wide. `near` is where a
+// neighbour is and whether it is to the right: two handles closer than that split at the middle between
+// them, and neither goes past the ends of the field.
+priv fn wave_zone(x: f32, near: Option<(f32, bool)>, wide: f32) -> (f32, f32) {
+    let from = x - WAVE_EDGE
+    let to = x + WAVE_EDGE
+    if near is .Some((other, after)) && std.f32.abs(other - x) < WAVE_ZONE {
+        let middle = (x + other) / 2.0
+        from = if after { middle - WAVE_ZONE } else { middle }
+        to = from + WAVE_ZONE
+    }
+    (std.f32.max(from, -WAVE_EDGE), std.f32.min(to, wide + WAVE_EDGE))
+}
+
+// A handle that is dragged, `wide` points wide, for what stands at `x` of the wave. The caller puts it into
+// a `wave_at` and says right after it what it does.
+//
+// A drag only knows where the handle was when it was taken, not where the wave is, and the control keeps
+// nothing between two events. So the handle is taller by a four thousandth of its place, too little to
+// see, and `wave_dragged` reads the place back from its height.
+priv fn wave_grab<Msg>(mut v: ui.View<Msg>, x: f32, wide: f32, high: f32, style: ui.Style) {
+    v.rect("grab", ui.Box { w: .Fixed(wide), h: .Fixed(high + x / WAVE_PLACE_UNIT), style: v.style(style) })
+}
+
+// Where on the wave the handle of `high`, which now stands at `now`, is dragged to, or `None` while there
+// is nothing to do. A press that shakes is no drag, and a handle that comes back returns to where it was
+// taken.
+priv fn wave_dragged(e: ui.DragEvent, high: f32, now: f32) -> Option<f32> {
+    if !(e.kind is .Move | .End) { return .None }
+    let taken = (e.rect.h - high) * WAVE_PLACE_UNIT
+    if std.f32.abs(e.dx) >= WAVE_SLOP { return .Some(taken + e.dx) }
+    // Only a move brings a handle back: a release inside the slop is a press, even where the view has
+    // scrolled meanwhile and the handle stands elsewhere.
+    if e.kind is .End || std.f32.abs(now - taken) < WAVE_REST { .None } else { .Some(taken) }
+}
+
+// A filled stretch that is only there to be seen.
+priv fn wave_fill<Msg>(mut v: ui.View<Msg>, key: str, x: f32, y: f32, wide: f32, high: f32, colour: ui.Color) {
+    v.col(key, wave_at(x, y)) { mut v =>
+        v.rect("fill", ui.Box { w: .Fixed(wide), h: .Fixed(high), style: v.style(ui.Style { bg: .Some(colour) }) })
+        v.decorative()
+    }
+}
+
+// A round dot, or a capsule `high` points long, with an edge that sets it off from the bars.
+priv fn wave_dot<Msg>(mut v: ui.View<Msg>, key: str, x: f32, y: f32, wide: f32, colour: ui.Color, high: f32, edge: ui.Color) {
+    let long = if high > 0.0 { high } else { wide }
+    let style = v.style(ui.Style { bg: .Some(colour), corners: .Capsule, border: .Some(edge), border_w: 2.0 })
+    v.col(key, wave_at(x, y)) { mut v =>
+        v.rect("dot", ui.Box { w: .Fixed(wide), h: .Fixed(long), style })
+        v.decorative()
+    }
+}

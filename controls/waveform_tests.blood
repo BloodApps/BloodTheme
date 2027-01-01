@@ -1,0 +1,897 @@
+/// The waveform as it is used, without a window: keys and a mouse from the test.
+namespace controls
+
+/// `count` amplitudes that go up and down without a pattern a pyramid could hide a mistake behind.
+priv fn wave_noise(count: u64) -> Vec<f32> {
+    let out: Vec<f32> = []
+    for i in 0..count {
+        let level = (i.wrapping_mul(7919) % 1000).to_f32() / 1000.0
+        out.push(if i % 2 == 0 { level } else { 0.0 - level })
+    }
+    out
+}
+
+/// The largest magnitude from `from` to `to`, counted one by one.
+priv fn wave_counted(values: [f32], from: u64, to: u64) -> f32 {
+    let top: f32 = 0.0
+    for i in from..to { top = std.f32.max(top, std.f32.abs(values[i])) }
+    top
+}
+
+test "the peaks give the largest magnitude of any stretch" {
+    let values = wave_noise(1003)
+    let peaks = controls.Peaks.of(values)
+    assert peaks.len() == 1003
+    let starts: [u64; 9] = [0, 1, 3, 4, 5, 63, 64, 500, 1002]
+    let lengths: [u64; 9] = [1, 2, 3, 4, 5, 17, 64, 257, 1003]
+    for from in starts {
+        for length in lengths {
+            let to = std.num.min(from + length, 1003)
+            assert peaks.max(from, to) == wave_counted(values, from, to)
+        }
+    }
+}
+
+test "the peaks of nothing are silence" {
+    let none: Vec<f32> = []
+    let empty = controls.Peaks.of(none)
+    assert empty.len() == 0
+    assert empty.max(0, 10) == 0.0
+    let peaks = controls.Peaks.of(wave_noise(100))
+    assert peaks.max(50, 50) == 0.0
+    assert peaks.max(60, 50) == 0.0
+    assert peaks.max(100, 200) == 0.0
+    // Past the end is cut off there.
+    assert peaks.max(0, 1000) == peaks.max(0, 100)
+}
+
+test "a value that is no amplitude counts as silence or as full" {
+    let zero: f32 = 0.0
+    let values: Vec<f32> = [zero / zero, 0.0 - 3.0, 1.0 / zero, 0.25]
+    let peaks = controls.Peaks.of(values)
+    assert peaks.max(0, 1) == 0.0
+    assert peaks.max(1, 2) == 1.0
+    assert peaks.max(2, 3) == 1.0
+    assert peaks.max(3, 4) == 0.25
+}
+
+test "a long sound is asked about with only a few values, at any zoom" {
+    let values = wave_noise(300_000)
+    let peaks = controls.Peaks.of(values)
+    let stretches: [(u64, u64); 6] = [(0, 300_000), (1, 299_999), (7, 12), (1023, 1025), (3, 262_147), (150_000, 150_001)]
+    for (from, to) in stretches {
+        let (top, looked) = peaks.scan(from, to)
+        assert top == wave_counted(values, from, to)
+        // Ten levels of four: at most three at each end of each level.
+        assert looked <= 60
+    }
+}
+
+test "times have milliseconds, and hours when there are any" {
+    assert wave_time(0, ".") == "0:00.000"
+    assert wave_time(12_345, ".") == "0:12.345"
+    assert wave_time(83_007, ",") == "1:23,007"
+    assert wave_time(3_723_040, ".") == "1:02:03.040"
+}
+
+test "there are never more bars than one canvas takes" {
+    let peaks = controls.Peaks.of(wave_noise(5000))
+    let widths: [f32; 5] = [294.0, 900.0, 1440.0, 4000.0, 100_000.0]
+    let views: [(u64, u64); 3] = [(0, 60_000), (1234, 1300), (59_000, 60_000)]
+    for wide in widths {
+        for (from, to) in views {
+            let bars = wave_bars(peaks, 60_000, controls.Span { from_ms: from, to_ms: to }, wide)
+            assert bars.len() > 0 && bars.len() <= 241
+            for bar in bars { assert bar.x >= 0.0 && bar.x <= wide }
+        }
+    }
+    // About six points from one bar to the next.
+    let bars = wave_bars(peaks, 60_000, controls.Span { from_ms: 0, to_ms: 60_000 }, 900.0)
+    assert bars.len() == 150
+}
+
+test "a bar keeps its height while the view scrolls" {
+    let peaks = controls.Peaks.of(wave_noise(5000))
+    let first = wave_bars(peaks, 60_000, controls.Span { from_ms: 1000, to_ms: 7000 }, 600.0)
+    let later = wave_bars(peaks, 60_000, controls.Span { from_ms: 1137, to_ms: 7137 }, 600.0)
+    let same: u64 = 0
+    for a in first {
+        for b in later {
+            if a.at == b.at {
+                assert a.level == b.level
+                // 137 ms of 6000 ms on 600 points.
+                assert std.f32.abs(a.x - b.x - 13.7) < 0.01
+                same += 1
+            }
+        }
+    }
+    assert same > 90
+}
+
+test "the bars show the loudest of their time, and nothing outside the sound" {
+    let values: Vec<f32> = []
+    for i in 0..1000u64 { values.push(if i == 505 { 0.9 } else { 0.0 }) }
+    let peaks = controls.Peaks.of(values)
+    // 1000 values for 10 seconds: value 505 is at 5.05 s. A bar is 60 ms here.
+    let bars = wave_bars(peaks, 10_000, controls.Span { from_ms: 0, to_ms: 6000 }, 600.0)
+    for bar in bars {
+        let from = bar.at * 60
+        assert bar.level == (if from <= 5050 && 5050 < from + 60 { 0.9 } else { 0.0 })
+    }
+    // Closer than the values are apart, every bar still has one.
+    let close = wave_bars(peaks, 10_000, controls.Span { from_ms: 5050, to_ms: 5060 }, 600.0)
+    assert close.len() == 100
+    for bar in close { assert bar.level == 0.9 }
+    // A view past the end has bars only for the sound.
+    let end = wave_bars(peaks, 10_000, controls.Span { from_ms: 9000, to_ms: 12_000 }, 600.0)
+    assert !end.is_empty()
+    for bar in end { assert bar.x <= 201.0 }
+}
+
+@derive(Copy)
+priv enum WaveMsg { Do { action: controls.WaveAction } }
+
+/// An app with one waveform: it does what the control asks for, as a real one would.
+priv struct WaveDesk {
+    m: controls.Waveform
+    peaks: controls.Peaks = controls.Peaks.of(wave_noise(1000))
+    look: controls.Look = controls.Look.of(theme.find("vein"), false)
+    words: controls.WaveWords = controls.WaveWords {}
+    got: Vec<controls.WaveAction> = []
+    wide: f32 = 1026.0
+    high: f32 = 200.0
+}
+
+priv fn wave_draw(s: WaveDesk, mut v: ui.View<WaveMsg>) {
+    controls.waveform(mut v, "wave", s.m, s.peaks, s.words, s.look, s.wide, s.high) { action => .Do { action } }
+}
+
+priv fn wave_on(mut s: WaveDesk, move msg: WaveMsg, move cmds: ui.Cmds<WaveMsg>) -> ui.Cmds<WaveMsg> {
+    match move msg {
+        .Do { action } => {
+            s.got.push(action)
+            match action {
+                .Point { ms } => {
+                    s.m.cursor_ms = .Some(ms)
+                    s.m.selection = .None
+                }
+                .Select { from_ms, to_ms } => s.m.selection = .Some(controls.Span { from_ms, to_ms })
+                .AddMark { ms } => s.m.marks.push(ms)
+                .MoveMark { mark, ms } => s.m.marks[mark] = ms
+                .RemoveMark { mark } => {
+                    let left: Vec<u64> = []
+                    for i in 0..s.m.marks.len() { if i != mark { left.push(s.m.marks[i]) } }
+                    s.m.marks = left
+                }
+                .FadeIn { ms } => s.m.fade_in_ms = ms
+                .FadeOut { ms } => s.m.fade_out_ms = ms
+            }
+        }
+    }
+    move cmds
+}
+
+priv struct WaveScreen {
+    w: ui.Scene<WaveMsg>
+    sh: ui.FakeShell
+}
+
+priv fn wave_show(s: WaveDesk) -> WaveScreen {
+    let c = WaveScreen { w: ui.Scene.open<WaveMsg>(1024, s.wide, s.high + 20.0), sh: ui.FakeShell {} }
+    c.turn(s)
+    c
+}
+
+priv fn WaveScreen.turn(mut c: WaveScreen, s: WaveDesk) {
+    for _i in 0..3u64 {
+        c.w.invalidate()
+        let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, wave_draw)
+    }
+}
+
+priv fn WaveScreen.send(mut c: WaveScreen, mut s: WaveDesk, move ev: ui.Input) {
+    c.w.input_with(mut s, ev, wave_draw, wave_on)
+    c.turn(s)
+}
+
+priv fn WaveScreen.key(mut c: WaveScreen, mut s: WaveDesk, move key: ui.KeyIn) { c.send(mut s, .Key { key }) }
+
+priv fn WaveScreen.shift(mut c: WaveScreen, mut s: WaveDesk, move key: ui.KeyIn) { c.send(mut s, .Key { key, mods: ui.Mods { shift: true } }) }
+
+priv fn WaveScreen.click(mut c: WaveScreen, mut s: WaveDesk, x: f32, y: f32) {
+    c.send(mut s, .Move { x, y })
+    c.send(mut s, .Down { x, y })
+    c.send(mut s, .Up { x, y })
+}
+
+/// Presses at `x`, moves to `to` in a few steps and lets go.
+priv fn WaveScreen.drag(mut c: WaveScreen, mut s: WaveDesk, x: f32, y: f32, to: f32) {
+    c.send(mut s, .Move { x, y })
+    c.send(mut s, .Down { x, y })
+    for i in 1..=4u64 { c.send(mut s, .Move { x: x + (to - x) * i.to_f32() / 4.0, y }) }
+    c.send(mut s, .Up { x: to, y })
+}
+
+/// What a screen reader says on the part that has the keyboard.
+priv fn WaveScreen.said(c: WaveScreen) -> str { c.w.a11y.speak(c.w.focused()) }
+
+/// Presses Tab until the part whose name starts with `name` has the keyboard, and gives its place.
+priv fn WaveScreen.reach(mut c: WaveScreen, mut s: WaveDesk, name: str) -> ui.Rect {
+    for _i in 0..40u64 {
+        c.key(mut s, .Tab)
+        if c.said().starts_with(name) { break }
+    }
+    assert c.said().starts_with(name)
+    let .Some(r) = c.w.rect_of(c.w.focused()) else { assert false; return ui.Rect.zero() }
+    r
+}
+
+/// What a screen reader says on every part that Tab reaches.
+priv fn wave_stops(move s: WaveDesk) -> Vec<str> {
+    let c = wave_show(s)
+    let seen: Vec<ui.Id> = []
+    let said: Vec<str> = []
+    for _i in 0..30u64 {
+        c.key(mut s, .Tab)
+        let id = c.w.focused()
+        if c.w.rect_of(id) is .Some(_) && !wave_known(seen, id) {
+            seen.push(id)
+            said.push(c.said())
+        }
+    }
+    said
+}
+
+priv fn wave_known(ids: Vec<ui.Id>, id: ui.Id) -> bool {
+    for other in ids { if other == id { return true } }
+    false
+}
+
+/// A sound of 10 seconds on a wave 1000 points wide: a point is 10 ms.
+priv fn wave_song() -> WaveDesk { WaveDesk { m: controls.Waveform { length_ms: 10_000 } } }
+
+/// The wave, and where on it a time is.
+priv fn WaveScreen.wave(mut c: WaveScreen, mut s: WaveDesk) -> ui.Rect {
+    let name = s.words.waveform.clone()
+    let r = c.reach(mut s, name)
+    assert std.f32.abs(r.w - 1000.0) < 0.01
+    s.got.clear()
+    r
+}
+
+priv fn wave_about(ms: u64, wanted: u64) -> bool { ms + 3 >= wanted && ms <= wanted + 3 }
+
+priv fn wave_middle(r: ui.Rect) -> (f32, f32) { (r.x + r.w / 2.0, r.y + r.h / 2.0) }
+
+priv fn wave_last(s: WaveDesk) -> controls.WaveAction {
+    assert !s.got.is_empty()
+    s.got[s.got.len() - 1]
+}
+
+test "a press on the wave points at that time" {
+    let s = wave_song()
+    let c = wave_show(s)
+    let r = c.wave(mut s)
+    c.click(mut s, r.x + 250.0, r.y + r.h / 2.0)
+    assert s.got.len() == 1
+    let .Point { ms } = s.got[0] else { assert false; return }
+    assert wave_about(ms, 2500)
+}
+
+test "a press that hardly moves is still a press" {
+    let s = wave_song()
+    let c = wave_show(s)
+    let r = c.wave(mut s)
+    c.drag(mut s, r.x + 400.0, r.y + r.h / 2.0, r.x + 401.0)
+    assert s.got.len() == 1 && s.got[0] is .Point { ms: _ }
+}
+
+test "a drag over the wave selects, from the earlier time to the later" {
+    let s = wave_song()
+    let c = wave_show(s)
+    let r = c.wave(mut s)
+    let y = r.y + r.h / 2.0
+    c.drag(mut s, r.x + 700.0, y, r.x + 300.0)
+    let .Select { from_ms, to_ms } = wave_last(s) else { assert false; return }
+    assert wave_about(from_ms, 3000) && wave_about(to_ms, 7000)
+    for a in s.got { assert a is .Select { from_ms: _, to_ms: _ } }
+    // Past the end of the wave is the end of the sound.
+    s.m.selection = .None
+    c.turn(s)
+    s.got.clear()
+    c.drag(mut s, r.x + 100.0, y, r.x + r.w + 400.0)
+    let .Select { from_ms: a, to_ms: b } = wave_last(s) else { assert false; return }
+    assert wave_about(a, 1000) && b == 10_000
+}
+
+test "a double click on the wave adds a cut mark there" {
+    let s = wave_song()
+    let c = wave_show(s)
+    let r = c.wave(mut s)
+    let y = r.y + r.h / 2.0
+    c.click(mut s, r.x + 420.0, y)
+    c.click(mut s, r.x + 420.0, y)
+    assert s.m.marks.len() == 1 && wave_about(s.m.marks[0], 4200)
+}
+
+/// A song with two cut marks.
+priv fn wave_cut_song() -> WaveDesk {
+    let s = wave_song()
+    s.m.marks = [2000, 5000]
+    s
+}
+
+test "a double click on a cut mark removes it" {
+    let s = wave_cut_song()
+    let c = wave_show(s)
+    let (x, y) = wave_middle(c.reach(mut s, "Cut mark 2"))
+    s.got.clear()
+    c.click(mut s, x, y)
+    c.click(mut s, x, y)
+    assert wave_last(s) == controls.WaveAction.RemoveMark { mark: 1 }
+    for a in s.got { assert !(a is .AddMark { ms: _ }) }
+    assert s.m.marks.len() == 1
+}
+
+test "a cut mark is dragged by the place it was taken at" {
+    let s = wave_cut_song()
+    let c = wave_show(s)
+    let r = c.reach(mut s, "Cut mark 1")
+    let y = r.y + r.h / 2.0
+    s.got.clear()
+    // Taken 8 points right of its line, and moved 100 points.
+    c.drag(mut s, r.x + r.w / 2.0 + 8.0, y, r.x + r.w / 2.0 + 108.0)
+    assert wave_about(s.m.marks[0], 3000) && s.m.marks[1] == 5000
+    for a in s.got { assert a is .MoveMark { mark: _, ms: _ } }
+    // Never further than the sound goes.
+    let (x, _) = wave_middle(c.reach(mut s, "Cut mark 1"))
+    c.drag(mut s, x, y, x + 3000.0)
+    assert s.m.marks[0] == 10_000
+    let (back, _) = wave_middle(c.reach(mut s, "Cut mark 1"))
+    c.drag(mut s, back, y, back - 3000.0)
+    assert s.m.marks[0] == 0
+}
+
+test "a press on a cut mark gives it the keyboard and asks for nothing" {
+    let s = wave_cut_song()
+    let c = wave_show(s)
+    let (x, y) = wave_middle(c.reach(mut s, "Cut mark 2"))
+    c.key(mut s, .Tab)
+    s.got.clear()
+    c.click(mut s, x, y)
+    assert s.got.is_empty()
+    // Enter points at the mark.
+    c.key(mut s, .Enter)
+    assert s.got.len() == 1 && s.got[0] == controls.WaveAction.Point { ms: 5000 }
+    c.key(mut s, .Delete)
+    assert s.m.marks.len() == 1 && s.m.marks[0] == 2000
+}
+
+test "the fade handles are dragged, and the two fades never overlap" {
+    let s = wave_song()
+    s.m.fade_out_ms = 2000
+    let c = wave_show(s)
+    let (x, y) = wave_middle(c.reach(mut s, "Fade in"))
+    c.drag(mut s, x, y, x + 150.0)
+    assert wave_about(s.m.fade_in_ms, 1500)
+    let (on_in, _) = wave_middle(c.reach(mut s, "Fade in"))
+    c.drag(mut s, on_in, y, on_in + 900.0)
+    assert s.m.fade_in_ms == 8000
+    let (on_out, _) = wave_middle(c.reach(mut s, "Fade out"))
+    c.drag(mut s, on_out, y, on_out + 100.0)
+    assert wave_about(s.m.fade_out_ms, 1000)
+    let (again, _) = wave_middle(c.reach(mut s, "Fade out"))
+    c.drag(mut s, again, y, again - 900.0)
+    assert s.m.fade_out_ms == 2000
+}
+
+/// A song with a selection.
+priv fn wave_picked() -> WaveDesk {
+    let s = wave_song()
+    s.m.selection = .Some(controls.Span { from_ms: 3000, to_ms: 6000 })
+    s
+}
+
+priv fn wave_selection(s: WaveDesk) -> controls.Span { s.m.selection ?? controls.Span { from_ms: 0, to_ms: 0 } }
+
+test "the edges of the selection are dragged, and do not cross" {
+    let s = wave_picked()
+    let c = wave_show(s)
+    let (x, y) = wave_middle(c.reach(mut s, "Selection start"))
+    c.drag(mut s, x, y, x - 100.0)
+    assert wave_about(wave_selection(s).from_ms, 2000) && wave_selection(s).to_ms == 6000
+    let (end, _) = wave_middle(c.reach(mut s, "Selection end"))
+    c.drag(mut s, end, y, end + 100.0)
+    assert wave_about(wave_selection(s).to_ms, 7000)
+    let (start, _) = wave_middle(c.reach(mut s, "Selection start"))
+    c.drag(mut s, start, y, start + 900.0)
+    assert wave_selection(s).from_ms + 1 == wave_selection(s).to_ms
+}
+
+test "without selecting, a drag over the wave keeps pointing" {
+    let s = wave_picked()
+    s.m.can_select = false
+    let c = wave_show(s)
+    let r = c.wave(mut s)
+    c.drag(mut s, r.x + 100.0, r.y + r.h / 2.0, r.x + 500.0)
+    assert !s.got.is_empty()
+    for a in s.got { assert a is .Point { ms: _ } }
+    let .Point { ms } = wave_last(s) else { assert false; return }
+    assert wave_about(ms, 5000)
+}
+
+/// A song with everything on it.
+priv fn wave_full() -> WaveDesk {
+    let s = wave_cut_song()
+    s.m.selection = .Some(controls.Span { from_ms: 3000, to_ms: 6000 })
+    s.m.cursor_ms = .Some(4000)
+    s.m.fade_in_ms = 500
+    s.m.fade_out_ms = 1500
+    s
+}
+
+test "Tab reaches every part, and a screen reader hears its name and time" {
+    let said = wave_stops(wave_full())
+    let wanted: [str; 7] = [
+        "Waveform, button, 0:04.000, selected 0:03.000 to 0:06.000",
+        "Cut mark 1, button, 0:02.000",
+        "Cut mark 2, button, 0:05.000",
+        "Selection start, button, 0:03.000",
+        "Selection end, button, 0:06.000",
+        "Fade in, button, 0:00.500",
+        "Fade out, button, 0:01.500",
+    ]
+    assert said.len() == 7
+    for i in 0..7u64 { assert said[i] == wanted[i] }
+}
+
+test "the words and the decimal sign come from the app" {
+    let s = wave_full()
+    s.words = controls.WaveWords {
+        waveform: "Wellenform", selection_start: "Anfang", selection_end: "Ende", mark: "Schnitt",
+        fade_in: "Einblenden", fade_out: "Ausblenden", selected: "markiert", to: "bis", decimal: ","
+    }
+    let said = wave_stops(move s)
+    assert said[0] == "Wellenform, button, 0:04,000, markiert 0:03,000 bis 0:06,000"
+    assert said[1] == "Schnitt 1, button, 0:02,000"
+    assert said[5] == "Einblenden, button, 0:00,500"
+}
+
+test "what is switched off is not reached" {
+    let s = wave_full()
+    s.m.can_select = false
+    assert wave_stops(move s).len() == 5
+    let t = wave_full()
+    t.m.can_mark = false
+    assert wave_stops(move t).len() == 5
+    let u = wave_full()
+    u.m.can_fade = false
+    assert wave_stops(move u).len() == 5
+    // Nor can a double click add a mark then.
+    let q = wave_song()
+    q.m.can_mark = false
+    let c = wave_show(q)
+    let r = c.wave(mut q)
+    c.click(mut q, r.x + 420.0, r.y + r.h / 2.0)
+    c.click(mut q, r.x + 420.0, r.y + r.h / 2.0)
+    assert q.m.marks.is_empty()
+}
+
+test "on the wave the arrows, Home and End point at a time" {
+    let s = wave_song()
+    s.m.cursor_ms = .Some(5000)
+    let c = wave_show(s)
+    let _ = c.wave(mut s)
+    let keys: [ui.KeyIn; 4] = [.Right, .Left, .Home, .End]
+    for key in keys { c.key(mut s, key) }
+    // A step is a hundredth of what is shown.
+    let wanted: [u64; 4] = [5100, 5000, 0, 10_000]
+    assert s.got.len() == 4
+    for i in 0..4u64 { assert s.got[i] == controls.WaveAction.Point { ms: wanted[i] } }
+}
+
+test "Shift and an arrow select from the cursor, and Escape drops that" {
+    let s = wave_song()
+    s.m.cursor_ms = .Some(5000)
+    let c = wave_show(s)
+    let _ = c.wave(mut s)
+    c.shift(mut s, .Right)
+    assert wave_selection(s).from_ms == 5000 && wave_selection(s).to_ms == 5100
+    c.shift(mut s, .Right)
+    c.shift(mut s, .Left)
+    assert wave_selection(s).from_ms == 4900 && wave_selection(s).to_ms == 5200
+    c.key(mut s, .Escape)
+    assert wave_last(s) == controls.WaveAction.Point { ms: 5000 }
+    assert s.m.selection is .None
+    // Without a selection, Escape is left to the app.
+    s.got.clear()
+    c.key(mut s, .Escape)
+    assert s.got.is_empty()
+    c.shift(mut s, .Left)
+    assert wave_selection(s).from_ms == 4900 && wave_selection(s).to_ms == 5000
+}
+
+test "Enter on the wave cuts at the cursor" {
+    let s = wave_song()
+    s.m.cursor_ms = .Some(1234)
+    let c = wave_show(s)
+    let _ = c.wave(mut s)
+    c.key(mut s, .Enter)
+    assert s.got.len() == 1 && s.got[0] == controls.WaveAction.AddMark { ms: 1234 }
+}
+
+test "the arrows move an edge of the selection, ten steps with Shift" {
+    let s = wave_picked()
+    let c = wave_show(s)
+    let _ = c.reach(mut s, "Selection start")
+    c.key(mut s, .Left)
+    c.shift(mut s, .Left)
+    c.key(mut s, .Right)
+    assert wave_selection(s).from_ms == 2000 && wave_selection(s).to_ms == 6000
+    let _ = c.reach(mut s, "Selection end")
+    c.key(mut s, .Right)
+    c.shift(mut s, .Right)
+    c.key(mut s, .Left)
+    assert wave_selection(s).to_ms == 7000
+    // It stops before the other edge.
+    for _i in 0..8u64 { c.shift(mut s, .Left) }
+    assert wave_selection(s).to_ms == 2001
+}
+
+test "the arrows move a cut mark, Delete and Backspace remove it" {
+    let s = wave_cut_song()
+    let c = wave_show(s)
+    let _ = c.reach(mut s, "Cut mark 1")
+    c.key(mut s, .Right)
+    assert s.m.marks[0] == 2100
+    c.shift(mut s, .Right)
+    assert s.m.marks[0] == 3100
+    c.key(mut s, .Left)
+    assert wave_last(s) == controls.WaveAction.MoveMark { mark: 0, ms: 3000 }
+    for _i in 0..4u64 { c.shift(mut s, .Left) }
+    assert s.m.marks[0] == 0
+    c.key(mut s, .Delete)
+    assert wave_last(s) == controls.WaveAction.RemoveMark { mark: 0 }
+    let _ = c.reach(mut s, "Cut mark 1")
+    c.key(mut s, .Backspace)
+    assert s.m.marks.is_empty()
+}
+
+test "the arrows, Home and End set the fades" {
+    let s = wave_song()
+    s.m.fade_out_ms = 2000
+    let c = wave_show(s)
+    let _ = c.reach(mut s, "Fade in")
+    c.key(mut s, .Right)
+    c.shift(mut s, .Right)
+    c.key(mut s, .Left)
+    assert s.m.fade_in_ms == 1000
+    c.key(mut s, .End)
+    assert s.m.fade_in_ms == 8000
+    c.key(mut s, .Home)
+    assert s.m.fade_in_ms == 0
+    let _ = c.reach(mut s, "Fade out")
+    // Towards the middle the fade gets longer.
+    c.key(mut s, .Left)
+    assert s.m.fade_out_ms == 2100
+    c.key(mut s, .Right)
+    c.shift(mut s, .Right)
+    assert s.m.fade_out_ms == 1000
+    c.key(mut s, .End)
+    assert s.m.fade_out_ms == 10_000
+}
+
+/// A part of the song: 2 seconds from 4 s on, so a point is 2 ms.
+priv fn wave_zoomed() -> WaveDesk {
+    let s = wave_song()
+    s.m.view = .Some(controls.Span { from_ms: 4000, to_ms: 6000 })
+    s
+}
+
+test "in a part of the sound, times count from where it starts, and parts stay inside it" {
+    let s = wave_zoomed()
+    s.m.marks = [1000, 5990]
+    let c = wave_show(s)
+    let r = c.wave(mut s)
+    c.click(mut s, r.x + 250.0, r.y + r.h / 2.0)
+    let .Point { ms } = s.got[0] else { assert false; return }
+    assert wave_about(ms, 4500)
+    // Only the mark that is shown is reached, and a step is 20 ms here.
+    let _ = c.reach(mut s, "Cut mark 2")
+    for _i in 0..3u64 { c.key(mut s, .Right) }
+    assert s.m.marks[1] == 6000
+    assert c.said().starts_with("Cut mark 2")
+    let said = wave_stops(move s)
+    for text in said { assert !text.starts_with("Cut mark 1") }
+}
+
+test "a sound without a length says so and has nothing to reach" {
+    let s = WaveDesk { m: controls.Waveform {} }
+    let c = wave_show(s)
+    assert std.text.from_utf8_lossy(c.w.a11y.curr.name_bytes()).contains("No sound.")
+    assert wave_stops(move s).is_empty()
+}
+
+test "nothing spills out of the card, from the smallest size to a very wide one" {
+    let widths: [f32; 6] = [controls.WAVEFORM_MIN_WIDTH, 420.0, 900.0, 1440.0, 2500.0, 4000.0]
+    let heights: [f32; 3] = [controls.WAVEFORM_MIN_HEIGHT, 200.0, 420.0]
+    for t in theme.all() {
+        for wide in widths {
+            for high in heights {
+                let s = wave_full()
+                s.look = controls.Look.of(t, false)
+                s.wide = wide
+                s.high = high
+                s.m.marks = [0, 400, 1200, 2000, 2800, 3600, 4400, 5200, 6000, 6800, 7600, 10_000]
+                s.m.frame = .Some(controls.Span { from_ms: 1000, to_ms: 4000 })
+                s.m.fade_in_ms = 0
+                s.m.fade_out_ms = 0
+                let c = wave_show(s)
+                let found = ui.lint_layout(c.w, ui.LayoutLintConfig {})
+                let report = ""
+                for f in found { report.push("${t.id} $wide $high ${f.rule.slug()}: ${f.detail}; ") }
+                assert report == ""
+            }
+        }
+    }
+}
+
+test "a narrower or lower box than the smallest is drawn at the smallest size" {
+    let s = wave_song()
+    s.wide = 100.0
+    s.high = 10.0
+    let c = wave_show(s)
+    let r = c.reach(mut s, "Waveform")
+    assert r.w > 280.0 && r.h > 50.0
+}
+
+test "in every theme the bars, marks and handles can be seen" {
+    for t in theme.all() {
+        for light in [false, true] {
+            let p = controls.Look.of(t, light).p
+            let c = wave_ink(p, .None)
+            assert contrast(c.bar, p.panel) >= 3.0
+            assert contrast(c.mark, p.panel) >= 3.0
+            assert contrast(c.edge, p.panel) >= 3.0
+            assert contrast(c.handle, p.panel) >= 3.0
+            assert contrast(c.ring, p.panel) >= 3.0
+            // The bars on the selection.
+            assert contrast(c.bar, c.picked) >= 3.0
+            assert contrast(c.edge, c.picked) >= 3.0
+            assert contrast(c.mark, c.picked) >= 3.0
+            // The numbers of the cut marks.
+            assert contrast(c.chip_text, c.chip) >= 4.5
+            assert contrast(c.chip_on_text, c.chip_on) >= 4.5
+        }
+    }
+}
+
+test "the bars take the colour the app gives" {
+    let p = theme.find("vein").dark
+    assert wave_ink(p, .Some(0x44aa88)).bar == 0x44aa88
+    assert wave_ink(p, .None).bar == p.accent_text
+}
+
+test "the fade handles stay clear of the numbers of the cut marks" {
+    let s = wave_song()
+    s.m.marks = [0]
+    let c = wave_show(s)
+    let wave = c.wave(mut s)
+    // The dot, in the middle of its part, starts below the number, which is 16 points high.
+    let below = c.reach(mut s, "Fade in")
+    assert below.y + below.h / 2.0 - 7.0 >= wave.y + 16.0
+    // Without numbers the dots are in the corners.
+    let t = wave_song()
+    t.m.can_mark = false
+    let d = wave_show(t)
+    let field = d.wave(mut t)
+    let corner = d.reach(mut t, "Fade in")
+    assert std.f32.abs(corner.y - field.y) < 0.01
+}
+
+/// The tallest number of points from the top of the wave that any line of the colour `ink` starts at.
+priv fn wave_line_top(c: WaveScreen, wave: ui.Rect, x: f32) -> f32 {
+    let top = wave.h
+    let d = c.w.slab.v.decl
+    for i in 0..d.len() {
+        let r = c.w.slab.shown.presented[i]
+        // The lines are the filled parts 2 points wide or less and half as high as the wave or more.
+        if r.w <= 2.0 && r.h > wave.h / 2.0 && std.f32.abs(r.x + r.w / 2.0 - x) < 1.5 { top = std.f32.min(top, r.y - wave.y) }
+    }
+    top
+}
+
+test "the edges of the selection and the cursor leave the numbers of the cut marks alone" {
+    let s = wave_picked()
+    s.m.marks = [3000]
+    s.m.cursor_ms = .Some(8000)
+    let c = wave_show(s)
+    let wave = c.wave(mut s)
+    // The mark is at 300 points and the edge with it, the other edge at 600, the cursor at 800.
+    assert wave_line_top(c, wave, wave.x + 600.0) >= 16.0
+    assert wave_line_top(c, wave, wave.x + 800.0) >= 16.0
+}
+
+/// Presses at `x`, goes to each of `places` in turn and lets go at the last one.
+priv fn WaveScreen.path(mut c: WaveScreen, mut s: WaveDesk, x: f32, y: f32, places: [f32]) {
+    c.send(mut s, .Move { x, y })
+    c.send(mut s, .Down { x, y })
+    let at = x
+    for to in places {
+        c.send(mut s, .Move { x: to, y })
+        at = to
+    }
+    c.send(mut s, .Up { x: at, y })
+}
+
+test "a fade as long as the sound can be dragged back" {
+    for opens in [true, false] {
+        let s = wave_song()
+        let c = wave_show(s)
+        let r = c.wave(mut s)
+        let (x, y) = wave_middle(c.reach(mut s, if opens { "Fade in" } else { "Fade out" }))
+        // To the other end of the sound, where the other handle is.
+        c.drag(mut s, x, y, if opens { r.x + r.w + 100.0 } else { r.x - 100.0 })
+        assert s.m.fade_in_ms + s.m.fade_out_ms == 10_000
+        let end = if opens { r.x + r.w - 4.0 } else { r.x + 4.0 }
+        c.drag(mut s, end, y, if opens { end - 400.0 } else { end + 400.0 })
+        let (moved, other) = if opens { (s.m.fade_in_ms, s.m.fade_out_ms) } else { (s.m.fade_out_ms, s.m.fade_in_ms) }
+        assert wave_about(moved, 6000) && other == 0
+        // The same holds for a drag that goes all the way and turns back without letting go.
+        let (here, _) = wave_middle(c.reach(mut s, if opens { "Fade in" } else { "Fade out" }))
+        c.path(mut s, here, y, [if opens { r.x + r.w + 100.0 } else { r.x - 100.0 }, if opens { r.x + 300.0 } else { r.x + 700.0 }])
+        assert wave_about(if opens { s.m.fade_in_ms } else { s.m.fade_out_ms }, 3000)
+    }
+}
+
+test "where the two fades meet, each side of the spot drags its own" {
+    let s = wave_song()
+    s.m.fade_in_ms = 4000
+    s.m.fade_out_ms = 6000
+    let c = wave_show(s)
+    let r = c.wave(mut s)
+    let (_, y) = wave_middle(c.reach(mut s, "Fade in"))
+    c.drag(mut s, r.x + 395.0, y, r.x + 195.0)
+    assert wave_about(s.m.fade_in_ms, 2000) && s.m.fade_out_ms == 6000
+    s.m.fade_in_ms = 4000
+    c.turn(s)
+    c.drag(mut s, r.x + 405.0, y, r.x + 605.0)
+    assert wave_about(s.m.fade_out_ms, 4000) && s.m.fade_in_ms == 4000
+}
+
+test "on a narrow selection each grip drags its own edge" {
+    let narrow = controls.Span { from_ms: 5000, to_ms: 5080 }
+    let s = wave_song()
+    s.m.selection = .Some(narrow)
+    let c = wave_show(s)
+    let r = c.wave(mut s)
+    let (_, y) = wave_middle(c.reach(mut s, "Selection start"))
+    c.drag(mut s, r.x + 500.0, y, r.x + 400.0)
+    assert wave_about(wave_selection(s).from_ms, 4000) && wave_selection(s).to_ms == 5080
+    s.m.selection = .Some(narrow)
+    c.turn(s)
+    c.drag(mut s, r.x + 508.0, y, r.x + 608.0)
+    assert wave_about(wave_selection(s).to_ms, 6080) && wave_selection(s).from_ms == 5000
+}
+
+/// A song with a selection, a cut mark and both fades, so that no two handles are close.
+priv fn wave_full_song() -> WaveDesk {
+    let s = wave_picked()
+    s.m.marks = [2000]
+    s.m.fade_in_ms = 500
+    s.m.fade_out_ms = 500
+    s
+}
+
+priv fn wave_as_before(s: WaveDesk) -> bool {
+    let picked = wave_selection(s)
+    wave_about(s.m.marks[0], 2000) && wave_about(picked.from_ms, 3000) && wave_about(picked.to_ms, 6000) && wave_about(s.m.fade_in_ms, 500) && wave_about(s.m.fade_out_ms, 500)
+}
+
+test "a handle that is dragged away and back returns, and nothing else is asked" {
+    let names: [str; 5] = ["Cut mark 1", "Selection start", "Selection end", "Fade in", "Fade out"]
+    for name in names {
+        let s = wave_full_song()
+        let c = wave_show(s)
+        let (x, y) = wave_middle(c.reach(mut s, name))
+        s.got.clear()
+        c.path(mut s, x, y, [x + 60.0, x + 1.0, x])
+        assert !s.got.is_empty() && wave_as_before(s)
+        for a in s.got { assert !(a is .Point { ms: _ }) }
+    }
+}
+
+test "a hand that shakes on a handle moves nothing" {
+    let names: [str; 5] = ["Cut mark 1", "Selection start", "Selection end", "Fade in", "Fade out"]
+    for name in names {
+        let s = wave_full_song()
+        let c = wave_show(s)
+        let (x, y) = wave_middle(c.reach(mut s, name))
+        s.got.clear()
+        c.path(mut s, x, y, [x + 1.5])
+        assert s.got.is_empty()
+    }
+    // So a double click that shakes still removes a cut mark.
+    let s = wave_full_song()
+    let c = wave_show(s)
+    let (x, y) = wave_middle(c.reach(mut s, "Cut mark 1"))
+    s.got.clear()
+    c.path(mut s, x, y, [x + 1.5])
+    c.path(mut s, x, y, [x + 1.5])
+    assert s.got.len() == 1 && s.got[0] == controls.WaveAction.RemoveMark { mark: 0 }
+}
+
+test "a press moves nothing when the view scrolls under it" {
+    let names: [str; 5] = ["Cut mark 1", "Selection start", "Selection end", "Fade in", "Fade out"]
+    for name in names {
+        let s = wave_full_song()
+        let c = wave_show(s)
+        let (x, y) = wave_middle(c.reach(mut s, name))
+        s.got.clear()
+        c.send(mut s, .Move { x, y })
+        c.send(mut s, .Down { x, y })
+        // The app follows what plays while the button is down.
+        s.m.view = .Some(controls.Span { from_ms: 100, to_ms: 10_000 })
+        c.turn(s)
+        c.send(mut s, .Up { x, y })
+        assert s.got.is_empty()
+    }
+}
+
+test "on a part of the sound the keyboard keeps an edge of the selection in sight" {
+    let s = wave_song()
+    s.m.view = .Some(controls.Span { from_ms: 4000, to_ms: 6000 })
+    s.m.selection = .Some(controls.Span { from_ms: 3000, to_ms: 5000 })
+    let c = wave_show(s)
+    c.reach(mut s, "Selection end")
+    for _i in 0..12u64 { c.shift(mut s, .Left) }
+    assert wave_selection(s).to_ms == 4000 && c.said().starts_with("Selection end")
+    s.m.selection = .Some(controls.Span { from_ms: 5000, to_ms: 7000 })
+    c.turn(s)
+    c.reach(mut s, "Selection start")
+    for _i in 0..12u64 { c.shift(mut s, .Right) }
+    assert wave_selection(s).from_ms == 6000 && c.said().starts_with("Selection start")
+}
+
+test "on a part of the sound Home and End keep a fade handle in sight" {
+    let s = wave_song()
+    s.m.view = .Some(controls.Span { from_ms: 1000, to_ms: 5000 })
+    s.m.fade_in_ms = 2000
+    let c = wave_show(s)
+    c.reach(mut s, "Fade in")
+    c.key(mut s, .Home)
+    assert s.m.fade_in_ms == 1000 && c.said().starts_with("Fade in")
+    c.key(mut s, .End)
+    assert s.m.fade_in_ms == 5000 && c.said().starts_with("Fade in")
+    s.m.view = .Some(controls.Span { from_ms: 5000, to_ms: 9000 })
+    s.m.fade_in_ms = 0
+    s.m.fade_out_ms = 2000
+    c.turn(s)
+    c.reach(mut s, "Fade out")
+    c.key(mut s, .Home)
+    assert s.m.fade_out_ms == 1000 && c.said().starts_with("Fade out")
+    c.key(mut s, .End)
+    assert s.m.fade_out_ms == 5000 && c.said().starts_with("Fade out")
+}
+
+test "Space is left to the app" {
+    let names: [str; 6] = ["Waveform", "Cut mark 1", "Selection start", "Selection end", "Fade in", "Fade out"]
+    for name in names {
+        let s = wave_full_song()
+        let c = wave_show(s)
+        c.reach(mut s, name)
+        s.got.clear()
+        c.key(mut s, .Space)
+        assert s.got.is_empty()
+    }
+}
+
+test "a fade dims towards the ground behind it, also where the sound is selected" {
+    let view = controls.Span { from_ms: 0, to_ms: 10_000 }
+    let grounds = wave_grounds(.Some(controls.Span { from_ms: 3000, to_ms: 6000 }), view, 10_000, 1000.0)
+    assert grounds.len() == 3
+    assert grounds[0] == controls.WaveGround { from: 0.0, to: 300.0, picked: false }
+    assert grounds[1] == controls.WaveGround { from: 300.0, to: 600.0, picked: true }
+    assert grounds[2] == controls.WaveGround { from: 600.0, to: 1000.0, picked: false }
+    assert wave_grounds(.None, view, 10_000, 1000.0).len() == 1
+}

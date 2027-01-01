@@ -388,6 +388,30 @@ Each sends what the user wants (`controls.QuestionAction` and so on) and has wor
 | `controls.credential_setup` | connecting a service with a key, which is never drawn: only its masked ending (`controls.Credential`) |
 | `controls.fine_tune_card` | settings as choices or numbers to drag or step, marked once edited, apply and reset (`controls.Tuning`) |
 
+### Waveform
+
+A sound drawn as a waveform, with a selection, numbered cut marks and fade handles at both ends. The app keeps the sound and what is chosen, and builds the `controls.Peaks` of a sound once, when it loads it, so that a long sound is as quick to draw as a short one.
+
+```blood
+s.peaks = controls.Peaks.of(s.amplitudes)
+let sound = controls.Waveform { length_ms: s.length_ms, selection: s.selection, marks: s.marks.clone() }
+controls.waveform(mut v, "sound", sound, s.peaks, controls.WaveWords {}, look, width, 240.0) { action => .Sound { action } }
+```
+
+| Part | What it does |
+|---|---|
+| `controls.Waveform` | what is shown. `view` is the part to show, `selection` and `frame` are a `controls.Span`, `cursor_ms`, `marks`, `fade_in_ms`, `fade_out_ms`, the colour of the bars, and `can_select`, `can_mark` and `can_fade` |
+| `controls.Peaks` | the loudness of a sound, built with `controls.Peaks.of` from amplitudes from -1 to 1 |
+| `controls.WaveAction` | what the user wants: `.Point`, `.Select`, `.AddMark`, `.MoveMark`, `.RemoveMark`, `.FadeIn` or `.FadeOut`, with times in milliseconds |
+| `controls.WaveWords` | the words a screen reader hears and the text without a sound, in English unless you set them |
+| `controls.WAVEFORM_MIN_WIDTH`, `controls.WAVEFORM_MIN_HEIGHT` | it is as wide and high as you say, from 320 by 80 points on |
+
+With the mouse, a press on the wave moves the cursor, a drag selects, a double click adds a cut mark or removes the one under it, and marks, fade handles and the lower ends of the selection edges can be dragged. With the keyboard, Left and Right move what has it, ten times as far with Shift on a mark, an edge or a fade handle. On the wave, Home and End go to the start and the end, Shift with Left or Right selects, Escape drops the selection and Enter cuts. On a mark, Enter points at it and Delete or Backspace removes it. On a fade handle, Home and End set the shortest and the longest fade. Handles are moved no further than what is shown. Space is never taken, so it stays free for play and pause. A screen reader hears the name of every part and its time.
+
+`.MoveMark` names a mark by its place in `marks` for the whole drag, so do not reorder `marks`, for example to keep them sorted, while one is dragged.
+
+For an overview above a zoomed view, draw a second waveform of the same peaks with `frame` set to the zoomed part and `can_select`, `can_mark` and `can_fade` off. A press or a drag on it gives `.Point`, and the app moves the zoomed view there.
+
 ## With Blood's window library
 
 The package holds only values and does not depend on `ui`. [`example/`](example/example.blood) shows how to turn a palette into a `ui.Style` for a button, a panel and a text:
