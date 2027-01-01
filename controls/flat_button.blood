@@ -43,6 +43,7 @@ fn flat_button<Msg>(
             border: .Some(if face is .Line { marked: true, .. } { ink(p.accent_text) } else { ui.Color.clear() })
             radius: std.f32.min(look.d.corners.small.to_f32(), h / 2.0)
             pad: ui.Insets.zero()
+            animate: !look.less_motion
             focus_for: v.scope_id().child("action")
         })
         v.button_box("action", "", .Fill, .Fill, style, move msg)

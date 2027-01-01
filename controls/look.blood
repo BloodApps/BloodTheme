@@ -7,6 +7,8 @@ pub struct Look {
     pub p: theme.Palette
     /// Sizes, corners, fonts and movement.
     pub d: theme.Design
+    /// Shadows of the mode. All zero, the default, draws none.
+    pub shadows: theme.Shadows = theme.Shadows { card: theme.Shadow { y: 0, blur: 0, alpha: 0 }, window: theme.Shadow { y: 0, blur: 0, alpha: 0 } }
     /// Face slot of normal text, or 0 for the font of the window.
     pub text: u8 = 0
     /// Face slot of labels and titles (`design.fonts.small_heading`).
@@ -23,7 +25,7 @@ pub struct Look {
 /// let look = controls.Look.of(theme.find(settings.theme), settings.light)
 /// ```
 pub fn Look.of(t: theme.Theme, light: bool) -> controls.Look {
-    controls.Look { p: if light { t.light } else { t.dark }, d: t.design.clone() }
+    controls.Look { p: if light { t.light } else { t.dark }, d: t.design.clone(), shadows: if light { t.light_shadows } else { t.dark_shadows } }
 }
 
 /// A theme colour (`0xRRGGBB`) as an opaque colour of `ui`.
