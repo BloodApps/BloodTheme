@@ -408,6 +408,23 @@ for (const button of document.querySelectorAll(".wintoggle")) {
   });
 }
 
+// The tabs of the second window bar choose and add, as with controls.window_tab_bar.
+for (const bar of document.querySelectorAll(".wintabs")) {
+  bar.addEventListener("click", (event) => {
+    let tab = event.target.closest(".wintab");
+    if (event.target.closest(".winadd")) {
+      if (bar.querySelectorAll(".wintab").length >= 6) return;
+      tab = bar.querySelector(".wintab i.idle").parentElement.cloneNode(true);
+      const name = tab.querySelector(".tabname");
+      name.dataset.en = "new";
+      name.dataset.de = "neu";
+      name.textContent = name.dataset[root.lang] ?? "new";
+      bar.querySelector(".winadd").before(tab);
+    }
+    if (tab) press(bar.querySelectorAll(".wintab"), tab);
+  });
+}
+
 controls();
 const [wanted, mode] = location.hash.slice(1).split("-");
 const dark = matchMedia("(prefers-color-scheme: dark)").matches;

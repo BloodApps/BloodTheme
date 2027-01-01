@@ -227,6 +227,24 @@ controls.window_bar(mut v, "bar", bar, controls.WindowWords {}, look, width) { m
 | `controls.WindowWords` | the names a screen reader says, in English unless you set them |
 | `controls.WINDOW_BAR_HEIGHT`, `controls.WINDOW_BUTTON_WIDTH` | a bar is 32 points high, a window button 46 wide |
 
+The bar in the middle can carry tabs that switch between places, such as workspaces, each with a name, a dot for its state and a short value, and a button that adds one:
+
+```blood
+let tabs = controls.WindowTabs { list: [controls.WindowTab { name: "Alpha", state: .Running, value: "2 USD/h" }], chosen: s.chosen }
+controls.window_tab_bar(mut v, "bar", bar, tabs, controls.WindowWords {}, controls.WindowTabWords {}, look, width, { move action => .Window { action } }) { move action => .Tab { action } }
+```
+
+| Part | What it does |
+|---|---|
+| `controls.WindowTabs`, `controls.WindowTab` | the tabs, which one is `chosen`, and whether there is a button to `add` one. A tab has a `name`, a `state` (`.Running`, `.Idle`, `.Waiting` or `.Failed`) and a `value` that may be empty |
+| `controls.WindowTabAction` | what the user wants: `.Choose { at }` or `.Add` |
+| `controls.WindowTabWords` | what a screen reader says for the states, the button and the arrows, in English unless you set them |
+| `controls.window_title_tall`, `WindowBar.tall` | a bar with tabs is 52 points high: these make the other columns as high |
+| `controls.window_tab` | one tab alone |
+| `controls.window_tab_id`, `controls.window_tab_add_id` | the `ui` ids of a tab and of the button |
+
+Long names shrink and are cut, and a value that would leave no room for the name is not shown. When the tabs cannot all be 72 points wide, only those around the chosen one are shown, and an arrow on each side with more chooses the next hidden tab.
+
 To take the system's frame away, call `sh.frame(.Own)` on the `ui.Window` after opening it. Then answer `.Drag` with `sh.frame(.Move)`, `.Minimize` with `sh.frame(.Minimize)`, `.Maximize` with `sh.frame(.ToggleMaximize)`, close your window on `.Close`, and set `maximized` from `sh.frame(.IsMaximized)`. The outer 6 points of the window then resize it.
 
 This works on Linux (Wayland and X11), Windows and macOS. On macOS the system keeps its three buttons at the top left, so pass `buttons: false`, and give the bar in the top left corner `system: true` (use a `window_bar` with a `title` there, not `window_title`). Draw the bar only where `sh.frame(.Own)` returned `true`, or without buttons. A double click on the empty part of the bar maximizes or restores, through `.Move`. On Linux there is also no shadow around an own frame and the pointer does not change at the edges. On Windows the maximize button does not offer the snap layouts.

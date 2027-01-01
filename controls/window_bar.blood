@@ -5,6 +5,8 @@
 /// A window is up to three columns, each reaching to the top. The app puts one part at the head of
 /// each column. With the right side area open, the window buttons move to its head.
 ///
+/// The bar in the middle can carry tabs that switch between places, see `controls.window_tab_bar`.
+///
 /// They only draw and say what the user wants. The app hides and shows its side areas and does what
 /// the rest asks for, with `Window.frame` of the patched `ui`: `sh.frame(.Own)` once after opening,
 /// then `.Move`, `.Minimize` and `.ToggleMaximize`. On macOS the system's buttons stay: pass
@@ -41,6 +43,9 @@ pub struct WindowBar {
     pub active: bool = true,
     /// The app name at the start, for when the left side area is hidden.
     pub title: str = "",
+    /// `WINDOW_TAB_BAR_HEIGHT` high instead of `WINDOW_BAR_HEIGHT`, for the bar of another column next
+    /// to a bar with tabs. A bar with tabs is always that high.
+    pub tall: bool = false,
 }
 
 /// What the user wants.
@@ -93,7 +98,16 @@ pub fn window_button_id(scope: ui.Id, key: str, action: controls.WindowAction) -
 
 /// The app name with a mark in the accent, `width` points wide.
 pub fn window_title<Msg>(mut v: ui.View<Msg>, key: str, title: str, look: controls.Look, width: f32) {
-    v.row(key, ui.Box { w: .Fixed(width), h: .Fixed(WINDOW_BAR_HEIGHT), gap: look.d.space.s.to_f32(), align: .Center, pad: ui.Insets.xy(look.d.space.m.to_f32(), 0.0) }) { mut v =>
+    window_title_high(mut v, key, title, look, width, WINDOW_BAR_HEIGHT)
+}
+
+/// `window_title`, but `WINDOW_TAB_BAR_HEIGHT` high, for the column next to a bar with tabs.
+pub fn window_title_tall<Msg>(mut v: ui.View<Msg>, key: str, title: str, look: controls.Look, width: f32) {
+    window_title_high(mut v, key, title, look, width, WINDOW_TAB_BAR_HEIGHT)
+}
+
+priv fn window_title_high<Msg>(mut v: ui.View<Msg>, key: str, title: str, look: controls.Look, width: f32, height: f32) {
+    v.row(key, ui.Box { w: .Fixed(width), h: .Fixed(height), gap: look.d.space.s.to_f32(), align: .Center, pad: ui.Insets.xy(look.d.space.m.to_f32(), 0.0) }) { mut v =>
         window_name(mut v, title, look, std.f32.max(width - look.d.space.m.to_f32() * 2.0 - look.d.space.s.to_f32() - 10.0, 1.0))
     }
 }
@@ -106,7 +120,8 @@ priv fn window_name<Msg>(mut v: ui.View<Msg>, title: str, look: controls.Look, r
     write_cut(mut v, "name", title, text, look.p.text, wide)
 }
 
-/// One bar, `width` points wide and `WINDOW_BAR_HEIGHT` high, with a line below it.
+/// One bar, `width` points wide and `WINDOW_BAR_HEIGHT` high (`WINDOW_TAB_BAR_HEIGHT` if `bar.tall`),
+/// with a line below it.
 pub fn window_bar<Msg>(
     mut v: ui.View<Msg>,
     key: str,
@@ -116,44 +131,78 @@ pub fn window_bar<Msg>(
     width: f32,
     send: |move controls.WindowAction| -> Msg,
 ) {
-    let line = look.d.line_width.to_f32()
-    let high = WINDOW_BAR_HEIGHT - line
+    let height = if bar.tall { WINDOW_TAB_BAR_HEIGHT } else { WINDOW_BAR_HEIGHT }
+    let high = height - look.d.line_width.to_f32()
+    let middle = window_bar_middle(bar, look, width)
+    let col = v.open_col(key, ui.Box { w: .Fixed(width), h: .Fixed(height) })
+    let row = v.open_row("row", ui.Box { w: .Fixed(width), h: .Fixed(high), align: .Center })
+    window_bar_start(mut v, bar, words, look, high, send)
+    if middle > 0.0 {
+        v.row("middle", ui.Box { w: .Fixed(middle), h: .Fixed(high), gap: look.d.space.s.to_f32(), align: .Center, pad: ui.Insets.xy(look.d.space.s.to_f32(), 0.0) }) { mut v =>
+            v.on_drag({ ev => if ev.kind == .Start { .Some(send(.Drag)) } else { .None } })
+            let room = middle - look.d.space.s.to_f32() * 3.0 - 10.0
+            if !bar.title.is_empty() && room >= 24.0 { window_name(mut v, bar.title, look, room) }
+        }
+    }
+    window_bar_end(mut v, bar, words, look, high, send)
+    v.end(move row)
+    window_bar_edge(mut v, look, width)
+    v.end(move col)
+}
+
+// How wide the part between the buttons is.
+fn window_bar_middle(bar: controls.WindowBar, look: controls.Look, width: f32) -> f32 {
     let toggles: f32 = (if bar.left is .Some(_) { WINDOW_TOGGLE_WIDTH } else { 0.0 }) + (if bar.right is .Some(_) { WINDOW_TOGGLE_WIDTH } else { 0.0 })
     let buttons: f32 = if bar.buttons { WINDOW_BUTTON_WIDTH * 3.0 } else { 0.0 }
     let system: f32 = if bar.system { WINDOW_SYSTEM_BUTTONS_WIDTH } else { 0.0 }
-    let middle = std.f32.max(width - system - toggles - buttons, 0.0)
-    v.col(key, ui.Box { w: .Fixed(width), h: .Fixed(WINDOW_BAR_HEIGHT) }) { mut v =>
-        v.row("row", ui.Box { w: .Fixed(width), h: .Fixed(high), align: .Center }) { mut v =>
-            if bar.system {
-                v.row("system", ui.Box { w: .Fixed(system), h: .Fixed(high) }) { mut v =>
-                    v.on_drag({ ev => if ev.kind == .Start { .Some(send(.Drag)) } else { .None } })
-                }
-            }
-            if bar.left is .Some(open) {
-                let name = if open { words.hide_left.clone() } else { words.show_left.clone() }
-                window_button(mut v, "left", name, .Left, open, bar.active, false, look, WINDOW_TOGGLE_WIDTH, high, send(.ToggleLeft))
-            }
-            if middle > 0.0 {
-                v.row("middle", ui.Box { w: .Fixed(middle), h: .Fixed(high), gap: look.d.space.s.to_f32(), align: .Center, pad: ui.Insets.xy(look.d.space.s.to_f32(), 0.0) }) { mut v =>
-                    v.on_drag({ ev => if ev.kind == .Start { .Some(send(.Drag)) } else { .None } })
-                    let room = middle - look.d.space.s.to_f32() * 3.0 - 10.0
-                    if !bar.title.is_empty() && room >= 24.0 { window_name(mut v, bar.title, look, room) }
-                }
-            }
-            if bar.right is .Some(open) {
-                let name = if open { words.hide_right.clone() } else { words.show_right.clone() }
-                window_button(mut v, "right", name, .Right, open, bar.active, false, look, WINDOW_TOGGLE_WIDTH, high, send(.ToggleRight))
-            }
-            if bar.buttons {
-                window_button(mut v, "minimize", words.minimize.clone(), .Minimize, false, bar.active, false, look, WINDOW_BUTTON_WIDTH, high, send(.Minimize))
-                let (name, sign): (str, controls.WindowSign) = if bar.maximized { (words.restore.clone(), .Restore) } else { (words.maximize.clone(), .Maximize) }
-                window_button(mut v, "maximize", name, sign, false, bar.active, false, look, WINDOW_BUTTON_WIDTH, high, send(.Maximize))
-                window_button(mut v, "close", words.close.clone(), .Close, false, bar.active, true, look, WINDOW_BUTTON_WIDTH, high, send(.Close))
-            }
+    std.f32.max(width - system - toggles - buttons, 0.0)
+}
+
+// What stands before the middle: the room of the system's buttons and the button of the left side.
+fn window_bar_start<Msg>(
+    mut v: ui.View<Msg>,
+    bar: controls.WindowBar,
+    words: controls.WindowWords,
+    look: controls.Look,
+    high: f32,
+    send: |move controls.WindowAction| -> Msg,
+) {
+    if bar.system {
+        v.row("system", ui.Box { w: .Fixed(WINDOW_SYSTEM_BUTTONS_WIDTH), h: .Fixed(high) }) { mut v =>
+            v.on_drag({ ev => if ev.kind == .Start { .Some(send(.Drag)) } else { .None } })
         }
-        let edge = v.style(ui.Style { bg: .Some(ink(look.p.line)) })
-        v.col("edge", ui.Box { w: .Fixed(width), h: .Fixed(line), style: edge }) { mut v => v.decorative() }
     }
+    if bar.left is .Some(open) {
+        let name = if open { words.hide_left.clone() } else { words.show_left.clone() }
+        window_button(mut v, "left", name, .Left, open, bar.active, false, look, WINDOW_TOGGLE_WIDTH, high, send(.ToggleLeft))
+    }
+}
+
+// What stands after the middle: the button of the right side and the window buttons.
+fn window_bar_end<Msg>(
+    mut v: ui.View<Msg>,
+    bar: controls.WindowBar,
+    words: controls.WindowWords,
+    look: controls.Look,
+    high: f32,
+    send: |move controls.WindowAction| -> Msg,
+) {
+    if bar.right is .Some(open) {
+        let name = if open { words.hide_right.clone() } else { words.show_right.clone() }
+        window_button(mut v, "right", name, .Right, open, bar.active, false, look, WINDOW_TOGGLE_WIDTH, high, send(.ToggleRight))
+    }
+    if bar.buttons {
+        window_button(mut v, "minimize", words.minimize.clone(), .Minimize, false, bar.active, false, look, WINDOW_BUTTON_WIDTH, high, send(.Minimize))
+        let (name, sign): (str, controls.WindowSign) = if bar.maximized { (words.restore.clone(), .Restore) } else { (words.maximize.clone(), .Maximize) }
+        window_button(mut v, "maximize", name, sign, false, bar.active, false, look, WINDOW_BUTTON_WIDTH, high, send(.Maximize))
+        window_button(mut v, "close", words.close.clone(), .Close, false, bar.active, true, look, WINDOW_BUTTON_WIDTH, high, send(.Close))
+    }
+}
+
+// The line below a bar.
+fn window_bar_edge<Msg>(mut v: ui.View<Msg>, look: controls.Look, width: f32) {
+    let edge = v.style(ui.Style { bg: .Some(ink(look.p.line)) })
+    v.col("edge", ui.Box { w: .Fixed(width), h: .Fixed(look.d.line_width.to_f32()), style: edge }) { mut v => v.decorative() }
 }
 
 // A flat button with a sign. The one that closes is filled with the accent under the mouse.
