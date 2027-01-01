@@ -398,3 +398,33 @@ test "the island rises while something is chosen and leaves afterwards" {
     for i in 121..260u64 { let _ = island_at(mut w, mut s, i) }
     assert island_at(mut w, mut s, 261) is .None
 }
+
+priv fn part(w: ui.Scene<Msg>, key: str) -> Option<ui.Rect> {
+    w.rect_of(ui.Id.root().child("player").child("card").child("in").child(key).child("action"))
+}
+
+test "a compact island is small, and it grows and shows the progress" {
+    let s = song(.Paused)
+    s.m.compact = true
+    s.m.folds = true
+    let w: ui.Scene<Msg> = ui.Scene.open<Msg>(256, s.wide, 160.0)
+    let card = ui.Id.root().child("player").child("card")
+    let seek = card.child("in").child("progress").child("seek")
+    let _ = island_at(mut w, mut s, 1)
+    let .Some(small) = w.rect_of(card) else { assert false; return }
+    assert small.w < s.wide / 2.0
+    assert small.x > 0.0 && (small.x - (s.wide - small.x - small.w)).abs() < 1.5
+    assert w.rect_of(seek) is .None && part(w, "fold") is .Some(_)
+    s.m.compact = false
+    s.m.state = .Playing
+    w.invalidate()
+    let _ = island_at(mut w, mut s, 2)
+    let _ = island_at(mut w, mut s, 8)
+    let .Some(between) = w.rect_of(card) else { assert false; return }
+    assert between.w > small.w && between.w < s.wide
+    for i in 9..160u64 { let _ = island_at(mut w, mut s, i) }
+    let .Some(large) = w.rect_of(card) else { assert false; return }
+    assert (large.w - s.wide).abs() < 0.5
+    assert w.rect_of(seek) is .Some(_)
+}
+

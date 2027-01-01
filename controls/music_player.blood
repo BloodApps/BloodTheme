@@ -43,6 +43,9 @@ pub enum PlayerAction {
     Title,
     /// The second line was pressed, see `MusicPlayer.subtitle_opens`.
     Subtitle,
+    /// The button that hides or shows the progress was pressed, see `MusicPlayer.folds`. The app
+    /// turns `compact` around.
+    Fold,
 }
 
 /// What the bar shows.
@@ -67,6 +70,12 @@ pub struct MusicPlayer {
     pub title_opens: bool = false
     /// The same for the second line: `.Subtitle`.
     pub subtitle_opens: bool = false
+    /// On `player_island`: only the play button and the two lines, in a small island, such as while
+    /// nothing plays. When it turns `false` the island grows to its full width and the progress fades
+    /// in. A song that cannot be played is always shown large, with its problem.
+    pub compact: bool = false
+    /// On `player_island`: a button at its end that hides or shows the progress, which sends `.Fold`.
+    pub folds: bool = false
 }
 
 /// The words of the bar, for an app in another language. A screen reader says `play`, `pause`,
@@ -79,6 +88,9 @@ pub struct PlayerWords {
     pub position: str = "Position"
     pub of: str = "of"
     pub loading: str = "Loading"
+    /// The button of `MusicPlayer.folds`, while the progress is hidden and while it is shown.
+    pub show_progress: str = "Show the progress"
+    pub hide_progress: str = "Hide the progress"
 }
 
 /// Height of the bar in points.
@@ -112,12 +124,16 @@ pub fn music_player<Msg: std.Clone>(
 ) {
     // The same surface, edge and corners as every other card.
     let style = card_style(mut v, look)
-    player_surface(mut v, key, m, words, look, width, style, send)
+    let shape = Shape { width, wide: width, title: .None, fold: false, fade: .None }
+    player_surface(mut v, key, m, words, look, shape, style, send)
 }
 
 /// `music_player` as an island that floats above the bottom edge, with round ends and the shadow of
 /// something that lies above the page. The island is `width` points wide, and `below` points of room
 /// stay free under it.
+///
+/// With `m.compact` it is only as wide as the play button and the two lines need, in the middle of
+/// those `width` points. It grows and shrinks as `Movement.Room`.
 ///
 /// While nothing was chosen it is not drawn and takes no room. It moves as `Movement.Edge` of
 /// docs/motion.md: it rises from the bottom edge and fades in when something is chosen, and it sinks
@@ -151,11 +167,52 @@ pub fn player_island<Msg: std.Clone>(
         shadow_dy: shadow.y.to_f32()
         shadow_alpha: shadow.alpha.to_f32() / 100.0
         opacity: at.opacity
+        clip_children: true
     })
-    v.col(key, ui.Box { w: .Fixed(width), h: .Fixed(PLAYER_HEIGHT + below) }) { mut v =>
+    v.col(key, ui.Box { w: .Fixed(width), h: .Fixed(PLAYER_HEIGHT + below), align: .Center }) { mut v =>
         v.spacer("away", .Fill, .Fixed(std.f32.max(at.away, 0.0)))
-        player_surface(mut v, "card", m, words, look, width, style, send)
+        let shape = island_shape(mut v, m, look, width)
+        player_surface(mut v, "card", m, words, look, shape, style, send)
     }
+}
+
+// How the parts of the bar lie.
+@derive(Copy)
+priv struct Shape {
+    /// The width the bar is laid out for.
+    width: f32
+    /// How wide it is drawn now: less while an island is small or on its way.
+    wide: f32
+    /// How wide the two lines are now, where that is not the width of the bar's title.
+    title: Option<f32>
+    /// Whether the button that hides or shows the progress stands at the end.
+    fold: bool
+    /// How much of the progress is there, for an island: `.None` draws it as a bar does.
+    fade: Option<controls.Presence>
+}
+
+// The width of the two lines on a bar that is `inner` wide inside its edge.
+priv fn lines_of(inner: f32) -> f32 { std.f32.max(std.f32.min(TITLE_WIDE, inner * 0.24), 80.0) }
+
+// An island between small and large.
+priv fn island_shape<Msg>(mut v: ui.View<Msg>, m: controls.MusicPlayer, look: controls.Look, width: f32) -> Shape {
+    let compact = m.compact && !(m.state is .Failed)
+    let rule = look.d.line_width.to_f32()
+    let gap = look.d.space.m.to_f32()
+    let button = look.d.control_height.to_f32()
+    let full = lines_of(std.f32.max(width - rule * 2.0, 1.0))
+    let words = std.f32.max(
+        v.measure_text(m.title, font(look.strong, look.d.text_size.body, 1.3)),
+        v.measure_text(m.subtitle, font(look.text, look.d.text_size.small, 1.3)),
+    )
+    let short = std.f32.min(std.f32.max(std.f32.ceil(words) + 1.0, 80.0), full)
+    let around = rule * 2.0 + PAD * 2.0 + (if m.can_play { button + gap } else { 0.0 }) + (if m.folds { button + gap } else { 0.0 })
+    let small = std.f32.min(around + short, width)
+    let target = if compact { small } else { width }
+    let wide = match controls.movement_token(.Room, look) { .Some(token) => v.spring("wide", target, token), .None => target }
+    let part = if width - small < 1.0 { 1.0 } else { std.f32.min(std.f32.max((wide - small) / (width - small), 0.0), 1.0) }
+    let fade = controls.presence(mut v, "fade", !compact, .Room, look)
+    Shape { width, wide, title: .Some(short + (full - short) * part), fold: m.folds && !(m.state is .Failed), fade: .Some(fade) }
 }
 
 // The bar on the surface `style`.
@@ -165,14 +222,14 @@ priv fn player_surface<Msg: std.Clone>(
     m: controls.MusicPlayer,
     words: controls.PlayerWords,
     look: controls.Look,
-    width: f32,
+    shape: Shape,
     style: ui.StyleId,
     send: |controls.PlayerAction| -> Msg,
 ) {
     let p = look.p
     let rule = look.d.line_width.to_f32()
-    let inner = std.f32.max(width - rule * 2.0, 1.0)
-    v.col(key, ui.Box { w: .Fixed(width), h: .Fixed(PLAYER_HEIGHT), pad: ui.Insets.all(rule), style }) { mut v =>
+    let inner = std.f32.max(shape.width - rule * 2.0, 1.0)
+    v.col(key, ui.Box { w: .Fixed(shape.wide), h: .Fixed(PLAYER_HEIGHT), pad: ui.Insets.all(rule), style }) { mut v =>
         v.row("in", ui.Box { h: .Fill, align: .Center, gap: look.d.space.m.to_f32(), pad: ui.Insets.xy(PAD, 0.0) }) { mut v =>
             let small = look.d.text_size.small
             if m.state is .Idle {
@@ -181,14 +238,17 @@ priv fn player_surface<Msg: std.Clone>(
             }
             if m.can_play { play_button(mut v, m.state, words, look, send) }
             let gap = look.d.space.m.to_f32()
-            let title_wide = std.f32.max(std.f32.min(TITLE_WIDE, inner * 0.24), 80.0)
+            let title_wide = shape.title ?? lines_of(inner)
             // What is left right of the title.
-            let room = std.f32.floor(inner - PAD * 2.0 - title_wide - gap - (if m.can_play { look.d.control_height.to_f32() + gap } else { 0.0 }))
+            let button = look.d.control_height.to_f32() + gap
+            let room = std.f32.floor(std.f32.max(shape.wide - rule * 2.0, 1.0) - PAD * 2.0 - title_wide - gap
+                - (if m.can_play { button } else { 0.0 }) - (if shape.fold { button } else { 0.0 }))
             // On a narrow bar "Loading" moves under the title first, then the times are left out.
             let (_, at, end) = times(m.position_ms, m.length_ms)
             let code = font(look.code, small, 1.3)
             let times_wide = v.measure_text(at, code) + v.measure_text(end, code) + gap * 2.0
-            let with_times = room - times_wide >= MIN_TRACK
+            // A growing island shows the times as soon as they fit.
+            let with_times = room - times_wide >= (if shape.wide < shape.width { TRACK_HIGH } else { MIN_TRACK })
             let loading_wide = v.measure_text(words.loading, font(look.text, small, 1.3)) + gap
             let loading_beside = m.state is .Waiting && with_times && room - times_wide - loading_wide >= MIN_TRACK
             v.col("what", ui.Box { w: .Fixed(title_wide) }) { mut v =>
@@ -214,11 +274,42 @@ priv fn player_surface<Msg: std.Clone>(
             }
             let wide = room - (if with_times { times_wide } else { 0.0 })
                 - (if loading_beside { loading_wide } else { 0.0 })
-            if loading_beside {
-                write(mut v, "loading", words.loading, look.text, small, p.quiet)
-                v.describe_live_polite()
+            let (there, opacity) = match shape.fade { .Some(fade) => (fade.shown && wide >= TRACK_HIGH, fade.opacity), .None => (true, 1.0f32) }
+            if there {
+                if loading_beside {
+                    write(mut v, "loading", words.loading, look.text, small, p.quiet)
+                    v.describe_live_polite()
+                }
+                position(mut v, m, words, look, std.f32.floor(wide), with_times, opacity, send)
             }
-            position(mut v, m, words, look, std.f32.floor(wide), with_times, send)
+            if shape.fold { resize_button(mut v, m.compact, words, look, send) }
+        }
+    }
+}
+
+// The button at the end of an island that hides or shows the progress.
+priv fn resize_button<Msg: std.Clone>(mut v: ui.View<Msg>, compact: bool, words: controls.PlayerWords, look: controls.Look, send: |controls.PlayerAction| -> Msg) {
+    let p = look.p
+    let high = look.d.control_height.to_f32()
+    let name = if compact { words.show_progress.clone() } else { words.hide_progress.clone() }
+    v.stack("fold", ui.Box { w: .Fixed(high), h: .Fixed(high) }) { mut v =>
+        let clear = ui.Color.clear()
+        let style = v.style(ui.Style {
+            bg: .Some(clear)
+            hover_bg: .Some(ink(p.raised))
+            pressed_bg: .Some(ink(p.line))
+            border_w: look.d.line_width.to_f32()
+            border: .Some(clear)
+            // Also the sign that it has the keyboard.
+            pressed_border: .Some(ink(p.text))
+            radius: std.f32.min(look.d.corners.round.to_f32(), high / 2.0)
+            pad: ui.Insets.zero()
+        })
+        v.button_box("action", "", .Fill, .Fill, style, send(.Fold))
+        v.describe_label(name)
+        v.col("sign", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            v.decorative()
+            icon(mut v, "icon", if compact { controls.Icon.Right } else { controls.Icon.Left }, 16.0, ink(p.quiet))
         }
     }
 }
@@ -295,15 +386,16 @@ priv fn position<Msg: std.Clone>(
     look: controls.Look,
     wide: f32,
     with_times: bool,
+    opacity: f32,
     send: |controls.PlayerAction| -> Msg,
 ) {
     let p = look.p
     let time = font(look.code, look.d.text_size.small, 1.3)
     let (now, at, end) = times(m.position_ms, m.length_ms)
     let said = "$at ${words.of} $end"
-    if with_times { v.text("at", at, v.style(ui.Style { font: time, color: .Some(ink(p.text)) })) }
+    if with_times { v.text("at", at, v.style(ui.Style { font: time, color: .Some(ink(p.text)), opacity })) }
     let movable = m.can_play && m.can_seek && m.length_ms > 0
-    v.stack("progress", ui.Box { w: .Fixed(wide), h: .Fixed(TRACK_AREA) }) { mut v =>
+    v.stack("progress", ui.Box { w: .Fixed(wide), h: .Fixed(TRACK_AREA), style: v.style(ui.Style { opacity }) }) { mut v =>
         v.col("middle", ui.Box { h: .Fill, justify: .Center }) { mut v =>
             v.decorative()
             let round = look.d.corners.round.to_f32()
@@ -330,7 +422,7 @@ priv fn position<Msg: std.Clone>(
     }
     // Without the times on screen and without a part to reach, the picture itself says the time.
     if !with_times && !movable { v.describe_label("${words.position}, $said") }
-    if with_times { v.text("end", end, v.style(ui.Style { font: time, color: .Some(ink(p.text)) })) }
+    if with_times { v.text("end", end, v.style(ui.Style { font: time, color: .Some(ink(p.text)), opacity })) }
 }
 
 // A part without a look over the progress, which takes the mouse and the keyboard.

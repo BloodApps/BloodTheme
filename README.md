@@ -124,10 +124,12 @@ controls.music_player(mut v, "player", song, controls.PlayerWords {}, look, widt
 | Part | What it does |
 |---|---|
 | `controls.MusicPlayer` | what the bar shows. `state` is `.Idle`, `.Playing`, `.Paused`, `.Waiting`, `.Ended` or `.Failed` |
-| `controls.PlayerAction` | what the user wants: `.Play`, `.Pause` or `.Seek { ms }` |
+| `controls.PlayerAction` | what the user wants: `.Play`, `.Pause`, `.Seek { ms }`, `.Title`, `.Subtitle` or `.Fold` |
 | `controls.PlayerWords` | the words of the bar, in English unless you set them |
 | `controls.Look` | the theme in one mode with its shadows, the face slots of the loaded fonts, and `less_motion` |
 | `controls.PLAYER_HEIGHT`, `controls.PLAYER_MIN_WIDTH` | the bar is 72 points high. It is as wide as you say, from 320 points on |
+
+`controls.player_island` draws the same player as an island above the bottom edge. With `MusicPlayer.compact` it is small, with the button and the names, and it grows into the full bar when `compact` goes. With `MusicPlayer.folds` a button at its end sends `.Fold`, and your app decides what `compact` is from then on.
 
 On a narrow bar "Loading" moves under the title and the two times are left out. A long title or problem is cut with "…".
 
