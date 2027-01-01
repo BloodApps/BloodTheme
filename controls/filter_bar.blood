@@ -320,6 +320,8 @@ pub fn filter_menu<Msg>(
         send(match action {
             .Pick { choice } => .Pick { menu, option: if choice == 0 { .None } else { .Some(choice - 1) } },
             .Close => .Close,
+            // The lines of a filter have no options.
+            .Set { .. } => .Close,
             .Step { down } => .Step { down },
         })
     }

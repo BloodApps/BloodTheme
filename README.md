@@ -129,7 +129,7 @@ controls.music_player(mut v, "player", song, controls.PlayerWords {}, look, widt
 | `controls.Look` | the theme in one mode with its shadows, the face slots of the loaded fonts, and `less_motion` |
 | `controls.PLAYER_HEIGHT`, `controls.PLAYER_MIN_WIDTH` | the bar is 72 points high. It is as wide as you say, from 320 points on |
 
-`controls.player_island` draws the same player as an island above the bottom edge. With `MusicPlayer.compact` it is small, with the button and the names, and it grows into the full bar when `compact` goes. With `MusicPlayer.folds` a button at its end sends `.Fold`, and your app decides what `compact` is from then on.
+`controls.player_island` draws the same player as an island above the bottom edge. With `MusicPlayer.compact` it is small, with the button and the names, and it grows into the full bar when `compact` goes. With `MusicPlayer.folds` a button at its end sends `.Fold`, and your app decides what `compact` is from then on. The progress stands in the middle of the island, as long as there is room for that.
 
 `MusicPlayer.marking` puts marks on that island: signs for comments and hearts in a lane over the progress, a spot or a part of the song each, and buttons to comment, to love and to choose what is shown. Your app keeps the marks as `controls.PlayerMark`, and gets `PlayerAction.Mark` when one is pressed or dragged, or when a drag in the lane marks a part. With `PlayerMarks.loudness` the island shows a waveform in the place of the progress.
 
@@ -254,8 +254,8 @@ It works like the menu of the filter bar above: the app keeps whether it is open
 
 | Part | What it does |
 |---|---|
-| `controls.Choice` | one line: a `label`, `on` (`.Some(true)` for the one in use, `.Some(false)` for another one, `.None` for a line that is no choice) and a `sign` at its end |
-| `controls.ChoiceAction` | what the user wants: `.Pick`, `.Close`, and `.Step` to move the keyboard |
+| `controls.Choice` | one line: a `label`, `on` (`.Some(true)` for the one in use, `.Some(false)` for another one, `.None` for a line that is no choice) and a `sign` at its end. With `options` and `chosen` the line has a few names side by side, of which one is in use |
+| `controls.ChoiceAction` | what the user wants: `.Pick`, `.Set` for one of the `options`, `.Close`, and `.Step` to move the keyboard |
 | `controls.choice_item_id`, `controls.choice_list_id` | the `ui` ids of a line and of the list, as for the filter menu above |
 
 ### Tags at the caret

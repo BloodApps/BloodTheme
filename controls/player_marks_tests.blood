@@ -146,6 +146,8 @@ test "a sign is dragged to another place and stays inside the song" {
     let (.Move { at_ms: left, .. }, .Move { at_ms: right, .. }) = (s.got[0], s.got[1]) else { assert false; return }
     assert left / 100 == 289 || left / 100 == 290
     assert right / 100 == 309 || right / 100 == 310
+    c.send(mut s, .Key { key: .Delete })
+    assert s.got[2] == .Remove { id: 7 }
 }
 
 test "a drag in the lane marks a part, and its handles change it" {
@@ -222,4 +224,40 @@ test "the island is as high as it says, with the progress and with a waveform" {
             }
         }
     }
+}
+
+test "the progress stands in the middle of a wide island, whatever the names and the times are" {
+    for title in ["A", "A song with a name that is far longer than its place"] {
+        for loud in [false, true] {
+            let s = marked_song(960.0)
+            s.m.title = title.clone()
+            s.m.folds = true
+            s.m.length_ms = 700_000
+            if loud { s.marks.loudness = [0.2, 1.0] }
+            let c = marks_show(s)
+            let (x, y) = marks_middle(c.at(ui.Id.root().child("player").child("card")))
+            let seek = c.at(controls.player_seek_id(ui.Id.root(), "player", 960.0))
+            let (to_x, to_y) = marks_middle(seek)
+            assert std.f32.abs(to_x - x) <= 1.0 && std.f32.abs(to_y - y) <= 1.0
+            assert seek.w > 360.0
+            // The names end before the time, and the time well before the progress.
+            let inner = ui.Id.root().child("player").child("card").child("in")
+            let time = c.at(inner.child("at place").child("at"))
+            assert c.at(inner.child("what")).x + c.at(inner.child("what")).w < time.x
+            assert seek.x - time.x - time.w >= 20.0 && c.at(inner.child("end place").child("end")).x - seek.x - seek.w >= 20.0
+        }
+    }
+}
+
+test "a small island has the same room before and after the names, and at both its ends" {
+    let s = marked_song(900.0)
+    s.m = controls.MusicPlayer { title: "Say", subtitle: "Ada Example", compact: true, folds: true, ..s.m }
+    let c = marks_show(s)
+    let card = c.at(ui.Id.root().child("player").child("card"))
+    let inner = ui.Id.root().child("player").child("card").child("in")
+    let (names, fold) = (c.at(inner.child("what")), c.at(inner.child("fold")))
+    // Half of the button around its sign counts as room.
+    let sign = fold.x + fold.w / 2.0
+    let (before, after) = (sign - names.x - names.w, card.x + card.w - sign)
+    assert std.f32.abs(before - after) <= 2.0 && after >= 24.0 && after <= 34.0
 }

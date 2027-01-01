@@ -57,6 +57,8 @@ pub enum MarkAction {
     Carry { id: u64, at_ms: u64 },
     /// The mark was let go here, or moved with an arrow key. A part keeps its length.
     Move { id: u64, at_ms: u64 },
+    /// Delete or Backspace while the mark has the keyboard: remove it.
+    Remove { id: u64 },
     /// What was dragged was broken off: everything stays as it was.
     Leave,
     /// A part is being dragged, or one of its handles. Give it back as `PlayerMarks.part`, as it is.
@@ -79,8 +81,9 @@ pub enum MarkAction {
 pub fn player_island_height(m: controls.MusicPlayer, width: f32) -> f32 {
     let .Some(marks) = m.marking else { return PLAYER_HEIGHT }
     if m.compact || m.state is .Failed { return PLAYER_HEIGHT }
-    let line = line_height(marks)
-    if marks_below(width) { PLAYER_HEIGHT + line + 12.0 } else { line + 34.0 }
+    let below = marks_below(width)
+    let line = line_height(marks, !below)
+    if below { PLAYER_HEIGHT + line + 12.0 } else { line + 8.0 }
 }
 
 /// The `ui` id of the line of the island `key`, for the place of a comment: `ui.Scene.rect_of` of it
@@ -120,8 +123,9 @@ priv const SLACK: f32 = 5.0
 /// Whether the line has a row of its own, for a narrow island.
 fn marks_below(width: f32) -> bool { width < 620.0 }
 
-/// The height of the line with its lane.
-fn line_height(marks: controls.PlayerMarks) -> f32 { LANE + 2.0 + (if marks.loudness.is_empty() { TRACK_AREA } else { WAVE }) }
+/// The height of the line with its lane. `even` has as much room below the progress as the lane takes
+/// above it, so that the progress is in the middle.
+fn line_height(marks: controls.PlayerMarks, even: bool) -> f32 { (LANE + 2.0) * (if even { 2.0 } else { 1.0 }) + (if marks.loudness.is_empty() { TRACK_AREA } else { WAVE }) }
 
 /// The width of the three tools.
 fn tools_width(look: controls.Look) -> f32 { look.d.control_height.to_f32() * 3.0 + 4.0 }
@@ -152,14 +156,16 @@ fn marked_line<Msg: std.Clone>(
     words: controls.PlayerWords,
     look: controls.Look,
     wide: f32,
+    even: bool,
     opacity: f32,
     send: |controls.PlayerAction| -> Msg,
 ) {
     let p = look.p
-    let high = line_height(marks)
+    // Down to the end of the progress.
+    let high = line_height(marks, false)
     let length = m.length_ms
     let movable = m.can_play && m.can_seek && length > 0
-    v.stack("line", ui.Box { w: .Fixed(wide), h: .Fixed(high), style: v.style(ui.Style { opacity }) }) { mut v =>
+    v.stack("line", ui.Box { w: .Fixed(wide), h: .Fixed(line_height(marks, even)), style: v.style(ui.Style { opacity }) }) { mut v =>
         // The lane, where a drag marks a part.
         lane(mut v, "lane", marks.part, wide, length, movable, send)
         v.canvas("dashes", ui.Size { w: wide, h: LANE }) { mut c, _t => dashes(mut c, wide, ink(p.line)) }
@@ -243,11 +249,8 @@ priv fn mark_sign<Msg: std.Clone>(mut v: ui.View<Msg>, one: controls.PlayerMark,
         let style = v.style(ui.Style {
             bg: .Some(clear)
             hover_bg: .Some(ink(p.raised))
-            pressed_bg: .Some(ink(p.line))
-            border_w: look.d.line_width.to_f32()
-            border: .Some(clear)
             // Also the sign that it has the keyboard.
-            pressed_border: .Some(ink(p.text))
+            pressed_bg: .Some(chosen_fill(p))
             radius: std.f32.min(look.d.corners.medium.to_f32(), LANE / 2.0)
             pad: ui.Insets.zero()
         })
@@ -266,6 +269,8 @@ priv fn mark_sign<Msg: std.Clone>(mut v: ui.View<Msg>, one: controls.PlayerMark,
                 }
                 .Some(send(.Mark { action }))
             })
+            v.on_key(.Delete, ui.Mods {}, send(.Mark { action: .Remove { id } }))
+            v.on_key(.Backspace, ui.Mods {}, send(.Mark { action: .Remove { id } }))
             let step = NUDGE_MS.to_f32() / length.to_f32() * wide
             v.on_key(.Left, ui.Mods {}, send(.Mark { action: .Move { id, at_ms: carried_to(one, -step, wide, length) } }))
             v.on_key(.Right, ui.Mods {}, send(.Mark { action: .Move { id, at_ms: carried_to(one, step, wide, length) } }))
