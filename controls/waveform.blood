@@ -758,7 +758,9 @@ priv fn wave_dragged(e: ui.DragEvent, high: f32, now: f32) -> Option<f32> {
     if !(e.kind is .Move | .End) { return .None }
     let taken = (e.rect.h - high) * WAVE_PLACE_UNIT
     if std.f32.abs(e.dx) >= WAVE_SLOP { return .Some(taken + e.dx) }
-    if std.f32.abs(now - taken) < WAVE_REST { .None } else { .Some(taken) }
+    // Only a move brings a handle back: a release inside the slop is a press, even where the view has
+    // scrolled meanwhile and the handle stands elsewhere.
+    if e.kind is .End || std.f32.abs(now - taken) < WAVE_REST { .None } else { .Some(taken) }
 }
 
 // A filled stretch that is only there to be seen.

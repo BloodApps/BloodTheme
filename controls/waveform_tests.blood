@@ -821,6 +821,23 @@ test "a hand that shakes on a handle moves nothing" {
     assert s.got.len() == 1 && s.got[0] == controls.WaveAction.RemoveMark { mark: 0 }
 }
 
+test "a press moves nothing when the view scrolls under it" {
+    let names: [str; 5] = ["Cut mark 1", "Selection start", "Selection end", "Fade in", "Fade out"]
+    for name in names {
+        let s = wave_full_song()
+        let c = wave_show(s)
+        let (x, y) = wave_middle(c.reach(mut s, name))
+        s.got.clear()
+        c.send(mut s, .Move { x, y })
+        c.send(mut s, .Down { x, y })
+        // The app follows what plays while the button is down.
+        s.m.view = .Some(controls.Span { from_ms: 100, to_ms: 10_000 })
+        c.turn(s)
+        c.send(mut s, .Up { x, y })
+        assert s.got.is_empty()
+    }
+}
+
 test "on a part of the sound the keyboard keeps an edge of the selection in sight" {
     let s = wave_song()
     s.m.view = .Some(controls.Span { from_ms: 4000, to_ms: 6000 })
