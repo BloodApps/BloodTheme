@@ -4,6 +4,14 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Added
+
+- `controls.media_row` can show the versions of a song, all off unless a row asks: a button that folds
+  them open (`fold`, `.Fold`), rows that are indented under their song (`child`), a badge with letters
+  (`mark`), a button for the version to keep (`keep`, `.Keep`), a sound that plays elsewhere
+  (`.Elsewhere`) and a download button in the column of the format (`fetch`). A `match` on
+  `RowSound` or `RowAction` without a catch-all needs the new cases.
+
 ### Changed
 
 - BloodTheme now needs Blood 0.0.30, and its `ui` is the one of that release. An app sets `toolchain`

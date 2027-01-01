@@ -430,3 +430,218 @@ test "a row can show a problem in its second line while its sound is there" {
     assert c.tells("The other format did not come")
     assert c.tells("Play: Paper Boats")
 }
+
+// A row of a song with versions, and one of its versions.
+priv fn song_row() -> Table {
+    let s = table(.Ready)
+    s.m.fold = .Some(controls.RowFold { count: 2 })
+    s
+}
+
+priv fn version_row(kept: bool) -> Table {
+    let s = table(.Ready)
+    s.m.child = true
+    s.m.mark = .Some(controls.RowMark { text: "A" })
+    s.m.keep = .Some(kept)
+    s
+}
+
+priv fn overflows(c: Page) -> str {
+    let report = ""
+    for f in ui.lint_layout(c.w, ui.LayoutLintConfig {}) { report.push("${f.rule.slug()}: ${f.detail}; ") }
+    report
+}
+
+test "the button of the versions sends Fold with mouse and keyboard, and says what it does" {
+    for wide in [MEDIA_ROW_MIN_WIDTH, 360.0, MEDIA_ROW_NARROW, MEDIA_ROW_WIDE] {
+        let s = song_row()
+        s.wide = wide
+        let c = open_rows(s)
+        let _ = c.tab(mut s)
+        let r = c.tab(mut s)
+        assert c.w.focused() == controls.media_fold_id(ui.Id.root().child("list"), "row")
+        assert c.said().starts_with("Show versions: Paper Boats, button")
+        assert !c.said().contains("expanded")
+        c.click(mut s, r)
+        c.key(mut s, .Enter)
+        c.key(mut s, .Space)
+        assert s.got.len() == 3
+        for a in s.got { assert a == controls.RowAction.Fold }
+        s.m.fold = .Some(controls.RowFold { count: 2, open: true })
+        c.turn(s)
+        assert c.said().starts_with("Hide versions: Paper Boats, button")
+        assert c.said().contains("expanded")
+    }
+}
+
+test "the button of a version to keep says whether it is kept, with title and letter, and sends Keep" {
+    for (kept, said) in [(false, "Keep this version: Paper Boats, A, button"), (true, "Kept version: Paper Boats, A, button")] {
+        for wide in [MEDIA_ROW_MIN_WIDTH, 360.0, MEDIA_ROW_WIDE] {
+            let s = version_row(kept)
+            s.wide = wide
+            let c = open_rows(s)
+            let _ = c.tab(mut s)
+            let r = c.tab(mut s)
+            assert c.w.focused() == controls.media_keep_id(ui.Id.root().child("list"), "row")
+            assert c.said() == said
+            c.click(mut s, r)
+            c.key(mut s, .Enter)
+            assert s.got.len() == 2
+            for a in s.got { assert a == controls.RowAction.Keep }
+        }
+    }
+    let s = version_row(false)
+    s.m.mark = .None
+    let c = open_rows(s)
+    assert c.tells("Keep this version: Paper Boats") && !c.tells("Keep this version: Paper Boats, ")
+}
+
+test "a screen reader hears the mark of a version, in wide and narrow rows" {
+    for wide in [MEDIA_ROW_MIN_WIDTH, MEDIA_ROW_NARROW, MEDIA_ROW_WIDE] {
+        for kind in 0..5u64 {
+            let s = table(.Ready)
+            s.wide = wide
+            s.m.mark = .Some(controls.RowMark { text: "B", kind })
+            let c = open_rows(s)
+            assert c.tells("Version B")
+            assert c.tells("Paper Boats")
+            assert overflows(c) == ""
+        }
+    }
+}
+
+test "a row has none of the parts of versions unless it asks for them" {
+    let c = open_rows(table(.Ready))
+    assert !c.tells("Version") && !c.tells("versions") && !c.tells("version")
+    assert reached(table(.Ready)) == 1
+}
+
+test "a sound that plays elsewhere has a button that opens it" {
+    for wide in [MEDIA_ROW_MIN_WIDTH, MEDIA_ROW_WIDE] {
+        let s = table(.Elsewhere)
+        s.wide = wide
+        let c = open_rows(s)
+        let r = c.tab(mut s)
+        assert c.w.focused() == controls.media_sound_id(ui.Id.root().child("list"), "row")
+        assert c.said() == "Play in the browser: Paper Boats, button"
+        c.click(mut s, r)
+        c.key(mut s, .Enter)
+        assert s.got.len() == 2
+        for a in s.got { assert a == controls.RowAction.Open }
+    }
+}
+
+test "without a format, a row can have a download button in its column, also when narrow" {
+    for wide in [MEDIA_ROW_MIN_WIDTH, 360.0, MEDIA_ROW_NARROW, MEDIA_ROW_WIDE] {
+        let s = table(.Elsewhere)
+        s.wide = wide
+        s.m.format = ""
+        s.m.fetch = true
+        let c = open_rows(s)
+        assert c.tells("Length: 3:09") == (wide >= MEDIA_ROW_NARROW)
+        let _ = c.tab(mut s)
+        let r = c.tab(mut s)
+        assert c.w.focused() == controls.media_fetch_id(ui.Id.root().child("list"), "row")
+        assert c.said() == "Download: Paper Boats, button"
+        c.click(mut s, r)
+        c.key(mut s, .Enter)
+        assert s.got.len() == 2
+        for a in s.got { assert a == controls.RowAction.Download }
+        assert overflows(open_rows(s)) == ""
+    }
+    // With a format there is the format, and no button.
+    let s = table(.Ready)
+    s.m.fetch = true
+    assert reached(s) == 1
+}
+
+test "a version is indented in its button and title, and its other columns stay under their heads" {
+    for wide in [MEDIA_ROW_NARROW, 640.0, MEDIA_ROW_WIDE] {
+        let s = table(.Ready)
+        s.wide = wide
+        let plain = open_rows(s)
+        let button = place(plain, ["row", "cells", "sound"])
+        let t = version_row(false)
+        t.wide = wide
+        let c = open_rows(t)
+        assert place(c, ["row", "cells", "sound"]).x > button.x
+        for cell in ["source", "format", "length", "link"] {
+            let head = place(c, ["head", "cells", cell.clone()])
+            let below = place(c, ["row", "cells", cell.clone()])
+            assert head.x == below.x && head.w == below.w
+        }
+    }
+}
+
+test "songs with versions and their versions stay inside the row in every theme and width" {
+    let widths: [f32; 6] = [MEDIA_ROW_MIN_WIDTH, 360.0, MEDIA_ROW_NARROW - 1.0, MEDIA_ROW_NARROW, MEDIA_ROW_WIDE - 1.0, MEDIA_ROW_WIDE]
+    for t in theme.all() {
+        for wide in widths {
+            // A song that folds open, and a version with its mark and the one to keep.
+            for child in [false, true] {
+                for extra in 0..3u64 {
+                    let s = table(if child { .Elsewhere } else { .Ready })
+                    s.look = controls.Look.of(t, child)
+                    s.wide = wide
+                    s.words = controls.RowWords { delete: .Some("Delete") }
+                    s.m.link = extra != 2
+                    s.m.child = child
+                    if child {
+                        s.m.mark = .Some(controls.RowMark { text: "WW", kind: extra })
+                        s.m.keep = .Some(extra == 0)
+                    } else {
+                        s.m.fold = .Some(controls.RowFold { count: 99, open: extra == 0 })
+                    }
+                    s.m.choose_format = extra == 1
+                    s.m.fetch = extra == 2
+                    if extra == 2 { s.m.format = "" }
+                    s.m.title = "Paper Boats over the Quiet Harbour, the Long Version"
+                    s.m.subtitle = "The Example Band and Its Many Friends"
+                    let c = open_rows(s)
+                    let found = overflows(c)
+                    assert (if found.is_empty() { "" } else { "${t.id} $wide $child $extra $found" }) == ""
+                    // The bin, which is last, is still whole and on the row.
+                    let bin = place(c, ["row", "cells", "delete"])
+                    assert bin.w >= s.look.d.control_height.to_f32() && bin.x + bin.w <= wide + 0.5
+                }
+            }
+        }
+    }
+}
+
+test "in narrow rows the bins and the buttons of the versions stand under each other" {
+    let s = version_row(false)
+    s.wide = 360.0
+    s.words = controls.RowWords { delete: .Some("Delete") }
+    let timed = open_rows(s)
+    let t = version_row(true)
+    t.wide = 360.0
+    t.words = controls.RowWords { delete: .Some("Delete") }
+    t.m.format = ""
+    t.m.fetch = true
+    let fetched = open_rows(t)
+    assert place(timed, ["row", "cells", "delete"]).x == place(fetched, ["row", "cells", "delete"]).x
+    assert place(timed, ["row", "cells", "song"]).w == place(fetched, ["row", "cells", "song"]).w
+}
+
+test "a narrow version row keeps its title readable by leaving out the length" {
+    let s = version_row(false)
+    s.wide = MEDIA_ROW_MIN_WIDTH
+    s.words = controls.RowWords { delete: .Some("Delete") }
+    s.m.link = true
+    let c = open_rows(s)
+    let what = ui.Id.root().child("list").child("row").child("cells").child("song").child("what")
+    let .Some(r) = c.w.rect_of(what) else { assert false; return }
+    assert r.w >= 48.0
+}
+
+test "in every theme the texts and marks can be read on a version row" {
+    for t in theme.all() {
+        for light in [false, true] {
+            let p = controls.Look.of(t, light).p
+            for colour in [p.text, p.quiet, p.bad, p.accent_text] { assert contrast(colour, p.panel) >= 4.5 }
+            assert contrast(p.on_accent, p.accent) >= 4.5
+            assert contrast(p.bg, p.text) >= 4.5
+        }
+    }
+}
