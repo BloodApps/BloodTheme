@@ -549,10 +549,13 @@ test "without a format, a row can have a download button in its column, also whe
         for a in s.got { assert a == controls.RowAction.Download }
         assert overflows(open_rows(s)) == ""
     }
-    // With a format there is the format, and no button.
+    // With a format there is the format, and no button to download. Without `fetch` it is not even
+    // a stop of the keyboard.
     let s = table(.Ready)
     s.m.fetch = true
-    assert reached(s) == 1
+    assert !open_rows(s).tells("Download: Paper Boats")
+    assert open_rows(s).tells("Format: Paper Boats, WAV")
+    assert reached(table(.Ready)) == 1
 }
 
 test "a version is indented in its button and title, and its other columns stay under their heads" {
@@ -591,6 +594,7 @@ test "songs with versions and their versions stay inside the row in every theme 
                         s.m.keep = .Some(extra == 0)
                     } else {
                         s.m.fold = .Some(controls.RowFold { count: 99, open: extra == 0 })
+                        s.m.mark = .Some(controls.RowMark { text: if extra == 0 { "WW" } else { "A" } })
                     }
                     s.m.choose_format = extra == 1
                     s.m.fetch = extra == 2
@@ -603,6 +607,7 @@ test "songs with versions and their versions stay inside the row in every theme 
                     // The bin, which is last, is still whole and on the row.
                     let bin = place(c, ["row", "cells", "delete"])
                     assert bin.w >= s.look.d.control_height.to_f32() && bin.x + bin.w <= wide + 0.5
+                    assert title_fault(c) == ""
                 }
             }
         }
@@ -642,6 +647,134 @@ test "in every theme the texts and marks can be read on a version row" {
             for colour in [p.text, p.quiet, p.bad, p.accent_text] { assert contrast(colour, p.panel) >= 4.5 }
             assert contrast(p.on_accent, p.accent) >= 4.5
             assert contrast(p.bg, p.text) >= 4.5
+        }
+    }
+}
+
+priv fn under_cells(c: Page, path: Vec<str>) -> Option<ui.Rect> {
+    let id = ui.Id.root().child("list").child("row").child("cells")
+    for name in path { id = id.child(name) }
+    c.w.rect_of(id)
+}
+
+priv fn in_name(c: Page, part: str) -> Option<ui.Rect> {
+    match under_cells(c, ["song", "what", "name", part.clone()]) {
+        .Some(r) => .Some(r),
+        .None => under_cells(c, ["what", "name", part.clone()])
+    }
+}
+
+// Why the title of a marked row cannot be read, or "".
+priv fn title_fault(c: Page) -> str {
+    let what = match under_cells(c, ["song", "what"]) {
+        .Some(r) => r,
+        .None => { let .Some(r) = under_cells(c, ["what"]) else { return "no title column" }
+            r }
+    }
+    let .Some(mark) = in_name(c, "mark") else { return "no badge" }
+    let .Some(title) = in_name(c, "title") else { return "no title in ${what.w}" }
+    if mark.x + mark.w > what.x + what.w + 0.5 { return "the badge leaves its column of ${what.w}" }
+    if title.w < 8.0 || title.x + title.w > what.x + what.w + 0.5 { return "the title is ${title.w} of ${what.w}" }
+    ""
+}
+
+test "in X-ray, a marked row between the narrow width and a bit more keeps its title and its problem" {
+    for wide in [MEDIA_ROW_NARROW, 540.0, 560.0] {
+        for child in [false, true] {
+            let s = table(.Failed)
+            s.look = controls.Look.of(theme.find("xray"), false)
+            s.words = controls.RowWords { delete: .Some("Delete") }
+            s.wide = wide
+            s.m.subtitle = "The download did not work"
+            s.m.mark = .Some(controls.RowMark { text: "WW" })
+            s.m.child = child
+            if child { s.m.keep = .Some(false) } else { s.m.fold = .Some(controls.RowFold { count: 2 }) }
+            let c = open_rows(s)
+            assert title_fault(c) == ""
+            assert overflows(c) == ""
+            assert c.tells("The download did not work") && c.tells("Generator")
+        }
+    }
+}
+
+test "in X-ray at the least width, a row with only one button of versions keeps its title" {
+    for child in [false, true] {
+        for choose in [false, true] {
+            let s = table(.Ready)
+            s.look = controls.Look.of(theme.find("xray"), false)
+            s.words = controls.RowWords { delete: .Some("Delete") }
+            s.wide = MEDIA_ROW_MIN_WIDTH
+            s.m.link = true
+            s.m.choose_format = choose
+            s.m.mark = .Some(controls.RowMark { text: "WW" })
+            s.m.child = child
+            if child { s.m.keep = .Some(true) } else { s.m.fold = .Some(controls.RowFold { count: 2 }) }
+            let c = open_rows(s)
+            assert title_fault(c) == ""
+            assert overflows(c) == ""
+        }
+    }
+}
+
+test "every button of a marked row says its letters" {
+    for wide in [360.0f32, MEDIA_ROW_WIDE] {
+        let s = version_row(false)
+        s.words = controls.RowWords { delete: .Some("Delete") }
+        s.wide = wide
+        s.m.link = true
+        s.m.choose_format = true
+        s.m.fold = .Some(controls.RowFold { count: 2 })
+        let c = open_rows(s)
+        for said in ["Play: Paper Boats, A", "Keep this version: Paper Boats, A", "Show versions: Paper Boats, A", "Choose the format: Paper Boats, A, WAV", "Open in the browser: Paper Boats, A", "Delete: Paper Boats, A"] {
+            assert c.tells(said)
+        }
+        s.m.format = ""
+        s.m.fetch = true
+        c.turn(s)
+        assert c.tells("Download: Paper Boats, A")
+    }
+    for (sound, said) in [(controls.RowSound.Missing, "Download: Paper Boats, A"), (.Loading, "Downloading: Paper Boats, A"), (.Elsewhere, "Play in the browser: Paper Boats, A")] {
+        let s = version_row(false)
+        s.m.sound = sound
+        assert open_rows(s).tells(said)
+    }
+}
+
+test "while the sound loads, the download button of the column only waits" {
+    let s = table(.Loading)
+    s.m.format = ""
+    s.m.fetch = true
+    let c = open_rows(s)
+    let _ = c.tab(mut s)
+    let _ = c.tab(mut s)
+    assert c.said() == "Downloading: Paper Boats, button"
+    c.key(mut s, .Enter)
+    assert s.got.len() == 1 && s.got[0] == controls.RowAction.Wait
+}
+
+test "the keyboard stays in the column of the format when the download is done" {
+    for wide in [MEDIA_ROW_MIN_WIDTH, 360.0, MEDIA_ROW_WIDE] {
+        for choose in [false, true] {
+            let s = table(.Missing)
+            s.wide = wide
+            s.m.format = ""
+            s.m.fetch = true
+            s.m.choose_format = choose
+            let c = open_rows(s)
+            let _ = c.tab(mut s)
+            let _ = c.tab(mut s)
+            let was = controls.media_fetch_id(ui.Id.root().child("list"), "row")
+            assert c.w.focused() == was
+            s.m.sound = .Ready
+            s.m.format = "WAV"
+            // Where the format can be chosen, its button takes over also without `fetch`.
+            s.m.fetch = !choose
+            c.turn(s)
+            assert c.w.focused() == was
+            assert c.w.rect_of(was) is .Some(_)
+            assert overflows(open_rows(s)) == ""
+            c.key(mut s, .Enter)
+            assert s.got.len() == 1 && s.got[0] == (if choose { controls.RowAction.Format } else { controls.RowAction.Wait })
         }
     }
 }

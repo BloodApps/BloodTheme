@@ -192,8 +192,9 @@ let second = controls.MediaRow { sound: .Elsewhere, title: s.title.clone(), chil
 
 - `mark` is a badge with one or two letters before the title. `kind` picks one of four looks: filled with the accent, filled with the colour of text, an edge in the accent, a quiet edge. The letters tell the badges apart also without colour.
 - `fold` shows the number of versions and sends `.Fold`. `keep` is a box that is ticked for the version to keep and sends `.Keep`. The app keeps what is open and what is kept.
-- `.Elsewhere` is a sound that plays somewhere else, such as on a website: its button sends `.Open`. With `fetch` and an empty `format`, a download button stands in the column of the format and sends `.Download`.
-- Narrow rows of versions that have too little left for the title go without the length, then without the place of a link they do not have, then without their indent. A row with both `fold` and `keep` may then show no title.
+- `.Elsewhere` is a sound that plays somewhere else, such as on a website: its button sends `.Open`. With `fetch` and an empty `format`, a download button stands in the column of the format and sends `.Download`, and `.Wait` while the sound is `.Loading`. Leave `fetch` on when the download is done and fill `format`: the format keeps the keyboard there. Without `fetch` only a format that can be chosen does.
+- A screen reader hears the letters of the mark with the title on every button of the row.
+- A row of a song with versions, or of a version, makes room where its title would get too little, such as with the large controls of X-ray. A narrow one goes without the length, then without the place of a link it does not have, then without its indent and gaps. A wider one goes without the source, then a format that is no button, then the length, then its indent. A row with both `fold` and `keep` is not made for the narrowest widths.
 
 ### Filter bar
 
