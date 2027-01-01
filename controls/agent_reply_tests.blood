@@ -18,7 +18,7 @@ priv fn draw_reply(s: Reply, mut v: ui.View<ReplyMsg>) {
         controls.loading(mut v, "wait", "Looking for songs", .Some(4_300), .Grid, s.look, s.width)
         let steps: Vec<controls.ThinkingStep> = [
             controls.ThinkingStep { label: "Reading the briefs" },
-            controls.ThinkingStep { label: "Comparing notes", detail: "6 songs", state: .Active },
+            controls.ThinkingStep { label: "Comparing notes", detail: "6 songs", state: .Active, added: 74, removed: 41 },
             controls.ThinkingStep { label: "Writing the report", state: .Waiting },
         ]
         controls.thinking(mut v, "trace", "Thought for 4 seconds", steps, s.open, controls.ThinkingWords {}, s.look, s.width, .Toggle)
@@ -93,6 +93,19 @@ test "while the answer arrives there are no buttons yet" {
     let s = Reply { arriving: true }
     let c = open_reply(mut s)
     assert c.w.rect_of(controls.answer_action_id(reply_root(), "answer", "copy")) is .None
+}
+
+test "a changed step shows its added and removed lines inside the block" {
+    for width in [320.0f32, 560.0] {
+        let s = Reply { open: true, width }
+        let c = open_reply(mut s)
+        let words = reply_root().child("trace").child("trace").child("steps").child("step1").child("words")
+        let .Some(added) = c.w.rect_of(words.child("first").child("added")) else { assert false; return }
+        let .Some(trace) = c.w.rect_of(reply_root().child("trace")) else { assert false; return }
+        assert added.x + added.w <= trace.x + trace.w
+        let .Some(line) = c.w.rect_of(reply_root().child("trace").child("trace").child("line")) else { assert false; return }
+        assert line.h >= 3.0 * 28.0
+    }
 }
 
 test "the time of the loading line" {

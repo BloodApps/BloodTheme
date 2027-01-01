@@ -25,11 +25,16 @@ pub enum ThinkingState {
 /// One step.
 pub struct ThinkingStep {
     pub label: str,
-    /// A second, quieter line, such as "6 results". Empty: none.
+    /// A quieter addition, such as "6 results". It stands behind the label if both fit on one line,
+    /// else below it. Empty: none.
     pub detail: str = "",
     pub state: controls.ThinkingState = .Done,
     /// Writes the detail in the code font, for file names and commands.
     pub code: bool = false,
+    /// Lines a change added, shown as "+74". Shown together with `removed` if one of them is not 0.
+    pub added: u32 = 0,
+    /// Lines a change removed, shown as "-41".
+    pub removed: u32 = 0,
 }
 
 /// The words for a screen reader, for an app in another language.
@@ -45,6 +50,7 @@ pub struct ThinkingWords {
 pub fn thinking_toggle_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("head").child("action") }
 
 priv const THINKING_SIGN: f32 = 16.0
+priv const THINKING_ROW: f32 = 28.0
 
 /// The line `title` and, if `open`, the steps under it, `width` points wide. While a step is active
 /// the sign of the line moves.
@@ -74,29 +80,60 @@ pub fn thinking<Msg>(
         let head = FlatFace.Steps { title: title.clone(), wide, open, busy }
         flat_button(mut v, "head", name, head, look, std.f32.min(wide + (THINKING_SIGN + gap) * 2.0 + gap, width), high, move toggle)
         if open {
-            let inner = std.f32.max(width - THINKING_SIGN * 2.0 - gap, 1.0)
-            v.col("steps", ui.Box { w: .Fixed(width), h: .Hug, gap, pad: ui.Insets { left: THINKING_SIGN, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
-                for i in 0..steps.len() {
-                    v.row("step$i", ui.Box { w: .Hug, h: .Hug, gap }) { mut v =>
-                        step_sign(mut v, "mark", steps[i].state, look)
-                        v.col("words", ui.Box { w: .Fixed(inner), h: .Hug }) { mut v =>
-                            let colour = if steps[i].state == .Waiting || steps[i].state == .Note { p.quiet } else { p.text }
-                            v.text_box("label", steps[i].label, .Fixed(inner), .Hug, v.style(ui.Style { font: small, color: .Some(ink(colour)) }))
-                            let said = match steps[i].state {
-                                .Done => words.done.clone(),
-                                .Active => words.active.clone(),
-                                .Waiting => words.waiting.clone(),
-                                .Note => "",
-                            }
-                            if !said.is_empty() { v.describe_label("${steps[i].label}, $said") }
-                            if !steps[i].detail.is_empty() {
-                                let f = if steps[i].code { code } else { small }
-                                v.text_box("detail", steps[i].detail, .Fixed(inner), .Hug, v.style(ui.Style { font: f, color: .Some(ink(p.quiet)) }))
-                            }
+            let inner = std.f32.max(width - THINKING_SIGN * 2.0 - gap * 2.0 - 1.0, 1.0)
+            v.row("trace", ui.Box { w: .Fixed(width), h: .Hug, gap, pad: ui.Insets { left: THINKING_SIGN / 2.0, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+                // The line that ties the steps to the line above them.
+                let rule = v.style(ui.Style { bg: .Some(ink(p.line)) })
+                v.col("line", ui.Box { w: .Fixed(1.0), h: .Fill, style: rule }) { mut _v => }
+                v.col("steps", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: THINKING_SIGN / 2.0, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+                    for i in 0..steps.len() {
+                        v.row("step$i", ui.Box { w: .Hug, h: .Hug, min_h: THINKING_ROW, gap, align: .Center }) { mut v =>
+                            step_sign(mut v, "mark", steps[i].state, look)
+                            step_words(mut v, "words", steps[i], words, look, inner)
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+// The label of a step, its addition and its changed lines.
+priv fn step_words<Msg>(mut v: ui.View<Msg>, key: str, step: controls.ThinkingStep, words: controls.ThinkingWords, look: controls.Look, inner: f32) {
+    let p = look.p
+    let gap = look.d.space.s.to_f32()
+    let small = font(look.text, look.d.text_size.small, 1.4)
+    let code = font(look.code, look.d.text_size.small, 1.4)
+    let colour = if step.state == .Waiting || step.state == .Note { p.quiet } else { p.text }
+    let detail_font = if step.code { code } else { small }
+    let changed = step.added > 0 || step.removed > 0
+    let (plus, minus) = ("+${step.added}", "-${step.removed}")
+    let stats = if changed { std.f32.ceil(v.measure_text(plus, code)) + std.f32.ceil(v.measure_text(minus, code)) + 2.0 + gap * 2.0 } else { 0.0 }
+    let label_wide = std.f32.ceil(v.measure_text(step.label, small)) + 1.0
+    let detail_wide = if step.detail.is_empty() { 0.0 } else { std.f32.ceil(v.measure_text(step.detail, detail_font)) + 1.0 }
+    let after = if step.detail.is_empty() { 0.0 } else { detail_wide + gap }
+    let beside = label_wide + after + stats <= inner
+    let said = match step.state {
+        .Done => words.done.clone(),
+        .Active => words.active.clone(),
+        .Waiting => words.waiting.clone(),
+        .Note => "",
+    }
+    v.col(key, ui.Box { w: .Hug, h: .Hug }) { mut v =>
+        v.row("first", ui.Box { w: .Hug, h: .Hug, gap, align: .Center }) { mut v =>
+            let room = if beside { label_wide } else { std.f32.max(inner - stats, 1.0) }
+            v.text_box("label", step.label, .Fixed(room), .Hug, v.style(ui.Style { font: small, color: .Some(ink(colour)) }))
+            if !said.is_empty() { v.describe_label("${step.label}, $said") }
+            if beside && !step.detail.is_empty() {
+                v.text("detail", step.detail.clone(), v.style(ui.Style { font: detail_font, color: .Some(ink(p.quiet)) }))
+            }
+            if changed {
+                v.text("added", plus, v.style(ui.Style { font: code, color: .Some(ink(p.ok)) }))
+                v.text("removed", minus, v.style(ui.Style { font: code, color: .Some(ink(p.bad)) }))
+            }
+        }
+        if !beside && !step.detail.is_empty() {
+            v.text_box("detail", step.detail, .Fixed(inner), .Hug, v.style(ui.Style { font: detail_font, color: .Some(ink(p.quiet)) }))
         }
     }
 }
