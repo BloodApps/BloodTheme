@@ -1,4 +1,5 @@
-/// A request for permission that waits for an answer, and lapses when none comes.
+/// A request for permission that waits for an answer, and lapses when none comes. A strip above the
+/// card says why it is asked or what became of it; an answered request folds to one line with "Undo".
 ///
 /// It only draws and says what the user wants. The app counts the time and sets the state.
 ///
@@ -13,10 +14,14 @@ namespace controls
 
 /// Where the request stands.
 pub enum RequestState {
-    /// `left_s` seconds remain.
+    /// `left_s` seconds remain. From 5 seconds on the time is shown as urgent.
     Waiting { left_s: u64 },
+    /// It was approved and is being done: the buttons are disabled.
+    Sending,
     /// Nobody answered in time.
     Expired,
+    /// The assistant went on with other work and holds this back.
+    TimedOut,
     /// It was approved, but doing it failed.
     Failed { why: str },
     Approved,
@@ -27,33 +32,57 @@ pub enum RequestState {
 pub struct Request {
     pub question: str,
     pub detail: str = "",
-    /// Why it is asked. Empty: not said.
+    /// Why it is asked, on one line. Empty: not said.
     pub why: str = "",
-    /// When it was asked, as the app writes times. Empty: not said.
+    /// When it was asked, as the app writes times. Shown once the request has lapsed. Empty: not said.
     pub asked: str = "",
+    /// A sign in front of the question.
+    pub sign: Option<controls.Icon> = .None,
     pub state: controls.RequestState,
 }
 
 /// What the user wants.
 @derive(Copy, Eq, Show)
-pub enum RequestAction { Approve, Decline, AskAgain }
+pub enum RequestAction {
+    Approve,
+    Decline,
+    /// The one button of a lapsed request: ask again, resume or retry, as the state says.
+    AskAgain,
+    /// Take an answered request back.
+    Undo,
+}
 
 /// The words, for an app in another language.
 pub struct RequestWords {
     pub approve: str = "Approve"
     pub decline: str = "Decline"
     pub again: str = "Ask again"
+    pub resume: str = "Resume"
+    pub retry: str = "Retry"
+    pub undo: str = "Undo"
     pub why: str = "Why"
     pub expires: str = "Expires in"
-    pub expired: str = "Expired: nobody answered in time"
+    pub sending: str = "Sending…"
+    pub expired: str = "Expired"
+    pub expired_text: str = "Nobody answered in time"
+    pub timed_out: str = "Timed out"
+    pub timed_out_text: str = "Work went on, and this was held"
     pub failed: str = "Failed"
     pub approved: str = "Approved"
     pub declined: str = "Declined"
     pub asked: str = "Asked at"
 }
 
-/// The `ui` id of a button of the card `key`: "approve", "decline" or "again".
-pub fn request_button_id(scope: ui.Id, key: str, name: str) -> ui.Id { scope.child(key).child("buttons").child(name).child("action") }
+/// The `ui` id of a button of the card `key`: "approve", "decline", "again" or "undo".
+pub fn request_button_id(scope: ui.Id, key: str, name: str) -> ui.Id {
+    let card = scope.child(key)
+    if name == "undo" { return card.child("line").child("undo").child("action") }
+    card.child("front").child("card").child("foot").child("buttons").child(name).child("action")
+}
+
+priv const STRIP_HIGH: f32 = 34.0
+priv const STRIP_TUCK: f32 = 8.0
+priv const STRIP_INSET: f32 = 16.0
 
 /// The card, `width` points wide.
 pub fn request_card<Msg>(
@@ -66,43 +95,141 @@ pub fn request_card<Msg>(
     send: |move controls.RequestAction| -> Msg,
 ) {
     let p = look.p
+    if r.state is .Approved || r.state is .Declined {
+        request_line(mut v, key, r, words, look, width, send(.Undo))
+        return
+    }
     let inner = card_inner(look, width)
     let gap = look.d.space.s.to_f32()
     let head = font(look.strong, look.d.text_size.body, 1.3)
     let small = font(look.text, look.d.text_size.small, 1.4)
+    // The strip's label, text and tone. Without a reason, a waiting request has no strip.
+    let strip: Option<(str, str, controls.Tone)> = match r.state {
+        .Expired => .Some((words.expired.clone(), words.expired_text.clone(), .Warn)),
+        .TimedOut => .Some((words.timed_out.clone(), words.timed_out_text.clone(), .Neutral)),
+        .Failed { why } => .Some((words.failed.clone(), why.clone(), .Bad)),
+        _ => if r.why.is_empty() { .None } else { .Some((words.why.clone(), r.why.clone(), .Neutral)) },
+    }
     let (said, colour): (str, u32) = match r.state {
-        .Waiting { left_s } => ("${words.expires} ${clock(left_s)}", p.quiet),
-        .Expired => (words.expired.clone(), p.text),
-        .Failed { why } => ("${words.failed}: $why", p.bad),
-        .Approved => (words.approved.clone(), p.ok),
-        .Declined => (words.declined.clone(), p.quiet),
+        .Waiting { left_s } => ("${words.expires} ${clock(left_s)}", if left_s <= 5 { p.warn } else { p.quiet }),
+        .Sending => (words.sending.clone(), p.quiet),
+        _ => (if r.asked.is_empty() { "" } else { "${words.asked} ${r.asked}" }, p.quiet),
+    }
+    let lapsed: Option<str> = match r.state {
+        .Expired => .Some(words.again.clone()),
+        .TimedOut => .Some(words.resume.clone()),
+        .Failed { .. } => .Some(words.retry.clone()),
+        _ => .None,
     }
     let style = card_style(mut v, look)
-    v.col(key, ui.Box { w: .Fixed(width), h: .Hug, gap, pad: ui.Insets.all(look.d.space.m.to_f32() + look.d.line_width.to_f32()), style }) { mut v =>
-        card_text(mut v, "state", said, small, colour, inner)
-        card_text(mut v, "question", r.question, head, p.text, inner)
-        v.describe_heading()
-        if !r.detail.is_empty() { card_text(mut v, "detail", r.detail, small, p.quiet, inner) }
-        if !r.why.is_empty() { card_text(mut v, "why", "${words.why}: ${r.why}", small, p.quiet, inner) }
-        if !r.asked.is_empty() { card_text(mut v, "asked", "${words.asked} ${r.asked}", small, p.quiet, inner) }
-        match r.state {
-            .Waiting { .. } => {
-                if card_fits(mut v, [words.decline.clone(), words.approve.clone()], look, inner) {
-                    v.row("buttons", ui.Box { w: .Fixed(inner), gap, justify: .End }) { mut v =>
-                        card_button(mut v, "decline", words.decline, look, false, inner, send(.Decline))
-                        card_button(mut v, "approve", words.approve, look, true, inner, send(.Approve))
+    v.stack(key, ui.Box { w: .Fixed(width), h: .Hug }) { mut v =>
+        if strip is .Some((label, text, tone)) {
+            request_strip(mut v, label, text, tone, look, width)
+        }
+        v.col("front", ui.Box { w: .Fixed(width), h: .Hug }) { mut v =>
+            if strip is .Some(_) { v.spacer("lead", .Fixed(width), .Fixed(STRIP_HIGH - STRIP_TUCK)) }
+            v.col("card", ui.Box { w: .Fixed(width), h: .Hug, gap, pad: ui.Insets.all(look.d.space.m.to_f32() + look.d.line_width.to_f32()), style }) { mut v =>
+                let sign_wide: f32 = if r.sign is .Some(_) { 36.0 + gap } else { 0.0 }
+                let room = std.f32.max(inner - sign_wide, 1.0)
+                v.row("head", ui.Box { w: .Fixed(inner), h: .Hug, gap }) { mut v =>
+                    if r.sign is .Some(sign) {
+                        let tile = v.style(ui.Style { bg: .Some(ink(p.raised)), radius: look.d.corners.small.to_f32() })
+                        v.row("tile", ui.Box { w: .Fixed(36.0), h: .Fixed(36.0), align: .Center, justify: .Center, style: tile }) { mut v =>
+                            icon(mut v, "sign", sign, 16.0, ink(p.quiet))
+                        }
+                    }
+                    v.col("words", ui.Box { w: .Fixed(room), h: .Hug, gap: 2.0 }) { mut v =>
+                        card_text(mut v, "question", r.question, head, p.text, room)
+                        v.describe_heading()
+                        if !r.detail.is_empty() { card_text(mut v, "detail", r.detail, small, p.quiet, room) }
+                    }
+                }
+                let said_wide = std.f32.ceil(v.measure_text(said, small)) + 1.0
+                let buttons = match lapsed {
+                    .Some(label) => card_button_wide(mut v, label.clone(), look),
+                    .None => card_button_wide(mut v, words.decline.clone(), look) + card_button_wide(mut v, words.approve.clone(), look) + gap,
+                }
+                let beside = said_wide + gap + buttons <= inner
+                let foot = ui.Box { w: .Fixed(inner), h: .Hug, gap, align: if beside { .Center } else { .End }, justify: .End }
+                let told = ui.Box { w: .Fixed(if beside { said_wide } else { inner }), h: .Hug }
+                let open = r.state is .Waiting { .. }
+                let wide: f32 = if beside { said_wide } else { inner }
+                if beside {
+                    v.row("foot", foot) { mut v =>
+                        v.row("told", told) { mut v => card_text(mut v, "state", said, small, colour, std.f32.min(said_wide, wide)) }
+                        v.col("space", ui.Box { w: .Fill }) { mut _v => }
+                        v.row("buttons", ui.Box { w: .Hug, h: .Hug, gap }) { mut v =>
+                            request_buttons(mut v, lapsed, open, words, look, inner, send(.AskAgain), send(.Decline), send(.Approve))
+                        }
                     }
                 } else {
-                    v.col("buttons", ui.Box { w: .Fixed(inner), gap }) { mut v =>
-                        card_button(mut v, "approve", words.approve, look, true, inner, send(.Approve))
-                        card_button(mut v, "decline", words.decline, look, false, inner, send(.Decline))
+                    v.col("foot", foot) { mut v =>
+                        v.row("told", told) { mut v => card_text(mut v, "state", said, small, colour, std.f32.min(said_wide, wide)) }
+                        v.row("buttons", ui.Box { w: .Hug, h: .Hug, gap }) { mut v =>
+                            request_buttons(mut v, lapsed, open, words, look, inner, send(.AskAgain), send(.Decline), send(.Approve))
+                        }
                     }
                 }
             }
-            .Expired | .Failed { .. } => v.row("buttons", ui.Box { w: .Fixed(inner), justify: .End }) { mut v =>
-                card_button(mut v, "again", words.again, look, false, inner, send(.AskAgain))
-            },
-            .Approved | .Declined => {}
+        }
+    }
+}
+
+// The one button of a lapsed request, or "Decline" and "Approve", which are disabled unless `open`.
+priv fn request_buttons<Msg>(
+    mut v: ui.View<Msg>,
+    lapsed: Option<str>,
+    open: bool,
+    words: controls.RequestWords,
+    look: controls.Look,
+    most: f32,
+    move again: Msg,
+    move decline: Msg,
+    move approve: Msg,
+) {
+    match lapsed {
+        .Some(label) => card_button_as(mut v, "again", label.clone(), look, .Secondary, .Small, true, most, move again),
+        .None => {
+            card_button_as(mut v, "decline", words.decline.clone(), look, .Quiet, .Small, open, most / 2.0, move decline)
+            card_button_as(mut v, "approve", words.approve.clone(), look, .Accent, .Small, open, most / 2.0, move approve)
+        }
+    }
+}
+
+// The strip behind the top edge of the card.
+priv fn request_strip<Msg>(mut v: ui.View<Msg>, label: str, text: str, tone: controls.Tone, look: controls.Look, width: f32) {
+    let p = look.p
+    let wide = std.f32.max(width - STRIP_INSET * 2.0, 1.0)
+    let pad: f32 = 12.0
+    let strong = font(look.strong, look.d.text_size.small, 1.3)
+    let plain = font(look.text, look.d.text_size.small, 1.3)
+    let colour = if tone == .Neutral { p.quiet } else { tone_ink(p, tone) }
+    v.row("strip", ui.Box { w: .Fixed(width), h: .Fixed(STRIP_HIGH), justify: .Center }) { mut v =>
+        let style = v.style(ui.Style { bg: .Some(tone_fill(p, tone)), border: .Some(ink(p.line)), border_w: look.d.line_width.to_f32(), radius: look.d.corners.small.to_f32() })
+        v.row("tab", ui.Box { w: .Fixed(wide), h: .Fixed(STRIP_HIGH), gap: 6.0, pad: ui.Insets { left: pad, top: 5.0, right: pad, bottom: STRIP_TUCK }, style }) { mut v =>
+            let label_room = std.f32.min(std.f32.ceil(v.measure_text(label, strong)) + 1.0, std.f32.max(wide / 2.0, 1.0))
+            write_cut(mut v, "label", label, strong, colour, label_room)
+            write_cut(mut v, "text", text, plain, colour, std.f32.max(wide - pad * 2.0 - label_room - 6.0, 1.0))
+        }
+    }
+}
+
+// An answered request: a mark, what was answered and "Undo".
+priv fn request_line<Msg>(mut v: ui.View<Msg>, key: str, r: controls.Request, words: controls.RequestWords, look: controls.Look, width: f32, move msg: Msg) {
+    let p = look.p
+    let approved = r.state is .Approved
+    let gap = look.d.space.s.to_f32()
+    let small = font(look.text, look.d.text_size.small, 1.4)
+    let said = "${if approved { words.approved.clone() } else { words.declined.clone() }}: ${r.question}"
+    let undo = std.f32.ceil(v.measure_text(words.undo, font(look.strong, look.d.text_size.small, 1.3))) + look.d.space.m.to_f32() * 2.0 + 2.0
+    let room = std.f32.max(width - 16.0 - undo - gap * 2.0, 1.0)
+    v.row(key, ui.Box { w: .Fixed(width), h: .Hug }) { mut v =>
+        v.row("line", ui.Box { w: .Fixed(width), h: .Hug, gap, align: .Center }) { mut v =>
+            let mark = ink(if approved { p.ok } else { p.quiet })
+            if approved { icon(mut v, "mark", .Check, 16.0, mark) } else { flat_sign(mut v, "mark", .Cross, mark) }
+            v.row("said", ui.Box { w: .Fixed(room), h: .Hug }) { mut v => write_cut(mut v, "text", said, small, p.quiet, room) }
+            v.describe_live_polite()
+            card_button_as(mut v, "undo", words.undo, look, .Quiet, .Small, true, undo, move msg)
         }
     }
 }

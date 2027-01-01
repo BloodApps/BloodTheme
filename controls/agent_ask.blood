@@ -1,5 +1,5 @@
 /// An assistant asks for one thing, such as access to a service. Further asks wait behind it and
-/// show as edges above the card.
+/// show as edges above the card. Beside the words, a wide card can show what led to the ask.
 ///
 /// It only draws and says what the user wants.
 ///
@@ -12,6 +12,20 @@
 // Written anew in Blood; see beautiful_ui_LICENSE-MIT.txt.
 namespace controls
 
+/// Where the ask stands.
+pub enum AgentAskState {
+    /// The card with its buttons.
+    Idle,
+    /// The main button was pressed: `doing` says what happens.
+    Busy { doing: str },
+    /// It is done: `said` says so.
+    Done { said: str },
+    /// Folded to a pill with the number of asks.
+    Folded,
+    /// No ask is left. The other fields are not shown.
+    Empty,
+}
+
 /// What the card shows.
 pub struct AgentAsk {
     pub title: str,
@@ -20,23 +34,53 @@ pub struct AgentAsk {
     pub accept: str,
     /// How many further asks wait behind this one.
     pub waiting: u64 = 0,
+    /// Where the evidence comes from, such as the name of a channel. Cards under 400 points show no
+    /// evidence at all.
+    pub source: str = "",
+    /// Lines of evidence, such as links that were shared. At most three are shown.
+    pub rows: Vec<str> = [],
+    /// A short summary below the evidence, such as "38 links".
+    pub chip: str = "",
+    pub state: controls.AgentAskState = .Idle,
 }
 
 /// What the user wants.
 @derive(Copy, Eq, Show)
-pub enum AgentAskAction { Accept, Later }
+pub enum AgentAskAction {
+    Accept,
+    Later,
+    /// Fold the card to a pill.
+    Fold,
+    /// Open the pill again.
+    Unfold,
+    /// Show the asks again after the last one.
+    ShowAgain,
+}
 
 /// The words, for an app in another language.
 pub struct AgentAskWords {
     pub later: str = "Not now"
     /// Said behind the number of asks that wait.
     pub waiting: str = "more waiting"
+    pub fold: str = "Fold suggestions"
+    /// Said behind the number of asks in the pill.
+    pub one: str = "suggestion"
+    /// Said behind the number of asks in the pill, if there are several.
+    pub many: str = "suggestions"
+    pub empty: str = "No more suggestions for now"
+    pub again: str = "Show them again"
 }
 
-/// The `ui` id of a button of the card `key`: "accept" or "later".
-pub fn agent_ask_button_id(scope: ui.Id, key: str, name: str) -> ui.Id { scope.child(key).child("card").child("buttons").child(name).child("action") }
+/// The `ui` id of a button of the card `key`: "accept", "later", "fold", "unfold" or "again".
+pub fn agent_ask_button_id(scope: ui.Id, key: str, name: str) -> ui.Id {
+    let ask = scope.child(key)
+    if name == "unfold" { return ask.child("pill").child("action") }
+    if name == "again" { return ask.child("card").child("again").child("action") }
+    ask.child("card").child("main").child("buttons").child(name).child("action")
+}
 
 priv const ASK_EDGE: f32 = 6.0
+priv const EVIDENCE_WIDE: f32 = 176.0
 
 /// The card, `width` points wide.
 pub fn agent_ask<Msg>(
@@ -54,9 +98,17 @@ pub fn agent_ask<Msg>(
     let head = font(look.strong, look.d.text_size.body, 1.3)
     let body = font(look.text, look.d.text_size.body, 1.4)
     let small = font(look.text, look.d.text_size.small, 1.3)
+    if ask.state is .Folded {
+        let count = ask.waiting + 1
+        let label = "$count ${if count == 1 { words.one.clone() } else { words.many.clone() }}"
+        v.row(key, ui.Box { w: .Fixed(width), h: .Hug, justify: .Center }) { mut v =>
+            card_button_as(mut v, "pill", label, look, .Secondary, .Regular, true, width, send(.Unfold))
+        }
+        return
+    }
     v.col(key, ui.Box { w: .Fixed(width), h: .Hug }) { mut v =>
         // At most two edges, the further one narrower.
-        let edges = std.num.min(ask.waiting, 2)
+        let edges = if ask.state is .Empty { 0u64 } else { std.num.min(ask.waiting, 2) }
         for i in 0..edges {
             let shorter = ASK_EDGE * 2.0 * (edges - i).to_f32()
             let edge = v.style(ui.Style { bg: .Some(ink(p.raised)), border: .Some(ink(p.line)), border_w: look.d.line_width.to_f32(), radius: std.f32.min(look.d.corners.small.to_f32(), ASK_EDGE / 2.0) })
@@ -66,22 +118,94 @@ pub fn agent_ask<Msg>(
             }
         }
         let style = card_style(mut v, look)
-        v.col("card", ui.Box { w: .Fixed(width), h: .Hug, gap, pad: ui.Insets.all(look.d.space.m.to_f32() + look.d.line_width.to_f32()), style }) { mut v =>
-            card_text(mut v, "title", ask.title, head, p.text, inner)
-            v.describe_heading()
-            if !ask.text.is_empty() { card_text(mut v, "text", ask.text, body, p.quiet, inner) }
-            if card_fits(mut v, [ask.accept.clone(), words.later.clone()], look, inner) {
-                v.row("buttons", ui.Box { w: .Fixed(inner), gap }) { mut v =>
-                    card_button(mut v, "accept", ask.accept, look, true, inner, send(.Accept))
-                    card_button(mut v, "later", words.later, look, false, inner, send(.Later))
-                }
-            } else {
-                v.col("buttons", ui.Box { w: .Fixed(inner), gap }) { mut v =>
-                    card_button(mut v, "accept", ask.accept, look, true, inner, send(.Accept))
-                    card_button(mut v, "later", words.later, look, false, inner, send(.Later))
-                }
+        let frame = ui.Box { w: .Fixed(width), h: .Hug, gap, align: .Center, pad: ui.Insets.all(look.d.space.m.to_f32() + look.d.line_width.to_f32()), style }
+        if ask.state is .Empty {
+            v.col("card", frame) { mut v =>
+                card_text(mut v, "empty", words.empty.clone(), small, p.quiet, inner)
+                card_button_as(mut v, "again", words.again.clone(), look, .Quiet, .Small, true, inner, send(.ShowAgain))
             }
-            if ask.waiting > 0 { card_text(mut v, "waiting", "${ask.waiting} ${words.waiting}", small, p.quiet, inner) }
+            return
         }
+        let shows = width >= 400.0 && !(ask.source.is_empty() && ask.rows.is_empty() && ask.chip.is_empty())
+        let room = if shows { inner - EVIDENCE_WIDE - gap } else { inner }
+        v.row("card", frame) { mut v =>
+            v.col("main", ui.Box { w: .Fixed(room), h: .Hug, gap }) { mut v =>
+                card_text(mut v, "title", ask.title, head, p.text, room)
+                v.describe_heading()
+                if !ask.text.is_empty() { card_text(mut v, "text", ask.text, body, p.quiet, room) }
+                match ask.state {
+                    .Busy { doing } => {
+                        v.row("busy", ui.Box { w: .Fixed(room), h: .Hug, gap, align: .Center }) { mut v =>
+                            loading_sign(mut v, "sign", .Grid, look)
+                            card_text(mut v, "doing", doing.clone(), small, p.text, std.f32.max(room - 24.0, 1.0))
+                        }
+                        v.describe_live_polite()
+                    }
+                    .Done { said } => {
+                        v.row("done", ui.Box { w: .Fixed(room), h: .Hug }) { mut v => status_pill(mut v, "said", said.clone(), .Ok, true, look, room) }
+                        v.describe_live_polite()
+                    }
+                    _ => {
+                        let fold = std.f32.ceil(look.d.control_height.to_f32() * 0.75)
+                        let needed = card_button_wide(mut v, ask.accept.clone(), look) + card_button_wide(mut v, words.later.clone(), look) + fold + gap * 2.0
+                        let row = ui.Box { w: .Fixed(room), h: .Hug, gap, align: .Center }
+                        if needed <= room {
+                            v.row("buttons", row) { mut v => ask_buttons(mut v, ask.accept.clone(), words, look, room, send(.Accept), send(.Later), send(.Fold)) }
+                        } else {
+                            v.col("buttons", row) { mut v => ask_buttons(mut v, ask.accept.clone(), words, look, room, send(.Accept), send(.Later), send(.Fold)) }
+                        }
+                    }
+                }
+                if ask.waiting > 0 { card_text(mut v, "waiting", "${ask.waiting} ${words.waiting}", small, p.quiet, room) }
+            }
+            if shows { ask_evidence(mut v, ask, look) }
+        }
+    }
+}
+
+// The buttons of a card that waits: the main one, "Not now" and the fold arrow.
+priv fn ask_buttons<Msg>(mut v: ui.View<Msg>, accept: str, words: controls.AgentAskWords, look: controls.Look, most: f32, move taken: Msg, move later: Msg, move folded: Msg) {
+    card_button_as(mut v, "accept", accept, look, .Accent, .Small, true, most, move taken)
+    card_button_as(mut v, "later", words.later.clone(), look, .Quiet, .Small, true, most, move later)
+    ask_fold(mut v, words.fold.clone(), look, std.f32.ceil(look.d.control_height.to_f32() * 0.75), move folded)
+}
+
+// The button that folds the card: an arrow that points down.
+priv fn ask_fold<Msg>(mut v: ui.View<Msg>, name: str, look: controls.Look, side: f32, move msg: Msg) {
+    let p = look.p
+    v.stack("fold", ui.Box { w: .Fixed(side), h: .Fixed(side) }) { mut v =>
+        let style = v.style(ui.Style {
+            bg: .Some(ui.Color.clear())
+            hover_bg: .Some(ink(p.raised))
+            pressed_bg: .Some(ink(p.raised))
+            border_w: look.d.line_width.to_f32()
+            border: .Some(ui.Color.clear())
+            pressed_border: .Some(ink(p.text))
+            corners: .Capsule
+            pad: ui.Insets.zero()
+            animate: !look.less_motion
+            focus_for: v.scope_id().child("action")
+        })
+        v.button_box("action", "", .Fill, .Fill, style, move msg)
+        v.describe_label(name)
+        v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            v.decorative()
+            icon(mut v, "sign", .Down, 16.0, ink(p.quiet))
+        }
+    }
+}
+
+// What led to the ask: the source, its lines and a summary.
+priv fn ask_evidence<Msg>(mut v: ui.View<Msg>, ask: controls.AgentAsk, look: controls.Look) {
+    let p = look.p
+    let pad: f32 = 10.0
+    let room = EVIDENCE_WIDE - pad * 2.0
+    let strong = font(look.strong, look.d.text_size.small, 1.3)
+    let plain = font(look.text, look.d.text_size.small, 1.3)
+    let style = v.style(ui.Style { bg: .Some(ink(p.raised)), radius: look.d.corners.small.to_f32() })
+    v.col("evidence", ui.Box { w: .Fixed(EVIDENCE_WIDE), h: .Hug, gap: 4.0, pad: ui.Insets.all(pad), style }) { mut v =>
+        if !ask.source.is_empty() { write_cut(mut v, "source", ask.source, strong, p.text, room) }
+        for i in 0..std.num.min(ask.rows.len(), 3) { write_cut(mut v, "row$i", ask.rows[i], plain, p.quiet, room) }
+        if !ask.chip.is_empty() { write_cut(mut v, "chip", ask.chip, strong, p.text, room) }
     }
 }
