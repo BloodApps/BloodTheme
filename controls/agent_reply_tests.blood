@@ -9,6 +9,7 @@ priv struct Reply {
     open: bool = false
     arriving: bool = false
     rating: Option<bool> = .None
+    sources_open: bool = false
     width: f32 = 420.0
     got: Vec<controls.AnswerAction> = []
 }
@@ -26,7 +27,7 @@ priv fn draw_reply(s: Reply, mut v: ui.View<ReplyMsg>) {
             text: "Paper Boats is the song that grew most this month, well ahead of all others on the list.\nThe next one is close.",
             sources: ["example.org", "charts.example"],
         }]
-        controls.streaming_text(mut v, "answer", passages, s.arriving, s.rating, ["Which songs do best in winter"], controls.AnswerWords {}, s.look, s.width) { move action => .Answer { action } }
+        controls.streaming_text(mut v, "answer", passages, s.arriving, s.rating, s.sources_open, ["Which songs do best in winter"], controls.AnswerWords {}, s.look, s.width) { move action => .Answer { action } }
     }
 }
 
@@ -35,6 +36,7 @@ priv fn on_reply(mut s: Reply, move msg: ReplyMsg, move cmds: ui.Cmds<ReplyMsg>)
         .Toggle => s.open = !s.open,
         .Answer { action } => {
             if action is .Rate { good } { s.rating = .Some(good) }
+            if action is .Sources { s.sources_open = !s.sources_open }
             s.got.push(action)
         }
     }
@@ -89,6 +91,16 @@ test "the buttons under an answer say what was wanted" {
     assert s.rating == .Some(true)
 }
 
+test "the button that counts the sources lists them, and each can be opened" {
+    let s = Reply {}
+    let c = open_reply(mut s)
+    let list = reply_root().child("answer").child("list")
+    assert c.w.rect_of(list.child("source1").child("action")) is .None
+    c.press(mut s, controls.answer_action_id(reply_root(), "answer", "sources"))
+    c.press(mut s, list.child("source1").child("action"))
+    assert s.got == [.Sources, .Source { source: 1 }]
+}
+
 test "while the answer arrives there are no buttons yet" {
     let s = Reply { arriving: true }
     let c = open_reply(mut s)
@@ -116,7 +128,7 @@ test "the time of the loading line" {
 test "in every theme, wide and on a phone, everything stays inside and its texts fit" {
     for t in theme.all() {
         for width in [320.0f32, 560.0] {
-            let s = Reply { look: controls.Look.of(t, false), open: true, width }
+            let s = Reply { look: controls.Look.of(t, false), open: true, sources_open: true, width }
             let c = open_reply(mut s)
             assert ui.lint_layout(c.w, ui.LayoutLintConfig {}).is_empty()
         }
