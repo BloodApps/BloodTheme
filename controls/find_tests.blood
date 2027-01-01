@@ -19,10 +19,11 @@ priv struct Find {
 priv fn draw_find(s: Find, mut v: ui.View<FindMsg>) {
     v.scroll("root", ui.Box { w: .Fill, h: .Fill, gap: 8.0 }) { mut v =>
         let groups: Vec<controls.NavGroup> = [
-            controls.NavGroup { label: "Library", items: [controls.NavItem { label: "All songs", count: "12" }, controls.NavItem { label: "Drafts with a rather long name", count: "3" }] },
+            controls.NavGroup { label: "Library", items: [controls.NavItem { label: "All songs", count: "12", icon: .Some(.File) }, controls.NavItem { label: "Drafts with a rather long name", count: "3" }] },
             controls.NavGroup { label: "Other", items: [controls.NavItem { label: "Settings" }] },
         ]
-        controls.sidebar_nav(mut v, "nav", "BloodExample", groups, s.place, s.folded, controls.NavWords {}, s.look, 320.0) { move action => .Nav { action } }
+        let words = controls.NavWords { switcher: "Change workspace", search: "Search", footer: "New song" }
+        controls.sidebar_nav(mut v, "nav", "BloodExample", groups, s.place, s.folded, words, s.look, 320.0) { move action => .Nav { action } }
         let found: Vec<controls.SearchResult> = [
             controls.SearchResult { title: "Paper Boats", detail: "changed today", group: "Songs" },
             controls.SearchResult { title: "Night Shift", group: "Songs" },
@@ -43,6 +44,9 @@ priv fn on_find(mut s: Find, move msg: FindMsg, move cmds: ui.Cmds<FindMsg>) -> 
         .Nav { action } => match action {
             .Pick { item } => s.place = item,
             .Fold => s.folded = !s.folded,
+            .Name => s.got.push("name"),
+            .Search => s.got.push("search"),
+            .Footer => s.got.push("footer"),
         },
         .Search { action } => match action {
             .Pick { result } => s.got.push("result $result"),
@@ -154,4 +158,22 @@ test "a search that finds nothing says so, and its button empties the field" {
     }
     assert s.got == ["text "]
     assert ui.lint_layout(w, ui.LayoutLintConfig {}).is_empty()
+}
+
+test "the name, the line to search and the button at the foot say so" {
+    let s = Find {}
+    let c = open_find(mut s)
+    c.press(mut s, controls.nav_name_id(find_root(), "nav"))
+    c.press(mut s, controls.nav_search_id(find_root(), "nav"))
+    c.press(mut s, controls.nav_footer_id(find_root(), "nav"))
+    assert s.got == ["name", "search", "footer"]
+}
+
+test "folded, the navigation stays inside in every theme" {
+    for t in theme.all() {
+        let s = Find { look: controls.Look.of(t, false), folded: true }
+        let c = open_find(mut s)
+        assert ui.lint_layout(c.w, ui.LayoutLintConfig {}).is_empty()
+        assert c.w.rect_of(controls.nav_footer_id(find_root(), "nav")) is .None
+    }
 }
