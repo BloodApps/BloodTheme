@@ -12,6 +12,7 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 - `web/`: the template for the websites of the apps. It builds an English and a German page from the
   texts and pictures of one app, with the theme Vein, the menu with the animated logos of all apps,
   the footer, Bloody and the blood between the pages.
+- The menu of the websites links to the page of every app, now that all of them are online.
 - `controls.step_row` and `controls.step_levels`: rows of steps in groups of four, switched by a press, a drag or the keyboard, and a strip that sets the strength of each step.
 - `controls.knob`: a rotary knob for a value in a range, turned by dragging, the scroll wheel and the keyboard, with fine steps and a double click back to the default.
 - `controls.bar_chart`: a row of bars with labels, one of them marked; each value can be read with

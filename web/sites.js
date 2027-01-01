@@ -2,28 +2,26 @@
 // browser and when a page is built.
 //
 // template  the page uses this template (web/build.mjs or, for BloodCode, its menu and footer) and has a German page under /de/
-// until     the page is not online yet: the menu links here meanwhile. Delete the line once the page is published.
+// until     the address the menu links to while a page is not online yet. Delete it once the page is published.
 // mood      how Bloody looks at it, and how he looks on its page. See bloody/bloody.js.
 
 export const HOME = { name: 'BloodApps', url: 'https://bloodapps.org/', mood: 'wink' };
 
-const ORG = 'https://github.com/BloodApps/';
-const IDEA = `${ORG}BloodApps.github.io/issues/`;
 const site = (name, mood, more) => ({ name, mood, url: `https://${name.toLowerCase()}.bloodapps.org/`, ...more });
 
 export const SITES = [
   site('BloodCode', 'happy', { template: true }),
-  site('BloodLabel', 'listen', { template: true, until: `${ORG}BloodLabel` }),
+  site('BloodLabel', 'listen', { template: true }),
   site('BloodTheme', 'wink', {}),
   site('BloodModels', 'curious', { template: true }),
   site('BloodMusic', 'love', { template: true }),
-  site('BloodBridge', 'happy', { template: true, until: `${ORG}BloodBridge` }),
-  site('BloodNative', 'determined', { template: true, until: `${ORG}BloodNative` }),
+  site('BloodBridge', 'happy', { template: true }),
+  site('BloodNative', 'determined', { template: true }),
   site('BloodStudio', 'think', { template: true }),
-  site('BloodStore', 'curious', { template: true, until: `${IDEA}27` }),
-  site('BloodVM', 'surprised', { template: true, until: `${IDEA}35` }),
-  site('BloodMail', 'peek', { template: true, until: `${IDEA}36` }),
-  site('BloodOffice', 'neutral', { template: true, until: `${IDEA}37` }),
+  site('BloodStore', 'curious', { template: true }),
+  site('BloodVM', 'surprised', { template: true }),
+  site('BloodMail', 'peek', { template: true }),
+  site('BloodOffice', 'neutral', { template: true }),
 ];
 
 /** The addresses that change into each other through blood. */

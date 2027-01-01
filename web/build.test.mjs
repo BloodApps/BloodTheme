@@ -75,13 +75,15 @@ test('an idea has no screenshot, says so and asks its questions', () => {
   assert.doesNotMatch(html, /id="try"|class="shot"/);
 });
 
-test('the menu does not link to a page that is not online', () => {
+test('the menu links to every page, and not to one that is not online', () => {
   const html = render({ ...idea(), logo: 'BloodStore' }, 'de');
   for (const site of SITES) {
-    if (site.until && site.name !== 'BloodStore') assert.ok(!html.includes(`href="${site.url}`), site.name);
+    if (site.name !== 'BloodStore') assert.ok(html.includes(`href="${linkTo(site, 'de')}"`), site.name);
   }
-  assert.equal(linkTo({ url: 'https://x.bloodapps.org/', template: true }, 'de'), 'https://x.bloodapps.org/de/');
-  assert.equal(linkTo({ url: 'https://x.bloodapps.org/' }, 'de'), 'https://x.bloodapps.org/');
+  const url = 'https://x.bloodapps.org/';
+  assert.equal(linkTo({ url, template: true }, 'de'), `${url}de/`);
+  assert.equal(linkTo({ url }, 'de'), url);
+  assert.equal(linkTo({ url, template: true, until: 'https://example.org/' }, 'de'), 'https://example.org/');
 });
 
 test('texts cannot become HTML', () => {
