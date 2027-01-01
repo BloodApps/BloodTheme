@@ -451,6 +451,27 @@ th, td { padding: var(--space-xs) var(--space-s); height: var(--control-height);
 .track input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .track:focus-within { outline: 2px solid var(--text); border-radius: var(--radius-round); }
 
+/* controls.fader and controls.level_meter */
+.mix { align-items: flex-end; gap: var(--space-l); }
+.fader { position: relative; width: max(28px, var(--control-height)); height: 140px; flex: none; cursor: pointer; touch-action: none; border-radius: var(--radius-s); }
+.fader i { position: absolute; left: calc(50% - 2px); top: 5px; bottom: 5px; width: 4px; background: var(--quiet); }
+.fader b { position: absolute; left: calc(50% - 9px); width: 18px; height: 10px; background: var(--text); border-radius: min(var(--radius-s), 5px); bottom: calc(var(--at) * (100% - 10px)); }
+.fader.lying { width: 160px; height: max(28px, var(--control-height)); }
+.fader.lying i { left: 5px; right: 5px; top: calc(50% - 2px); bottom: auto; width: auto; height: 4px; }
+.fader.lying b { left: calc(var(--at) * (100% - 10px)); bottom: calc(50% - 9px); width: 10px; height: 18px; }
+.fader:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.level { position: relative; overflow: hidden; border-radius: min(var(--radius-s), 4px); width: 8px; height: 140px; padding-top: 8px; flex: none; }
+.level { --empty: color-mix(in srgb, var(--quiet) 20%, var(--panel)); }
+.level s { position: absolute; inset: 0 0 auto; height: 6px; background: var(--empty); }
+.level.clipped s { background: var(--bad); }
+.level i, .level::before { content: ""; position: absolute; inset: 8px 0 0; }
+.level::before { background: var(--empty); }
+/* The zones stay where they are on the scale; the level uncovers them. */
+.level i { background: linear-gradient(to top, var(--ok) 75%, var(--warn) 75% 90%, var(--bad) 90%); clip-path: inset(calc((1 - var(--level, 0)) * 100%) 0 0); }
+.level u { position: absolute; left: 0; right: 0; height: 2px; bottom: calc(var(--peak, 0) * (100% - 10px)); background: var(--peak-colour, var(--ok)); }
+.level.blocks { width: 14px; border-radius: min(var(--radius-s), 7px); }
+.level.blocks i, .level.blocks::before { mask-image: repeating-linear-gradient(to top, #000 0 5px, transparent 5px 7px); }
+
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 .nav .lbl { text-align: left; }
 .task { container-type: inline-size; }
