@@ -67,6 +67,8 @@ function language(lang) {
   play.dataset.play = lang === "de" ? "Abspielen" : "Play";
   play.setAttribute("aria-label", playing ? play.dataset.pause : play.dataset.play);
   press(document.querySelectorAll("[data-lang]"), document.querySelector(`[data-lang="${lang}"]`));
+  changes();
+  tuning();
 }
 
 // The music player of the controls, drawn as controls/track.blood draws it: each theme has its own progress.
@@ -201,6 +203,185 @@ function player() {
   requestAnimationFrame(frame);
 }
 
+// The controls on the page. A block with data-state shows only the parts whose data-in names its state,
+// and data-go moves it on; data-auto="busy:done" goes on by itself, as the app would when its work ends.
+const say = (en, de) => (root.lang === "de" ? de : en);
+const all = (selector, within = document) => [...within.querySelectorAll(selector)];
+
+function state(block, now) {
+  block.dataset.state = now;
+  for (const part of all("[data-in]", block)) {
+    if (part.parentElement.closest("[data-state]") === block) part.classList.toggle("off", !part.dataset.in.split(" ").includes(now));
+  }
+  clearTimeout(block.timer);
+  const [from, to] = (block.dataset.auto || ":").split(":");
+  if (from === now) block.timer = setTimeout(() => state(block, to), 1400);
+}
+
+// The one light of a list: under the mouse or the keyboard, else under the marked line.
+function glide(list, line) {
+  const light = list.querySelector(".light");
+  const at = line || list.querySelector("[data-line][aria-current]:not([hidden])");
+  light.style.opacity = at && at.offsetParent ? "1" : "0";
+  if (!at) return;
+  light.style.height = `${at.offsetHeight}px`;
+  light.style.transform = `translateY(${at.getBoundingClientRect().top - list.getBoundingClientRect().top}px)`;
+}
+
+function changes() {
+  const taken = all('.drow[role="switch"][aria-checked="true"]').length;
+  const apply = document.getElementById("apply");
+  const noun = say(taken === 1 ? "change" : "changes", taken === 1 ? "Änderung" : "Änderungen");
+  apply.textContent = say(`Apply ${taken} ${noun}`, `${taken} ${noun} übernehmen`);
+  apply.disabled = taken === 0;
+  document.getElementById("applied").textContent = say(`${taken} ${noun} applied`, `${taken} ${noun} übernommen`);
+  const count = (kind) => all(`.drow.${kind}[aria-checked="true"]`).length;
+  document.getElementById("summary").textContent = say(
+    `${count("added")} added · ${count("removed")} removed · ${count("changed")} changed`,
+    `${count("added")} neu · ${count("removed")} entfernt · ${count("changed")} geändert`);
+}
+
+function tuning() {
+  const card = document.getElementById("tune");
+  let edited = false;
+  for (const field of all(".scrub", card)) {
+    const changed = field.getAttribute("aria-valuenow") !== field.dataset.start;
+    field.classList.toggle("changed", changed);
+    edited ||= changed;
+  }
+  edited ||= card.querySelector(".segmented button").getAttribute("aria-pressed") !== "true";
+  const mark = document.getElementById("tunemark");
+  mark.textContent = edited ? say("✓ Edited", "✓ Geändert") : say("Adjust", "Anpassen");
+  mark.classList.toggle("edited", edited);
+}
+
+function setValue(field, value) {
+  const next = Math.min(Math.max(value, 0), Number(field.getAttribute("aria-valuemax")));
+  field.setAttribute("aria-valuenow", String(next));
+  field.querySelector("b").textContent = String(next);
+  tuning();
+}
+
+function searching() {
+  const input = document.getElementById("q");
+  const card = input.closest(".search");
+  const wanted = input.value.trim().toLowerCase();
+  let first = null;
+  for (const line of all("[data-result]", card)) {
+    line.hidden = !line.textContent.toLowerCase().includes(wanted);
+    line.removeAttribute("aria-current");
+    if (!line.hidden) first ||= line;
+  }
+  first?.setAttribute("aria-current", "true");
+  for (const group of all(".group", card)) group.hidden = !group.querySelector("[data-result]:not([hidden])");
+  card.querySelector(".results").hidden = !first;
+  card.querySelector(".empty").hidden = Boolean(first);
+  document.getElementById("qclear").hidden = !input.value;
+  glide(card.querySelector(".results"));
+}
+
+function selectedRecords() {
+  const boxes = all("[data-record]");
+  const on = boxes.filter((box) => box.getAttribute("aria-checked") === "true").length;
+  document.getElementById("all").setAttribute("aria-checked", on === 0 ? "false" : on === boxes.length ? "true" : "mixed");
+}
+
+const flip = (button) => button.setAttribute("aria-checked", String(button.getAttribute("aria-checked") !== "true"));
+
+function controls() {
+  for (const block of all("[data-state]")) state(block, block.dataset.state);
+  for (const list of all(".glide")) {
+    const over = (event) => { const line = event.target.closest("[data-line]"); if (line) glide(list, line); };
+    list.addEventListener("pointerover", over);
+    list.addEventListener("focusin", over);
+    list.addEventListener("pointerleave", () => glide(list));
+    new ResizeObserver(() => glide(list)).observe(list);
+  }
+
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest("main button");
+    if (!button) return;
+    if (button.matches('.switch, .tick, [data-record], .drow[role="switch"]')) flip(button);
+    if (button.matches(".segmented button, .tabs button")) press(button.parentElement.querySelectorAll("button"), button);
+    if (button.matches(".step")) press(all(".step", button.parentElement), button);
+    if (button.matches(".tick")) {
+      const card = button.closest("[data-state]");
+      card.querySelector("[data-needs-tick]").disabled = !card.querySelector('.tick[aria-checked="true"]');
+    }
+    if (button.id === "all") {
+      const on = String(button.getAttribute("aria-checked") !== "true");
+      for (const box of [button, ...all("[data-record]")]) box.setAttribute("aria-checked", on);
+    }
+    if (button.matches("[data-record]")) selectedRecords();
+    if (button.matches("[data-reset]")) for (const row of all('.drow[role="switch"]')) row.setAttribute("aria-checked", "true");
+    if (button.matches('.drow[role="switch"], [data-reset]')) changes();
+    if (button.dataset.filter) {
+      for (const chip of all("[data-filter]")) chip.setAttribute("aria-checked", String(chip === button));
+      for (const row of all("[data-s]")) row.hidden = button.dataset.filter !== "all" && row.dataset.s !== button.dataset.filter;
+    }
+    if (button.matches("[data-nav]")) {
+      for (const line of all("[data-nav]")) line.toggleAttribute("aria-current", line === button);
+    }
+    if (button.matches("[data-result]")) {
+      for (const line of all("[data-result]")) line.toggleAttribute("aria-current", line === button);
+    }
+    if (button.matches("[data-navfold]")) {
+      const folded = button.closest(".nav").classList.toggle("folded");
+      button.setAttribute("aria-expanded", String(!folded));
+    }
+    if (button.matches("[data-remove]")) button.parentElement.hidden = true;
+    if (button.matches("[data-more]")) {
+      const extra = button.parentElement.querySelector(".extra");
+      extra.hidden = !extra.hidden;
+      button.setAttribute("aria-expanded", String(!extra.hidden));
+    }
+    if (button.id === "qclear") { document.getElementById("q").value = ""; searching(); document.getElementById("q").focus(); }
+    if (button.dataset.page) {
+      const card = document.getElementById("insights");
+      const count = all(".insight", card).length;
+      const next = (Number(card.dataset.state) + Number(button.dataset.page) + count) % count;
+      state(card, String(next));
+      document.getElementById("place").textContent = `${next + 1} / ${count}`;
+    }
+    if (button.dataset.step) {
+      const field = button.parentElement.querySelector(".scrub");
+      setValue(field, Number(field.getAttribute("aria-valuenow")) + Number(button.dataset.step));
+    }
+    if (button.id === "treset") {
+      for (const field of all("#tune .scrub")) setValue(field, Number(field.dataset.start));
+      press(all("#tune .segmented button"), document.querySelector("#tune .segmented button"));
+    }
+    if (button.closest("#tune")) tuning();
+    if (button.dataset.go) {
+      const block = button.closest("[data-state]");
+      state(block, button.dataset.go);
+      // The pressed button may be gone now: keep the keyboard in the same block.
+      if (!button.offsetParent && event.detail === 0) block.querySelector("[data-go]:not(.off):not([disabled])")?.focus();
+    }
+  });
+
+  for (const field of all(".scrub")) {
+    const drag = (event) => {
+      if (!field.hasPointerCapture(event.pointerId)) return;
+      const box = field.getBoundingClientRect();
+      setValue(field, Math.round(((event.clientX - box.left) / box.width) * Number(field.getAttribute("aria-valuemax"))));
+    };
+    field.addEventListener("pointerdown", (event) => field.setPointerCapture(event.pointerId));
+    field.addEventListener("pointermove", drag);
+    field.addEventListener("keydown", (event) => {
+      const by = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[event.key];
+      if (!by) return;
+      event.preventDefault();
+      setValue(field, Number(field.getAttribute("aria-valuenow")) + by);
+    });
+  }
+  document.getElementById("q").addEventListener("input", searching);
+  const prompt = document.getElementById("prompt");
+  prompt.addEventListener("input", () => { document.getElementById("send").disabled = !prompt.value.trim(); });
+  changes();
+  tuning();
+}
+
 const ids = themeIds();
 document.getElementById("themes").replaceChildren(...ids.map((id) => {
   const button = document.createElement("button");
@@ -218,6 +399,7 @@ document.addEventListener("click", (event) => {
   if (button.dataset.lang) language(button.dataset.lang);
 });
 
+controls();
 const [wanted, mode] = location.hash.slice(1).split("-");
 const dark = matchMedia("(prefers-color-scheme: dark)").matches;
 show(ids.includes(wanted) ? wanted : ids[0], mode === "light" || mode === "dark" ? mode : dark ? "dark" : "light");

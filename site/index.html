@@ -12,6 +12,7 @@
 <script src="page.js" defer></script>
 </head>
 <body>
+<svg class="sprite" aria-hidden="true"><symbol id="i-check" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 4.8"/></symbol><symbol id="i-cross" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></symbol><symbol id="i-left" viewBox="0 0 16 16"><path d="M10 3L5 8l5 5"/></symbol><symbol id="i-right" viewBox="0 0 16 16"><path d="M6 3l5 5-5 5"/></symbol><symbol id="i-fold" viewBox="0 0 16 16"><path d="M3 6l5 5 5-5"/></symbol><symbol id="i-copy" viewBox="0 0 16 16"><path d="M6 6h7v7H6zM10 6V3H3v7h3"/></symbol><symbol id="i-again" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.6-3.7M12 2v3H9"/></symbol><symbol id="i-up" viewBox="0 0 16 16"><path d="M3 7h2v6H3zM5 12h6l2-5H9V3L5 7"/></symbol><symbol id="i-down" viewBox="0 0 16 16"><path d="M3 9h2V3H3zM5 4h6l2 5H9v4L5 9"/></symbol><symbol id="i-file" viewBox="0 0 16 16"><path d="M4 2h5l3 3v9H4zM9 2v3h3"/></symbol><symbol id="i-spark" viewBox="0 0 16 16"><path d="M8 2l1.6 4.4L14 8l-4.4 1.6L8 14l-1.6-4.4L2 8l4.4-1.6z"/></symbol><symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol><symbol id="i-clock" viewBox="0 0 16 16"><path d="M14 8a6 6 0 1 1-12 0 6 6 0 0 1 12 0zM8 4.5V8l2.5 1.5"/></symbol><symbol id="i-more" viewBox="0 0 16 16"><path d="M3 8h.01M8 8h.01M13 8h.01"/></symbol><symbol id="i-mic" viewBox="0 0 16 16"><path d="M6 4a2 2 0 0 1 4 0v4a2 2 0 0 1-4 0zM4 8a4 4 0 0 0 8 0M8 12v2.5"/></symbol><symbol id="i-upm" viewBox="0 0 16 16"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5"/></symbol><symbol id="i-search" viewBox="0 0 16 16"><path d="M11.5 7a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0zM10.4 10.4L14 14"/></symbol><symbol id="i-list" viewBox="0 0 16 16"><path d="M3 4h10M3 8h10M3 12h10"/></symbol><symbol id="i-gear" viewBox="0 0 16 16"><path d="M10 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM8 2v2M8 12v2M2 8h2M12 8h2M3.8 3.8l1.4 1.4M10.8 10.8l1.4 1.4M12.2 3.8l-1.4 1.4M5.2 10.8l-1.4 1.4"/></symbol></svg>
 <header class="top">
   <div>
     <h1>BloodThemes</h1>
@@ -46,42 +47,24 @@
           <button type="button" class="btn primary" data-de="Neu">New</button>
         </div>
         <ul class="card list">
-          <li><div><b>Crimson Tide</b><small data-de="heute geändert">changed today</small></div><span class="chip ok"><i></i><span data-de="Fertig">Done</span></span></li>
-          <li><div><b>Night Shift</b><small data-de="gestern geändert">changed yesterday</small></div><span class="chip warn"><i></i><span data-de="In Arbeit">In progress</span></span></li>
-          <li><div><b>Cold Start</b><small data-de="Datei fehlt">file missing</small></div><span class="chip bad"><i></i><span data-de="Fehlt">Missing</span></span></li>
+          <li><div><b>Crimson Tide</b><small data-de="heute geändert">changed today</small></div><span class="pill ok"><i class="dot"></i><span data-de="Fertig">Done</span></span></li>
+          <li><div><b>Night Shift</b><small data-de="gestern geändert">changed yesterday</small></div><span class="pill warn"><i class="dot"></i><span data-de="In Arbeit">In progress</span></span></li>
+          <li><div><b>Cold Start</b><small data-de="Datei fehlt">file missing</small></div><span class="pill bad"><i class="dot"></i><span data-de="Fehlt">Missing</span></span></li>
         </ul>
       </div>
     </div>
   </section>
-  <section>
-    <h2><span class="num">02</span> <span data-de="Bausteine">Parts</span></h2>
-    <div class="grid">
-      <div class="card pad">
-        <h3 data-de="Knöpfe">Buttons</h3>
-        <div class="row">
-          <button type="button" class="btn primary" data-de="Speichern">Save</button>
-          <button type="button" class="btn" data-de="Abbrechen">Cancel</button>
-          <button type="button" class="btn" disabled data-de="Gesperrt">Disabled</button>
-        </div>
-      </div>
-      <div class="card pad">
-        <h3 data-de="Schalter und Balken">Switch and bar</h3>
-        <label class="set"><span data-de="Automatisch speichern">Save automatically</span><input type="checkbox" role="switch" checked></label>
-        <label class="set"><span data-de="Hinweise zeigen">Show hints</span><input type="checkbox" role="switch"></label>
-        <progress max="100" value="62" aria-label="Progress"></progress>
-      </div>
-      <div class="card pad">
-        <h3 data-de="Dialog">Dialog</h3>
-        <p data-de="Der Eintrag wird aus der Liste entfernt. Die Datei bleibt erhalten.">The entry is removed from the list. The file stays.</p>
-        <div class="row end"><button type="button" class="btn" data-de="Behalten">Keep</button><button type="button" class="btn primary" data-de="Entfernen">Remove</button></div>
-      </div>
-      <div class="card pad">
-        <h3 data-de="Schrift">Type</h3>
-        <span class="h1">Aa 123</span>
-        <p data-de="Normaler Text und leiser Text.">Normal text and <em>quiet text</em>.</p>
-        <code id="code"></code>
-      </div>
-      <div class="player wide">
+<section>
+<h2><span class="num">02</span> <span data-de="Bausteine">Parts</span></h2>
+<div class="grid">
+<div class="card pad "><h3 data-de="Knöpfe">Buttons</h3><div class="row"><button type="button" class="btn primary" data-de="Speichern">Save</button><button type="button" class="btn" data-de="Abbrechen">Cancel</button><button type="button" class="btn" disabled data-de="Gesperrt">Disabled</button></div><div class="row"><button type="button" class="btn success sm" data-de="Angenommen">Accepted</button><button type="button" class="btn ghost sm" data-de="Leicht">Ghost</button><button type="button" class="btn quiet sm" data-de="Still">Quiet</button><button type="button" class="btn primary sm" data-de="Klein">Small</button></div></div>
+<div class="card pad "><h3 data-de="Pillen">Pills</h3><div class="row"><code class="token">updated_at</code><span class="pill "><span data-de="12 Poster">12 posters</span></span><span class="pill ok"><i class="dot"></i><span data-de="Angewendet">Applied</span></span><span class="pill warn"><i class="dot"></i><span data-de="Wartet">Waiting</span></span></div><div class="row"><span class="pill bad"><i class="dot"></i><span data-de="Fehlgeschlagen">Failed</span></span><span class="pill accent"><i class="dot"></i><span data-de="Verknüpft">Linked</span></span><span class="entity "><i aria-hidden="true">N</i>Night Shift</span><span class="entity alt"><i aria-hidden="true">R</i>Red Room</span></div></div>
+<div class="card pad "><h3 data-de="Schalter, Segmente und Ring">Switch, segments and ring</h3><div class="set"><span data-de="Automatisch speichern">Save automatically</span><button type="button" class="switch" role="switch" aria-checked="true" aria-label="Save automatically"><i></i></button></div><div class="set"><span data-de="Hinweise zeigen">Show hints</span><button type="button" class="switch" role="switch" aria-checked="false" aria-label="Show hints"><i></i></button></div><div class="segmented n3" role="group" aria-label="View"><i class="thumb" aria-hidden="true"></i><button type="button" aria-pressed="false" data-de="Tag">Day</button><button type="button" aria-pressed="true" data-de="Woche">Week</button><button type="button" aria-pressed="false" data-de="Monat">Month</button></div><div class="row"><svg class="ring accent" viewBox="0 0 28 28" role="img" aria-label="Step 1, a quarter done"><circle cx="14" cy="14" r="13"/><circle class="done-part" cx="14" cy="14" r="13" pathLength="100" stroke-dasharray="25 100" transform="rotate(-90 14 14)"/><text x="14" y="18">1</text></svg><svg class="ring warn" viewBox="0 0 28 28" role="img" aria-label="Step 2, half done"><circle cx="14" cy="14" r="13"/><circle class="done-part" cx="14" cy="14" r="13" pathLength="100" stroke-dasharray="50 100" transform="rotate(-90 14 14)"/><text x="14" y="18">2</text></svg><svg class="ring ok" viewBox="0 0 28 28" role="img" aria-label="Step 3, done"><circle cx="14" cy="14" r="13"/><circle class="done-part" cx="14" cy="14" r="13" pathLength="100" stroke-dasharray="100 100" transform="rotate(-90 14 14)"/><text x="14" y="18">3</text></svg><progress max="100" value="62" aria-label="Progress"></progress></div></div>
+<div class="card pad "><h3 data-de="Textzeilen">Text rows</h3><div><div class="textrow"><span class="k" data-de="Fällig">Due</span><b data-de="3. Mai">3 May</b><small data-de="in 4 Tagen">in 4 days</small></div><div class="textrow"><span class="k" data-de="Länge">Length</span><b data-de="3:12">3:12</b></div><div class="textrow"><span class="k" data-de="Zuständig">Owner</span><b data-de="Night Shift">Night Shift</b></div></div></div>
+<div class="card pad "><h3 data-de="Menü mit gleitendem Licht">Menu with a gliding light</h3><div class="glide menu"><i class="light" aria-hidden="true"></i><button type="button" data-line>WAV</button><button type="button" data-line data-de="MP3 herunterladen">Download MP3</button><button type="button" data-line data-de="Entfernen">Remove</button></div></div>
+<div class="card pad "><h3 data-de="Dialog">Dialog</h3><p data-de="Der Eintrag wird aus der Liste entfernt. Die Datei bleibt erhalten.">The entry is removed from the list. The file stays.</p><div class="row end"><button type="button" class="btn" data-de="Behalten">Keep</button><button type="button" class="btn primary" data-de="Entfernen">Remove</button></div></div>
+<div class="card pad "><h3 data-de="Schrift">Type</h3><span class="h1">Aa 123</span><p data-de="Normaler Text und leiser Text.">Normal text and <em>quiet text</em>.</p><code id="code"></code></div>
+<div class="player wide">
         <button type="button" id="play" aria-label="Pause" data-play="Play" data-pause="Pause"></button>
         <div class="song"><b>Crimson Tide</b><small>Night Shift</small></div>
         <div class="timeline">
@@ -90,243 +73,74 @@
           <code>3:12</code>
         </div>
       </div>
-    </div>
-  </section>
-  <section>
-    <h2><span class="num">03</span> <span data-de="Warten und Antworten">Waiting and answering</span></h2>
-    <div class="grid">
-      <div class="card pad">
-        <h3 data-de="Laden">Loading</h3>
-        <p class="wait"><span class="loader grid9" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span data-de="Sucht Einträge">Looking for entries</span><code>4.3 s</code></p>
-        <p class="wait"><span class="loader dots" aria-hidden="true"><i></i><i></i><i></i></span><span data-de="Schreibt">Writing</span></p>
-        <p class="wait"><span class="loader orbit" aria-hidden="true"></span><span data-de="Vergleicht">Comparing</span></p>
-      </div>
-      <div class="card pad">
-        <h3 data-de="Denkschritte">Thinking</h3>
-        <details class="steps" open>
-          <summary data-de="4 Sekunden nachgedacht">Thought for 4 seconds</summary>
-          <ul>
-            <li class="done" data-de="Einträge gelesen">Read the entries</li>
-            <li class="done" data-de="Listen durchsucht">Searched the lists</li>
-            <li class="done" data-de="6 Titel verglichen">Compared 6 titles</li>
-            <li class="now" data-de="Schreibt die Antwort">Writing the answer</li>
-          </ul>
-        </details>
-      </div>
-      <div class="card pad">
-        <h3 data-de="Antwort">Answer</h3>
-        <p class="answer"><span data-de="Crimson Tide wurde diesen Monat am meisten gehört, deutlich vor allen anderen.">Crimson Tide was played most this month, well ahead of all others.</span> <span class="source">example.org</span></p>
-        <div class="row">
-          <button type="button" class="btn" data-de="Kopieren">Copy</button>
-          <button type="button" class="btn" data-de="Neu antworten">Answer again</button>
-        </div>
-        <span class="label" data-de="Weiterfragen">Follow-ups</span>
-        <button type="button" class="follow" data-de="Welche Titel laufen im Winter am besten?">Which titles do best in winter?</button>
-      </div>
-    </div>
-  </section>
-  <section>
-    <h2><span class="num">04</span> <span data-de="Freigaben und Rückfragen">Approvals and questions</span></h2>
-    <div class="grid">
-      <fieldset class="card pad">
-        <legend class="sr" data-de="Rückfrage">Question</legend>
-        <h3 data-de="Wie viele Titel soll die nächste Veröffentlichung haben?">How many titles should the next release have?</h3>
-        <label class="choice"><input type="radio" name="count"><span data-de="Drei">Three</span></label>
-        <label class="choice"><input type="radio" name="count" checked><span data-de="Fünf">Five</span></label>
-        <label class="choice"><input type="radio" name="count"><span data-de="Nur einen">Just one</span></label>
-        <div class="row end"><button type="button" class="btn" data-de="Überspringen">Skip</button><button type="button" class="btn primary" data-de="Weiter">Continue</button></div>
-      </fieldset>
-      <div class="card pad">
-        <small data-de="Läuft in 0:10 ab">Expires in 0:10</small>
-        <h3 data-de="Bestellung an die Druckerei senden?">Send the order to the print shop?</h3>
-        <p data-de="12 Poster, 8 Cover">12 posters, 8 covers</p>
-        <div class="row end"><button type="button" class="btn" data-de="Ablehnen">Decline</button><button type="button" class="btn primary" data-de="Freigeben">Approve</button></div>
-        <small data-de="Abgelaufen: niemand hat rechtzeitig geantwortet">Expired: nobody answered in time</small>
-        <div class="row end"><button type="button" class="btn" data-de="Erneut fragen">Ask again</button></div>
-      </div>
-      <div class="stack">
-        <span class="edge far"></span><span class="edge"></span>
-        <div class="card pad">
-          <h3 data-de="Darf der Assistent deine Dateien lesen?">Let the assistant read your files?</h3>
-          <p data-de="Du hast diesen Monat viele Links eingefügt, und er kann noch keinen öffnen.">You pasted many links this month, and it cannot open any yet.</p>
-          <div class="row"><button type="button" class="btn primary" data-de="Verbinden">Connect</button><button type="button" class="btn" data-de="Nicht jetzt">Not now</button></div>
-          <small data-de="2 weitere warten">2 more waiting</small>
-        </div>
-      </div>
-      <div class="card pad">
-        <h3 data-de="Am Freitag veröffentlichen?">Release it on Friday?</h3>
-        <p data-de="Am Freitag veröffentlichte Titel wurden öfter gehört.">Titles released on Fridays were played more.</p>
-        <p class="sure"><span class="meter" aria-hidden="true"><i></i><i></i><i></i></span><span data-de="Hohe Sicherheit">High confidence</span></p>
-        <div class="row end"><button type="button" class="btn" data-de="Andere Möglichkeiten">Other options</button><button type="button" class="btn primary" data-de="Übernehmen">Accept</button></div>
-      </div>
-    </div>
-  </section>
-  <section>
-    <h2><span class="num">05</span> <span data-de="Arbeit des Assistenten">The work of an assistant</span></h2>
-    <div class="grid">
-      <div class="card pad">
-        <details class="steps calls" open>
-          <summary data-de="4 Werkzeugaufrufe">4 tool calls</summary>
-          <ul>
-            <li><span data-de="Denkt nach">Thinking</span> <code data-de="Plant die Veröffentlichung">Planning the release</code></li>
-            <li><span data-de="204 Zeilen geschrieben">Wrote 204 lines</span> <code>schedule.blood</code></li>
-            <li><span data-de="Geprüft">Checked</span> <code>check.sh</code></li>
-            <li><span data-de="Bild gelesen">Read image</span> <code>chart.png</code></li>
-          </ul>
-        </details>
-      </div>
-      <div class="card pad">
-        <h3 data-de="Aufgaben">Tasks</h3>
-        <ul class="tasks">
-          <li class="done"><span data-de="Titelnummern abgleichen">Match the title numbers</span><code>12/12</code></li>
-          <li class="now"><span data-de="Exportdateien lesen">Read the export files</span><code data-de="3 Dateien">3 files</code></li>
-          <li class="failed"><span data-de="Cover hochladen">Upload the cover</span><code data-de="kein Netz">no network</code></li>
-          <li class="open"><span data-de="Notiz schreiben">Write the note</span></li>
-        </ul>
-      </div>
-      <div class="card pad">
-        <small data-de="Läuft, Schritt 2 von 3">Running, step 2 of 3</small>
-        <h3 data-de="Bibliothek aufräumen">Tidy the library</h3>
-        <ul class="tasks">
-          <li class="done"><span data-de="Doppelte Titel suchen">Look for titles that are there twice</span></li>
-          <li class="now"><span data-de="Ältere in den Papierkorb legen">Move the older ones to the trash</span></li>
-          <li class="open"><span data-de="Ergebnis melden">Report the result</span></li>
-        </ul>
-        <div class="row end"><button type="button" class="btn" data-de="Anhalten">Stop</button></div>
-      </div>
-      <div class="card pad">
-        <div class="row between"><code>schedule.blood</code><button type="button" class="btn" data-de="Kopieren">Copy</button></div>
-        <ol class="code">
-          <li><code>fn cold(slots: Vec&lt;Slot>) -> Vec&lt;Slot> {</code></li>
-          <li class="removed"><code>-   slots.filter(|s| s.temp &lt;= -12)</code></li>
-          <li class="added"><code>+   schedule(slots)</code></li>
-          <li><code>}</code></li>
-        </ol>
-      </div>
-    </div>
-  </section>
-  <section>
-    <h2><span class="num">06</span> <span data-de="Chat und Eingabe">Chat and input</span></h2>
-    <div class="grid">
-      <div class="card pad">
-        <div class="seg" role="group" aria-label="Chats"><button type="button" aria-pressed="true" data-de="Verkäufe">Sales</button><button type="button" aria-pressed="false" data-de="Ideen">Ideas</button></div>
-        <p class="bubble" data-de="Vergleiche den Titel mit letztem Sommer">Compare the title with last summer</p>
-        <div><small data-de="4 Sekunden nachgedacht">Thought for 4 seconds</small><p class="answer" data-de="Er liegt 12 Prozent höher, mit stärkeren Wochenenden.">It is up by 12 percent, with stronger weekends.</p></div>
-      </div>
-      <div class="card pad">
-        <button type="button" class="follow" data-de="@Verkaufsverlauf">@Sales history</button>
-        <small class="attached">charts.csv ✕</small>
-        <input type="text" class="ask" aria-label="Ask anything" placeholder="Ask anything" data-de-placeholder="Frag etwas">
-        <div class="row between"><button type="button" class="btn" data-de="Schnell">Fast</button><button type="button" class="btn primary" data-de="Senden">Send</button></div>
-      </div>
-      <div class="card pad">
-        <h3 data-de="Regel für Lieferanten">Supplier rule</h3>
-        <small data-de="290 Zeichen">290 characters</small>
-        <p data-de="Ein Zertifikat wird geprüft, bevor ein neuer Lieferant dazukommt.">A certificate is checked before a new supplier is added.</p>
-        <button type="button" class="follow">Onboarding.pdf</button>
-      </div>
-      <div class="card pad">
-        <small data-de="„ein markiertes Stück Text“">“a marked piece of text”</small>
-        <button type="button" class="follow" data-de="Erklären">Explain</button>
-        <button type="button" class="follow" data-de="Kürzen">Shorten</button>
-      </div>
-    </div>
-  </section>
-  <section>
-    <h2><span class="num">07</span> <span data-de="Navigation und Suche">Navigation and search</span></h2>
-    <div class="grid">
-      <div class="card nav">
-        <strong>BloodExample</strong>
-        <small data-de="Bibliothek">Library</small>
-        <button type="button" aria-pressed="true"><span data-de="Alle Einträge">All entries</span><code>12</code></button>
-        <button type="button" aria-pressed="false"><span data-de="Entwürfe">Drafts</span><code>3</code></button>
-        <small data-de="Weiteres">Other</small>
-        <button type="button" aria-pressed="false"><span data-de="Einstellungen">Settings</span></button>
-      </div>
-      <div class="card pad">
-        <input type="search" class="ask" aria-label="Search" placeholder="Search" data-de-placeholder="Suchen">
-        <small data-de="Einträge">Entries</small>
-        <button type="button" class="follow marked">Crimson Tide</button>
-        <button type="button" class="follow">Night Shift</button>
-        <small data-de="Dateien">Files</small>
-        <button type="button" class="follow">cover.png</button>
-      </div>
-      <div class="card pad wide">
-        <div class="seg" role="group" aria-label="Filter"><button type="button" aria-pressed="true" data-de="Alle">All</button><button type="button" aria-pressed="false" data-de="Fertig">Done</button><button type="button" aria-pressed="false" data-de="Fehlt">Missing</button></div>
-        <table>
-          <thead><tr><th data-de="Titel ↑">Title ↑</th><th data-de="Stand">State</th><th data-de="Länge">Length</th></tr></thead>
-          <tbody><tr><td>Cold Start</td><td data-de="Fehlt">Missing</td><td>3:12</td></tr><tr><td>Crimson Tide</td><td data-de="Fertig">Done</td><td>2:47</td></tr></tbody>
-        </table>
-      </div>
-    </div>
-  </section>
-  <section>
-    <h2><span class="num">08</span> <span data-de="Tabellen">Tables</span></h2>
-    <div class="grid">
-      <div class="card pad wide">
-        <table>
-          <thead><tr><th aria-label="Selected"></th><th data-de="Titel ↑">Title ↑</th><th data-de="Künstler">Artist</th><th data-de="Länge">Length</th></tr></thead>
-          <tbody><tr><td><input type="checkbox" checked aria-label="Cold Start"></td><td>Cold Start</td><td>Night Shift</td><td>3:12</td></tr><tr><td><input type="checkbox" aria-label="Crimson Tide"></td><td>Crimson Tide</td><td>Red Room</td><td>2:47</td></tr></tbody>
-        </table>
-        <small data-de="1 ausgewählt">1 selected</small>
-      </div>
-      <div class="card pad wide">
-        <strong data-de="2 Änderungen prüfen">Review 2 changes</strong>
-        <table class="diff">
-          <tbody><tr><td data-de="Titel">Title</td><td><del>Cold start</del></td><td><ins>Cold Start</ins></td></tr><tr><td data-de="Künstler">Artist</td><td><del>night shift</del></td><td><ins>Night Shift</ins></td></tr></tbody>
-        </table>
-        <div class="row"><button type="button" class="btn" data-de="Verwerfen">Discard</button><button type="button" class="btn primary" data-de="Übernehmen">Apply</button></div>
-      </div>
-    </div>
-  </section>
-  <section>
-    <h2><span class="num">09</span> <span data-de="Erkenntnisse und Abläufe">Insights and flows</span></h2>
-    <div class="grid">
-      <div class="card pad">
-        <small data-de="Aufrufe im Monat">Views this month</small>
-        <span class="big">1 204</span>
-        <span class="up">↑ +12 %</span>
-        <svg class="course" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,26 20,22 40,24 60,12 80,15 100,4"/></svg>
-      </div>
-      <div class="card pad flow">
-        <div class="step"><strong data-de="Ein Eintrag kommt dazu">An entry is added</strong><small data-de="in der Bibliothek">to the library</small></div>
-        <i aria-hidden="true"></i>
-        <div class="step"><strong data-de="Cover suchen">Look for its cover</strong></div>
-        <i aria-hidden="true"></i>
-        <div class="row"><span class="branch" data-de="Gefunden">Found</span><span class="branch" data-de="Fehlt">Missing</span></div>
-      </div>
-      <div class="card pad">
-        <span data-de="Wenn">When</span>
-        <button type="button" class="btn" data-de="ein Eintrag dazukommt">an entry is added</button>
-        <span data-de="dann">then</span>
-        <button type="button" class="btn" data-de="suche ein Cover">look for a cover</button>
-      </div>
-    </div>
-  </section>
-  <section>
-    <h2><span class="num">10</span> <span data-de="Assistent und Einrichtung">Assistant and setup</span></h2>
-    <div class="grid">
-      <div class="card pad">
-        <div class="row"><svg class="avatar" viewBox="0 0 5 5" aria-hidden="true"><path d="M1 0h1v1H1zM3 0h1v1H3zM0 1h2v1H0zM3 1h2v1H3zM2 2h1v2H2zM0 3h1v1H0zM4 3h1v1H4zM1 4h3v1H1z"/></svg><div><strong data-de="Helfer">Helper</strong><br><small data-de="Arbeitet">Working</small></div></div>
-        <div class="screen"><small data-de="Seite geöffnet">Opened the page</small><code data-de="Formular wird ausgefüllt">Filling in the form</code></div>
-        <div class="row"><button type="button" class="btn" data-de="Stoppen">Stop</button><button type="button" class="btn primary" data-de="Übernehmen">Take over</button></div>
-      </div>
-      <div class="card pad">
-        <strong data-de="Beispieldienst verbinden">Connect Example</strong>
-        <small data-de="1. Einstellungen öffnen">1. Open the settings</small>
-        <small data-de="2. Schlüssel kopieren">2. Copy the key</small>
-        <span data-de="Schlüssel endet auf ••••a1b2">Key ending in ••••a1b2</span>
-        <button type="button" class="btn" data-de="Schlüssel einfügen">Paste the key</button>
-        <button type="button" class="btn primary" data-de="Speichern">Save</button>
-      </div>
-      <div class="card pad">
-        <strong data-de="Feineinstellen">Fine-tune</strong>
-        <small data-de="Länge: Kurz">Length: Short</small>
-        <div class="row"><button type="button" class="btn" aria-label="Less">−</button><progress max="5" value="2" aria-label="Length"></progress><button type="button" class="btn" aria-label="More">+</button></div>
-        <div class="row"><button type="button" class="btn" data-de="Zurücksetzen">Reset</button><button type="button" class="btn primary" data-de="Anwenden">Apply</button></div>
-      </div>
-    </div>
-  </section>
+</div>
+</section>
+<section>
+<h2><span class="num">03</span> <span data-de="Warten und Antworten">Waiting and answering</span></h2>
+<div class="grid">
+<div class="card pad "><h3 data-de="Laden">Loading</h3><p class="wait"><span class="loader grid9" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span data-de="Sucht Einträge">Looking for entries</span><code>4.3s</code></p><p class="wait"><span class="loader dots" aria-hidden="true"><i></i><i></i><i></i></span><span data-de="Schreibt">Writing</span><code>12.0s</code></p><p class="wait"><span class="loader orbit" aria-hidden="true"></span><span data-de="Vergleicht">Comparing</span><code>1m 5.0s</code></p></div>
+<div class="card pad "><h3 data-de="Denkschritte">Thinking</h3><details class="fold" open><summary data-de="4 Sekunden nachgedacht">Thought for 4 seconds</summary><ul class="trace"><li class="done"><span data-de="Einträge gelesen">Read the entries</span><small data-de="12 Dateien">12 files</small></li><li class="done"><span data-de="Titel verglichen">Compared the titles</span><small data-de="6 Treffer">6 results</small></li><li class="done"><span data-de="Bearbeitet">Edited</span><code>schedule.blood</code><span class="diffstat"><b>+74</b><em>-41</em></span></li><li class="now"><span data-de="Schreibt die Antwort">Writing the answer</span></li></ul></details></div>
+<div class="card pad "><h3 data-de="Antwort">Answer</h3><p class="answer"><span data-de="Crimson Tide wurde diesen Monat am meisten gehört, deutlich vor allen anderen.">Crimson Tide was played most this month, well ahead of all others.</span> <span class="source">example.org</span><i class="caret" aria-hidden="true"></i></p><div data-state="closed" class="stackv"><div class="actions"><button type="button" class="sign" aria-label="Copy"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-copy"/></svg></button><button type="button" class="sign" aria-label="Answer again"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-again"/></svg></button><button type="button" class="sign" aria-label="Good"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-up"/></svg></button><button type="button" class="sign" aria-label="Bad"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-down"/></svg></button><button type="button" class="btn quiet sm" data-in="closed" data-go="open" aria-expanded="false" data-de="2 Quellen">2 sources</button><button type="button" class="btn ghost sm" data-in="open" data-go="closed" aria-expanded="true" data-de="2 Quellen">2 sources</button></div><div class="card sources appear" data-in="open"><button type="button" class="line">example.org</button><button type="button" class="line">charts.example.com</button></div></div><div><button type="button" class="follow" data-de="Welche Titel laufen im Winter am besten?">Which titles do best in winter?</button><button type="button" class="follow" data-de="Mit dem Vorjahr vergleichen">Compare with last year</button></div></div>
+</div>
+</section>
+<section>
+<h2><span class="num">04</span> <span data-de="Freigaben und Rückfragen">Approvals and questions</span></h2>
+<div class="grid">
+<div class="card pad " data-state="ask"><div data-in="ask" class="stackv"><div class="row between top-row"><h3 data-de="Welche Formate soll die nächste Veröffentlichung haben?">Which formats should the next release have?</h3><button type="button" class="sign" aria-label="Close"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-cross"/></svg></button></div><div class="ticks"><button type="button" class="tick" role="checkbox" aria-checked="true"><i aria-hidden="true"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-check"/></svg></i><span data-de="WAV">WAV</span></button><button type="button" class="tick" role="checkbox" aria-checked="false"><i aria-hidden="true"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-check"/></svg></i><span data-de="MP3">MP3</span></button><button type="button" class="tick" role="checkbox" aria-checked="false"><i aria-hidden="true"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-check"/></svg></i><span data-de="Vinyl">Vinyl</span></button></div><div class="row between"><div class="row pager"><button type="button" class="sign" aria-label="Previous question"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-left"/></svg></button><small>1/3</small><button type="button" class="sign" aria-label="Next question"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-right"/></svg></button></div><div class="row"><button type="button" class="btn quiet sm" data-de="Überspringen">Skip</button><button type="button" class="btn primary sm" data-go="sent" data-needs-tick data-de="Weiter">Continue</button></div></div></div><div data-in="sent" class="row between"><span class="pill ok"><i class="dot"></i><span data-de="Antworten gesendet">Answers sent</span></span><button type="button" class="btn quiet sm" data-go="ask" data-de="Neu beginnen">Start over</button></div></div>
+<div class="request" data-state="waiting"><div data-in="waiting sending" class="withstrip"><div class="strip"><b data-de="Warum">Why</b><span data-de="Die Druckerei schließt um sechs">The print shop closes at six</span></div><div class="card pad"><div class="row head"><span class="tile"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-file"/></svg></span><div><h3 data-de="Bestellung an die Druckerei senden?">Send the order to the print shop?</h3><small data-de="12 Poster, 8 Cover">12 posters, 8 covers</small></div></div><div class="row between"><small class="urgent" data-in="waiting" data-de="Läuft in 0:05 ab">Expires in 0:05</small><small data-in="sending" data-de="Wird gesendet …">Sending…</small><div class="row" data-in="waiting"><button type="button" class="btn quiet sm" data-go="declined" data-de="Ablehnen">Decline</button><button type="button" class="btn primary sm" data-go="sending" data-de="Freigeben">Approve</button></div><div class="row" data-in="sending"><button type="button" class="btn quiet sm" disabled data-de="Ablehnen">Decline</button><button type="button" class="btn primary sm" disabled data-de="Freigeben">Approve</button></div></div></div></div><div data-in="approved" class="answered ok"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-check"/></svg><span data-de="Freigegeben: Bestellung an die Druckerei senden?">Approved: Send the order to the print shop?</span><button type="button" class="btn quiet sm" data-go="waiting" data-de="Rückgängig">Undo</button></div><div data-in="declined" class="answered"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-cross"/></svg><span data-de="Abgelehnt: Bestellung an die Druckerei senden?">Declined: Send the order to the print shop?</span><button type="button" class="btn quiet sm" data-go="waiting" data-de="Rückgängig">Undo</button></div><div class="withstrip"><div class="strip warn"><b data-de="Abgelaufen">Expired</b><span data-de="Niemand hat rechtzeitig geantwortet">Nobody answered in time</span></div><div class="card pad"><h3 data-de="Studio für Montag buchen?">Book the studio for Monday?</h3><div class="row between"><small data-de="Gefragt um 09:14">Asked at 09:14</small><button type="button" class="btn sm" data-de="Erneut fragen">Ask again</button></div></div></div></div>
+<div class="card pad " data-state="closed"><h3 data-de="Am Freitag veröffentlichen?">Release it on Friday?</h3><p class="parts"><span class="entity "><i aria-hidden="true">N</i>Night Shift</span><span data-de="verkauft">sells</span><span class="pill "><span data-de="+18 %">+18 %</span></span><span data-de="mehr am">more on</span><span class="pill "><span data-de="Freitag">Fridays</span></span></p><div data-in="open" class="drawer appear"><small data-de="Andere Möglichkeiten">Other options</small><button type="button" class="line" data-de="Am Montag veröffentlichen">Release on Monday</button><button type="button" class="line" data-de="Eine Woche warten">Wait a week</button></div><div class="row between"><span class="sure"><span class="meter" aria-hidden="true"><i></i><i></i><i></i></span><small data-de="Hohe Sicherheit">High confidence</small></span><span class="row"><button type="button" class="btn sm" data-in="closed" data-go="open" data-de="Andere Möglichkeiten">Other options</button><button type="button" class="btn sm" data-in="open" data-go="closed" data-de="Andere Möglichkeiten">Other options</button><span data-state="no"><button type="button" class="btn primary sm" data-in="no" data-go="yes" data-de="Übernehmen">Accept</button><button type="button" class="btn success sm" data-in="yes" data-go="no" data-de="Angenommen">Accepted</button></span></span></div></div>
+<div class="ask-stack wide" data-state="idle" data-auto="busy:done"><div class="edges" data-in="idle busy done"><span class="edge far"></span><span class="edge"></span></div><div class="card pad askcard" data-in="idle busy done"><div class="stackv grow"><h3 data-de="Darf der Assistent deine Dateien lesen?">Let the assistant read your files?</h3><p data-de="Du hast diesen Monat viele Links eingefügt, und er kann noch keinen öffnen.">You pasted many links this month, and it cannot open any yet.</p><div class="row" data-in="idle"><button type="button" class="btn primary sm" data-go="busy" data-de="Verbinden">Connect</button><button type="button" class="btn quiet sm" data-go="empty" data-de="Nicht jetzt">Not now</button><button type="button" class="sign" aria-label="Fold suggestions" data-go="folded"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-fold"/></svg></button></div><p class="wait appear" data-in="busy" aria-live="polite"><span class="loader grid9" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span data-de="Verbindet …">Connecting…</span></p><div class="appear" data-in="done" aria-live="polite"><span class="pill ok"><i class="dot"></i><span data-de="Verbunden">Connected</span></span> <button type="button" class="btn quiet sm" data-go="idle" data-de="Neu beginnen">Start over</button></div><small data-de="2 weitere warten">2 more waiting</small></div><div class="evidence"><b data-de="#veröffentlichungen">#releases</b><span>example.org/plan</span><span>example.org/covers</span><span>example.com/charts</span><b data-de="38 Links">38 links</b></div></div><div class="row center appear" data-in="folded"><button type="button" class="btn" data-go="idle" data-de="3 Vorschläge">3 suggestions</button></div><div class="card pad center appear" data-in="empty"><small data-de="Vorerst keine Vorschläge mehr">No more suggestions for now</small><button type="button" class="btn quiet sm" data-go="idle" data-de="Wieder zeigen">Show them again</button></div></div>
+</div>
+</section>
+<section>
+<h2><span class="num">05</span> <span data-de="Arbeit des Assistenten">The work of an assistant</span></h2>
+<div class="grid">
+<div class="card pad "><details class="fold" open><summary data-de="4 Werkzeugaufrufe">4 tool calls</summary><div class="calls"><div class="call still"><span class="sg"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-spark"/></svg></span><span data-de="Denkt nach">Thinking</span><code class="chipc" data-de="Plant die Veröffentlichung">Planning the release</code></div><details class="call"><summary><span class="sg"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-file"/></svg><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-right"/></svg></span><span data-de="Datei geschrieben">Wrote a file</span><code class="chipc">schedule.blood</code><span class="diffstat"><b>+204</b><em>-3</em></span></summary><div class="out"><code>fn schedule(slots: Vec&lt;Slot>) -> Vec&lt;Slot></code></div></details><details class="call"><summary><span class="sg"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-check"/></svg><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-right"/></svg></span><span data-de="Geprüft">Checked</span><code class="chipc">check.sh</code></summary><div class="out"><code>ok: 128 tests</code><code>0 warnings</code></div></details><div class="call still"><span class="sg"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-file"/></svg></span><span data-de="Bild gelesen">Read image</span><code class="chipc">chart.png</code></div></div></details></div>
+<div class="card pad bare"><h3 data-de="Aufgaben">Tasks</h3><details class="task done"><summary><svg class="mark done" viewBox="0 0 24 24" aria-hidden="true"><circle class="fill" cx="12" cy="12" r="12"/><path d="M6.7 12.3l3.8 3.8 6.7-7.9"/></svg><span class="ttl" data-de="Nummern abgleichen">Match the numbers</span><small data-de="12/12">12/12</small><span class="pill ok"><span data-de="Fertig">Done</span></span></summary><div class="detail"><span data-de="Liste gelesen">Read the list</span><small data-de="1 Datei">1 file</small></div><div class="detail"><span data-de="Verglichen">Compared</span><small data-de="12 Zeilen">12 rows</small></div></details><details class="task running"><summary><svg class="mark running" viewBox="0 0 24 24" aria-hidden="true"><circle class="track" cx="12" cy="12" r="11"/><circle class="arc" cx="12" cy="12" r="11" pathLength="100" stroke-dasharray="28 100"/><text x="12" y="16.5">2</text></svg><span class="ttl" data-de="Export lesen">Read the export</span><small data-de="3 Dateien">3 files</small></summary><div class="detail"><span data-de="export-1.csv">export-1.csv</span><small data-de="fertig">done</small></div><div class="detail"><span data-de="export-2.csv">export-2.csv</span><small data-de="läuft">now</small></div></details><div class="task failed"><div class="face"><svg class="mark failed" viewBox="0 0 24 24" aria-hidden="true"><circle class="fill" cx="12" cy="12" r="12"/><path d="M8 8l8 8M16 8l-8 8"/></svg><span class="ttl" data-de="Cover hochladen">Upload the cover</span><small data-de="kein Netz">no network</small><span class="pill bad"><span data-de="Fehlgeschlagen">Failed</span></span><button type="button" class="sign" aria-label="Try again: Upload the cover"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-again"/></svg></button></div></div><div class="task waiting"><div class="face"><svg class="mark waiting" viewBox="0 0 24 24" aria-hidden="true"><circle class="track" cx="12" cy="12" r="11"/><text x="12" y="16.5">4</text></svg><span class="ttl" data-de="Notiz schreiben">Write the note</span><small data-de=""></small></div></div></div>
+<div class="card pad " data-state="running"><div class="row between"><h3 data-de="Bibliothek aufräumen">Tidy the library</h3><span data-in="running"><span class="pill ok"><i class="dot"></i><span data-de="Läuft">Running</span></span></span><span data-in="done folded"><span class="pill ok"><i class="dot"></i><span data-de="Fertig">Done</span></span></span></div><small data-in="running" data-de="Schritt 2 von 3 · 1:20">Step 2 of 3 · 1:20</small><small data-in="done folded" data-de="3 von 3 · 2:05">3 of 3 · 2:05</small><ol class="plan" data-in="proposed running done"><li><span data-in="proposed"><svg class="mark proposed" viewBox="0 0 24 24" aria-hidden="true"><circle class="dash" cx="12" cy="12" r="11"/></svg></span><span data-in="running"><svg class="mark done" viewBox="0 0 24 24" aria-hidden="true"><circle class="fill" cx="12" cy="12" r="12"/><path d="M6.7 12.3l3.8 3.8 6.7-7.9"/></svg></span><span data-in="done folded"><svg class="mark done" viewBox="0 0 24 24" aria-hidden="true"><circle class="fill" cx="12" cy="12" r="12"/><path d="M6.7 12.3l3.8 3.8 6.7-7.9"/></svg></span><span data-de="Doppelte Titel suchen">Look for titles that are there twice</span></li><li><span data-in="proposed"><svg class="mark proposed" viewBox="0 0 24 24" aria-hidden="true"><circle class="dash" cx="12" cy="12" r="11"/></svg></span><span data-in="running"><svg class="mark running" viewBox="0 0 24 24" aria-hidden="true"><circle class="track" cx="12" cy="12" r="11"/><circle class="arc" cx="12" cy="12" r="11" pathLength="100" stroke-dasharray="28 100"/></svg></span><span data-in="done folded"><svg class="mark done" viewBox="0 0 24 24" aria-hidden="true"><circle class="fill" cx="12" cy="12" r="12"/><path d="M6.7 12.3l3.8 3.8 6.7-7.9"/></svg></span><span data-de="Ältere in den Papierkorb legen">Move the older ones to the trash</span></li><li><span data-in="proposed"><svg class="mark proposed" viewBox="0 0 24 24" aria-hidden="true"><circle class="dash" cx="12" cy="12" r="11"/></svg></span><span data-in="running"><svg class="mark waiting" viewBox="0 0 24 24" aria-hidden="true"><circle class="track" cx="12" cy="12" r="11"/></svg></span><span data-in="done folded"><svg class="mark done" viewBox="0 0 24 24" aria-hidden="true"><circle class="fill" cx="12" cy="12" r="12"/><path d="M6.7 12.3l3.8 3.8 6.7-7.9"/></svg></span><span data-de="Ergebnis melden">Report the result</span></li></ol><div class="row end" data-in="proposed"><button type="button" class="btn quiet sm" data-go="done" data-de="Ablehnen">Reject</button><button type="button" class="btn primary sm" data-go="running" data-de="Plan starten">Run plan</button></div><div class="row end" data-in="running"><button type="button" class="btn quiet sm" data-go="done" data-de="Abschließen">Finish</button><button type="button" class="btn sm" data-go="proposed" data-de="Anhalten">Stop</button></div><div class="row end" data-in="done"><button type="button" class="btn quiet sm" data-go="folded" aria-expanded="true" data-de="Schritte verbergen">Hide the steps</button></div><div class="row between" data-in="folded"><button type="button" class="btn quiet sm" data-go="proposed" data-de="Neu beginnen">Start over</button><button type="button" class="btn quiet sm" data-go="done" aria-expanded="false" data-de="Schritte zeigen">Show the steps</button></div></div>
+<div class="card pad "><div class="row between codehead"><span class="row"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-file"/></svg><code>schedule.blood</code><span class="diffstat"><b>+1</b><em>-1</em></span></span><span data-state="no" data-auto="yes:no"><button type="button" class="btn quiet sm" data-in="no" data-go="yes" data-de="Kopieren">Copy</button><button type="button" class="btn success sm" data-in="yes" data-de="Kopiert">Copied</button></span></div><ol class="code"><li class=""><span>1</span><i> </i><code>fn cold(slots: Vec&lt;Slot>) -> Vec&lt;Slot> {</code></li><li class="removed"><span>2</span><i>-</i><code>  slots.filter(|s| s.temp &lt;= -12)</code></li><li class="added"><span>3</span><i>+</i><code>  schedule(slots)</code></li><li class=""><span>4</span><i> </i><code>}</code></li></ol></div>
+</div>
+</section>
+<section>
+<h2><span class="num">06</span> <span data-de="Chat und Eingabe">Chat and input</span></h2>
+<div class="grid">
+<div class="card pad "><div class="row between chathead"><div class="tabs" role="group" aria-label="Chats"><button type="button" aria-pressed="true" data-de="Verkäufe">Sales</button><button type="button" aria-pressed="false" data-de="Ideen">Ideas</button></div><span class="rounds"><button type="button" class="round" aria-label="New chat"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-plus"/></svg></button><button type="button" class="round" aria-label="History"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-clock"/></svg></button><button type="button" class="round" aria-label="More"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-more"/></svg></button></span></div><p class="bubble appear" data-de="Vergleiche den Titel mit letztem Sommer">Compare the title with last summer</p><div class="appear"><small class="from" data-de="Verkaufsverlauf · nach 4s">Sales history · for 4s</small><p class="answer" data-de="Er liegt 12 Prozent höher, mit stärkeren Wochenenden.">It is up by 12 percent, with stronger weekends.</p></div></div>
+<div class="card pad "><button type="button" class="line" data-de="Verkäufe dieses Monats">Sales of this month</button><div class="row"><span class="attach">charts.csv<button type="button" class="round" aria-label="Remove: charts.csv" data-remove><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-cross"/></svg></button></span></div><input type="text" class="promptfield" id="prompt" aria-label="Ask anything" placeholder="Ask anything" data-de-placeholder="Frag etwas"><div class="row foot"><button type="button" class="round" aria-label="Attach"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-plus"/></svg></button><button type="button" class="pillbtn"><span data-de="Schnell">Fast</span><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-fold"/></svg></button><span class="space"></span><button type="button" class="round" aria-label="Dictate"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-mic"/></svg></button><button type="button" class="round main" id="send" aria-label="Send" disabled><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-upm"/></svg></button></div></div>
+<div class="stackv"><h3 data-de="Alle Abschnitte 2">All chunks 2</h3><div class="card pad appear"><div class="row between bar-title"><b data-de="Regel für Lieferanten">Supplier rule</b><small data-de="290 Zeichen">290 characters</small></div><p data-de="Ein Zertifikat wird geprüft, bevor ein neuer Lieferant dazukommt.">A certificate is checked before a new supplier is added.</p><div><button type="button" class="pillbtn soft">PDF · Onboarding.pdf</button></div></div><div class="card pad appear"><div class="row between bar-title"><b data-de="Covergrößen">Cover sizes</b><small data-de="120 Zeichen">120 characters</small></div><p data-de="Cover sind quadratisch und mindestens 3000 Pixel breit.">Covers are square, at least 3000 pixels wide.</p><div><button type="button" class="pillbtn soft">CSV · sizes.csv</button></div></div></div>
+<div class="stackv" data-state="ready" data-auto="busy:result"><p data-de="„ein markiertes Stück Text“">“a marked piece of text”</p><div class="selbar" data-in="ready"><input type="text" aria-label="Describe edits" placeholder="Describe edits" data-de-placeholder="Änderung beschreiben"><button type="button" class="pillbtn" data-go="busy" data-de="Erklären">Explain</button><button type="button" class="pillbtn" data-go="busy" data-de="Verbessern">Improve</button><button type="button" class="pillbtn soft" data-more aria-expanded="false" data-de="Mehr">More actions</button><button type="button" class="pillbtn extra" data-go="busy" hidden data-de="Kürzen">Shorten</button></div><div class="selbar busy appear" data-in="busy" aria-live="polite"><span class="loader orbit" aria-hidden="true"></span><span data-de="Verbessert …">Improving…</span></div><div class="selbar appear" data-in="result"><button type="button" class="pillbtn main" data-go="ready" data-de="Behalten">Keep</button><button type="button" class="pillbtn" data-go="ready" data-de="Verwerfen">Discard</button><button type="button" class="pillbtn" data-go="busy" data-de="Noch einmal">Try again</button></div></div>
+</div>
+</section>
+<section>
+<h2><span class="num">07</span> <span data-de="Navigation und Suche">Navigation and search</span></h2>
+<div class="grid">
+<div class="card nav"><div class="row between navhead"><button type="button" class="navname"><b>BloodExample</b><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-fold"/></svg></button><button type="button" class="sign" aria-label="Fold the navigation" data-navfold aria-expanded="true"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-left"/></svg></button></div><button type="button" class="navsearch" aria-label="Search"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-search"/></svg><span class="lbl" data-de="Suchen">Search</span></button><div class="glide"><i class="light" aria-hidden="true"></i><small data-de="Bibliothek">Library</small><button type="button" data-line data-nav aria-current="true" title="All entries"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-list"/></svg><span class="lbl" data-de="Alle Einträge">All entries</span><code>12</code></button><button type="button" data-line data-nav title="Drafts"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-file"/></svg><span class="lbl" data-de="Entwürfe">Drafts</span><code>3</code></button><small data-de="Weiteres">Other</small><button type="button" data-line data-nav title="Settings"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-gear"/></svg><span class="lbl" data-de="Einstellungen">Settings</span></button></div><div class="navfoot"><button type="button" class="btn sm" data-de="Bibliothek hinzufügen">Add library</button></div></div>
+<div class="card search"><div class="row searchin"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-search"/></svg><input type="text" id="q" aria-label="Search" placeholder="Search" data-de-placeholder="Suchen"><button type="button" class="sign" id="qclear" aria-label="Clear search" hidden><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-cross"/></svg></button></div><div class="glide results"><i class="light" aria-hidden="true"></i><div class="group"><small data-de="Einträge">Entries</small><button type="button" data-line data-result aria-current="true">Crimson Tide</button><button type="button" data-line data-result>Night Shift</button><button type="button" data-line data-result>Cold Start</button></div><div class="group"><small data-de="Dateien">Files</small><button type="button" data-line data-result>cover.png</button></div></div><div class="empty appear" hidden><span class="tile"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-search"/></svg></span><b data-de="Nichts gefunden">Nothing found</b><small data-de="Ändere die Suche und versuche es erneut">Change your search to try again</small></div></div>
+<div class="wide stackv"><div class="row chips" role="radiogroup" aria-label="Filter"><button type="button" class="chip" data-filter="all" role="radio" aria-checked="true"><span data-de="Alle">All</span><code>3</code></button><button type="button" class="chip" data-filter="done" role="radio" aria-checked="false"><i class="dot ok"></i><span data-de="Fertig">Done</span><code>1</code></button><button type="button" class="chip" data-filter="work" role="radio" aria-checked="false"><i class="dot warn"></i><span data-de="In Arbeit">In progress</span><code>1</code></button><button type="button" class="chip" data-filter="missing" role="radio" aria-checked="false"><i class="dot bad"></i><span data-de="Fehlt">Missing</span><code>1</code></button></div><div class="card tablecard"><table class="grid-table"><thead><tr><th data-de="Titel ↑">Title ↑</th><th data-de="Stand">State</th><th data-de="Länge">Length</th></tr></thead><tbody><tr data-s="missing"><td>Cold Start</td><td><span class="pill bad"><span data-de="Fehlt">Missing</span></span></td><td>3:12</td></tr><tr data-s="done"><td>Crimson Tide</td><td><span class="pill ok"><span data-de="Fertig">Done</span></span></td><td>2:47</td></tr><tr data-s="work"><td>Night Shift</td><td><span class="pill warn"><span data-de="In Arbeit">In progress</span></span></td><td>3:30</td></tr></tbody></table></div></div>
+</div>
+</section>
+<section>
+<h2><span class="num">08</span> <span data-de="Tabellen">Tables</span></h2>
+<div class="grid">
+<div class="card pad wide"><table class="records"><thead><tr><th class="num-col"></th><th><button type="button" class="box" role="checkbox" aria-checked="false" aria-label="Select all" id="all"><i aria-hidden="true"></i></button></th><th data-de="Name ↓">Name ↓</th><th class="tags" data-de="Tags">Tags</th><th class="last" data-de="Letzter Kontakt">Last contact</th><th data-de="Stärke">Strength</th></tr></thead><tbody><tr data-strength="4"><td class="num-col">1</td><td><button type="button" class="box" role="checkbox" aria-checked="true" aria-label="Select: Night Shift" data-record><i aria-hidden="true"></i></button></td><td class="name"><span class="badge" aria-hidden="true">NS</span>Night Shift</td><td class="tags"><span class="pill">Band</span><span class="pill">Vinyl</span><span class="pill">+2</span></td><td class="last" data-de="vor 2 Tagen">2 days ago</td><td class="strength"><i class="dot ok"></i><span data-de="Sehr stark">Very strong</span></td></tr><tr data-strength="2"><td class="num-col">2</td><td><button type="button" class="box" role="checkbox" aria-checked="false" aria-label="Select: Red Room" data-record><i aria-hidden="true"></i></button></td><td class="name"><span class="badge" aria-hidden="true">RR</span>Red Room</td><td class="tags"><span class="pill">Studio</span></td><td class="last" data-de="letzte Woche">last week</td><td class="strength"><i class="dot warn"></i><span data-de="Schwach">Weak</span></td></tr><tr data-strength="1"><td class="num-col">3</td><td><button type="button" class="box" role="checkbox" aria-checked="false" aria-label="Select: Cold Press" data-record><i aria-hidden="true"></i></button></td><td class="name"><span class="badge" aria-hidden="true">CP</span>Cold Press</td><td class="tags"><span class="pill">Print</span></td><td class="last" data-de="im März">in March</td><td class="strength"><i class="dot bad"></i><span data-de="Sehr schwach">Very weak</span></td></tr></tbody></table><div class="row between"><small data-de="3 Einträge">3 count</small><small data-de="58% im Schnitt">58% average</small></div></div>
+<div class="card pad wide" data-state="open"><div data-in="open" class="stackv"><div class="row between"><h3 data-de="Änderungen prüfen">Review changes</h3><small data-de="Geänderte Zeilen anklicken">Click changed rows to toggle</small></div><div class="drows"><div class="drow head"><span data-de="Eintrag">Item</span><span data-de="Gruppe">Group</span><span data-de="Wert">Value</span><span></span></div><button type="button" class="drow removed" role="switch" aria-checked="true"><b>Cold start</b><span><span class="pill accent"><i class="dot"></i><span data-de="Titel">Title</span></span></span><span class="val" data-de="Cold start">Cold start</span><i class="tickbox" aria-hidden="true"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-check"/></svg></i></button><button type="button" class="drow added" role="switch" aria-checked="true"><b>Cold Start</b><span><span class="pill accent"><i class="dot"></i><span data-de="Titel">Title</span></span></span><span class="val" data-de="Cold Start">Cold Start</span><i class="tickbox" aria-hidden="true"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-check"/></svg></i></button><button type="button" class="drow changed" role="switch" aria-checked="true"><b>Night Shift</b><span><span class="pill "><i class="dot"></i><span data-de="Künstler">Artist</span></span></span><span class="val" data-de="Entwurf → Fertig">Draft → Done</span><i class="tickbox" aria-hidden="true"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-check"/></svg></i></button></div><div class="row between"><small class="summary" id="summary"></small><span class="row"><button type="button" class="btn" data-reset data-de="Verwerfen">Discard</button><button type="button" class="btn primary" id="apply" data-go="applied"></button></span></div></div><div data-in="applied" class="row between appear"><span class="pill ok"><i class="dot"></i><span id="applied"></span></span><button type="button" class="btn quiet sm" data-go="open" data-reset data-de="Neu beginnen">Start over</button></div></div>
+</div>
+</section>
+<section>
+<h2><span class="num">09</span> <span data-de="Erkenntnisse und Abläufe">Insights and flows</span></h2>
+<div class="grid">
+<div class="card pad " data-state="0" id="insights"><div class="row end pager"><small id="place">1 / 2</small><button type="button" class="sign" aria-label="Previous finding" data-page="-1"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-left"/></svg></button><button type="button" class="sign" aria-label="Next finding" data-page="1"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-right"/></svg></button></div><div data-in="0" class="insight"><small data-de="Aufrufe im Monat">Views this month</small><span class="big">1 204</span><span class="up">↑ +12 %</span><ul class="legend row"><li><i class="dot s0"></i><span data-de="Dieser Monat">This month</span></li><li><i class="dot s1"></i><span data-de="Letzter Monat">Last month</span></li></ul><svg class="course" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1="10" x2="100" y2="10"/><polyline class="before" points="0,37 20,35 40,33 60,29 80,30 100,24"/><polyline points="0,36 20,30 40,31 60,18 80,21 100,5"/></svg><svg class="shares" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="s0" x="0.4" y="0" width="54.2" height="4" rx="1"/><rect class="s1" x="55.4" y="0" width="29.2" height="4" rx="1"/><rect class="s2" x="85.4" y="0" width="14.2" height="4" rx="1"/></svg><ul class="legend"><li><i class="dot s0"></i><span data-de="Suche 55 %">Search 55 %</span></li><li><i class="dot s1"></i><span data-de="Links 30 %">Links 30 %</span></li><li><i class="dot s2"></i><span data-de="Sonstiges 15 %">Other 15 %</span></li></ul><button type="button" class="btn sm block" data-de="Top-Titel teilen">Share the top title</button></div><div data-in="1" class="insight"><small data-de="Nach 10 Sekunden übersprungen">Skipped after 10 seconds</small><span class="big">18 %</span><span class="worse">↑ +4 %</span><ul class="legend row"><li><i class="dot s0"></i><span data-de="Dieser Monat">This month</span></li><li><i class="dot s1"></i><span data-de="Letzter Monat">Last month</span></li></ul><svg class="course" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1="10" x2="100" y2="10"/><polyline class="before" points="0,28 20,30 40,26 60,29 80,27 100,28"/><polyline points="0,30 20,27 40,29 60,20 80,14 100,8"/></svg><button type="button" class="btn sm block" data-de="Intro kürzen">Shorten the intro</button></div></div>
+<div class="card flow"><button type="button" class="step" aria-pressed="true"><span class="tile"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-plus"/></svg></span><span><small data-de="Auslöser">Trigger</small><b data-de="Ein Eintrag kommt dazu">An entry is added</b><small data-de="in der Bibliothek">to the library</small></span></button><svg class="link" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"><path d="M50 1V27"/></svg><button type="button" class="step" aria-pressed="false"><span class="tile"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-search"/></svg></span><span><small data-de="Aktion">Action</small><b data-de="Cover suchen">Look for its cover</b><small data-de="im geteilten Ordner">in the shared folder</small></span></button><svg class="link" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"><path d="M50 1C50 16 25 12 25 27M50 1C50 16 75 12 75 27"/></svg><div class="branches"><span data-de="Gefunden">Found</span><span data-de="Fehlt">Missing</span></div></div>
+<div class="card pad "><p class="sentence"><span data-de="Wenn">When</span><button type="button" class="schip"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-plus"/></svg><span data-de="ein Eintrag dazukommt">an entry is added</span></button><span data-de="dann">then</span><button type="button" class="schip"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-search"/></svg><span data-de="suche ein Cover">look for a cover</span></button><span data-de="und sage">and tell</span><button type="button" class="schip"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-file"/></svg><span data-de="dem Team">the team</span></button><span data-de="Bescheid.">about it.</span></p><div class="row"><b data-de="Einschalten">Turn on</b><button type="button" class="switch" role="switch" aria-checked="false" aria-label="Turn on"><i></i></button></div></div>
+</div>
+</section>
+<section>
+<h2><span class="num">10</span> <span data-de="Assistent und Einrichtung">Assistant and setup</span></h2>
+<div class="grid">
+<div class="card pad " data-state="live" data-auto="connecting:live"><div class="row"><svg class="avatar s36" viewBox="0 0 60 60" role="img" aria-label="Helper, working"><circle class="ground" cx="30" cy="30" r="30"/><path transform="translate(17.5 17.5) scale(5)" d="M1 0h1v1H1zM3 0h1v1H3zM0 1h2v1H0zM3 1h2v1H3zM2 2h1v2H2zM0 3h1v1H0zM4 3h1v1H4zM1 4h3v1H1z"/><circle class="spin" cx="50" cy="50" r="6.7" pathLength="100" stroke-dasharray="70 100"/></svg><div><b data-de="Helfer">Helper</b><small data-de="Arbeitet">Working</small></div><span class="space"></span><svg class="avatar s28" viewBox="0 0 60 60" role="img" aria-label="Helper, waiting"><circle class="ground" cx="30" cy="30" r="30"/><path transform="translate(17.5 17.5) scale(5)" d="M1 0h1v1H1zM3 0h1v1H3zM0 1h2v1H0zM3 1h2v1H3zM2 2h1v2H2zM0 3h1v1H0zM4 3h1v1H4zM1 4h3v1H1z"/><circle class="badge" cx="49.8" cy="10.2" r="6"/></svg></div><button type="button" class="screen" data-in="live" data-go="connecting"><svg viewBox="0 0 300 188" aria-hidden="true"><rect class="p-bg" width="300" height="188"/><rect class="p-bar" width="300" height="22"/><rect class="p-side" x="12" y="34" width="62" height="142" rx="6"/><rect class="p-line" x="90" y="36" width="140" height="10" rx="3"/><rect class="p-line" x="90" y="58" width="196" height="24" rx="6"/><rect class="p-line" x="90" y="90" width="196" height="24" rx="6"/><rect class="p-go" x="90" y="130" width="74" height="24" rx="12"/></svg><span class="open" data-de="Öffnen">Open</span></button><div class="screen connecting" data-in="connecting"><span class="loader orbit big" aria-hidden="true"></span><small data-de="Verbindet mit dem Bildschirm">Connecting to the screen</small></div><div class="log"><code data-de="Seite geöffnet">Opened the page</code><code data-de="Formular wird ausgefüllt">Filling in the form</code></div><div class="row end"><button type="button" class="btn sm" data-de="Stoppen">Stop</button><button type="button" class="btn primary sm" data-de="Übernehmen">Take over</button></div></div>
+<div class="card pad " data-state="held" data-auto="busy:done"><div class="row between"><h3 data-de="Beispieldienst verbinden">Connect Example</h3><button type="button" class="btn quiet sm" data-de="Öffnen">Open</button></div><small data-de="1. Einstellungen öffnen">1. Open the settings</small><small data-de="2. Schlüssel kopieren">2. Copy the key</small><div class="masked" data-in="held busy"><small data-de="Schlüssel liegt vor">Key held</small><code>••••a1b2</code></div><div class="row end" data-in="empty"><button type="button" class="btn primary" data-go="held" data-de="Schlüssel einfügen">Paste the key</button></div><div class="row end" data-in="held"><button type="button" class="btn" data-de="Schlüssel einfügen">Paste the key</button><button type="button" class="btn primary" data-go="busy" data-de="Speichern">Save</button></div><p class="wait" data-in="busy" aria-live="polite"><span class="loader grid9" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span data-de="Wird geprüft …">Checking…</span></p><div class="row between appear" data-in="done"><span class="pill ok"><i class="dot"></i><span data-de="Verbunden">Connected</span></span><button type="button" class="btn" data-go="empty" data-de="Entfernen">Remove</button></div></div>
+<div class="card pad " id="tune"><div class="row between"><h3 data-de="Feineinstellen">Fine-tune</h3><span class="tunemark" id="tunemark" aria-live="polite"></span></div><small data-de="Anordnung">Layout</small><div class="segmented n3" role="group" aria-label="Layout"><i class="thumb" aria-hidden="true"></i><button type="button" aria-pressed="true" data-de="Liste">List</button><button type="button" aria-pressed="false" data-de="Raster">Grid</button><button type="button" aria-pressed="false" data-de="Breit">Wide</button></div><div class="row tune"><button type="button" class="sign" aria-label="Less: Length" data-step="-1">−</button><div class="scrub" role="slider" tabindex="0" aria-label="Length" aria-valuemin="0" aria-valuemax="10" aria-valuenow="3" data-start="3"><small data-de="Länge">Length</small><b>3</b></div><button type="button" class="sign" aria-label="More: Length" data-step="1">+</button></div><div class="row tune"><button type="button" class="sign" aria-label="Less: Warmth" data-step="-1">−</button><div class="scrub" role="slider" tabindex="0" aria-label="Warmth" aria-valuemin="0" aria-valuemax="10" aria-valuenow="6" data-start="6"><small data-de="Wärme">Warmth</small><b>6</b></div><button type="button" class="sign" aria-label="More: Warmth" data-step="1">+</button></div><div class="row end"><button type="button" class="btn" id="treset" data-de="Zurücksetzen">Reset</button><button type="button" class="btn primary" data-de="Anwenden">Apply</button></div></div>
+</div>
+</section>
   <section>
     <h2><span class="num">11</span> <span data-de="Farben">Colours</span></h2>
     <ul class="swatches" id="swatches"></ul>
@@ -334,7 +148,7 @@
 </main>
 <footer>
   <a href="https://github.com/BloodApps/BloodTheme">BloodApps/BloodTheme</a>
-  <span><span data-de="Aussehen nach">Look after</span> <a href="https://www.beautifului.dev/">Beautiful UI</a> (MIT, Shane Levine)</span>
+  <span><span data-de="Aussehen nach">Look after</span> <a href="https://www.beautifului.dev/">Beautiful UI</a> (<a href="https://github.com/slev12397/beautiful-ui">slev12397/beautiful-ui</a>, MIT, Shane Levine)</span>
 </footer>
 </body>
 </html>
