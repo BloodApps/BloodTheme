@@ -527,6 +527,15 @@ th, td { padding: var(--space-xs) var(--space-s); height: var(--control-height);
 .wffade::after { width: 14px; height: 14px; background: var(--text); }
 .wf [hidden] { display: none; }
 
+/* The curve of controls.value_curve. */
+.vc { position: relative; height: 120px; user-select: none; touch-action: none; }
+.vc svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.vc polyline { fill: none; stroke: var(--accent-text); stroke-width: 2; stroke-linecap: round; }
+.vc [hidden] { display: none; }
+.vcfield { position: absolute; inset: 0 12px; }
+.vcpoint { position: absolute; display: grid; place-items: center; width: 24px; height: 24px; translate: -50% -50%; border-radius: 50%; cursor: move; }
+.vcpoint::after { content: ""; width: 10px; height: 10px; border: 2px solid var(--accent-text); border-radius: 50%; background: var(--panel); }
+
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 .nav .lbl { text-align: left; }
 .task { container-type: inline-size; }
