@@ -131,7 +131,7 @@ pub fn window_tab_bar<Msg>(
     }
     window_bar_end(mut v, bar, words, look, high, send)
     v.end(move row)
-    window_bar_edge(mut v, look, width)
+    hairline(mut v, "edge", look, width)
     v.end(move col)
 }
 

@@ -1,12 +1,29 @@
 /// The navigation at the side: a name, groups of places with their signs, the chosen one, a button
 /// to fold it away and, if the words ask for them, a line to search and a button at the foot. A light
-/// glides to the place under the mouse.
+/// glides to the place under the mouse. An account line can stand at the very foot.
 ///
 /// It only draws and says what the user wants. The app keeps which place is chosen.
 ///
 /// ```blood
 /// let groups = [controls.NavGroup { label: "Library", items: [controls.NavItem { label: "All songs", count: "12" }] }]
 /// controls.sidebar_nav(mut v, "nav", "BloodExample", groups, s.place, s.folded, controls.NavWords {}, look, height) { move action => .Nav { action } }
+/// ```
+///
+/// In a window that draws its own frame, the navigation takes the height that is left. Under a bar
+/// across the whole window, pass the window's height less the bar's. With the app name at the head of
+/// the side column, which also drags the window, put `window_title_tall` above the navigation and
+/// leave out the navigation's own head with an empty name and an empty `fold` word:
+///
+/// ```blood
+/// let side = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(look.p.side, 1.0)) })
+/// v.col("side", ui.Box { w: .Fixed(controls.NAV_WIDTH), h: .Fixed(height), style: side }) { mut v =>
+///     v.col("title", ui.Box { w: .Fixed(controls.NAV_WIDTH), h: .Fixed(controls.WINDOW_TAB_BAR_HEIGHT) }) { mut v =>
+///         v.on_drag({ ev => if ev.kind == .Start { .Some(.Move) } else { .None } })
+///         controls.window_title_tall(mut v, "name", "BloodExample", look, controls.NAV_WIDTH)
+///     }
+///     let words = controls.NavWords { fold: "", account: s.user.clone(), account_kind: "Account" }
+///     controls.sidebar_nav(mut v, "nav", "", groups, s.place, false, words, look, height - controls.WINDOW_TAB_BAR_HEIGHT) { move action => .Nav { action } }
+/// }
 /// ```
 // Behaviour and design after the component of the same name in Beautiful UI
 // (https://www.beautifului.dev/), MIT License, Copyright (c) 2026 Shane Levine.
@@ -44,6 +61,8 @@ pub enum NavAction {
 
 /// The words, for an app in another language. A word that stays empty leaves its part out.
 pub struct NavWords {
+    /// The button that folds. The head has no row at all while there is neither this button nor a
+    /// name.
     pub fold: str = "Fold the navigation"
     pub unfold: str = "Open the navigation"
     /// What a screen reader says for the name where it is a button, which sends `NavAction.Name`.
@@ -52,6 +71,11 @@ pub struct NavWords {
     pub search: str = ""
     /// The button at the foot, which sends `NavAction.Footer`. Not there while folded.
     pub footer: str = ""
+    /// The name on the account line at the very foot, behind a disc with its first letter. Folded, the
+    /// disc stays. The line only shows: it cannot be pressed.
+    pub account: str = ""
+    /// The quieter word above that name, such as "Account".
+    pub account_kind: str = ""
 }
 
 /// The width of the open navigation.
@@ -62,6 +86,7 @@ pub const NAV_FOLDED_WIDTH: f32 = 56.0
 priv const NAV_GROUP: f32 = 24.0
 priv const NAV_BETWEEN: f32 = 2.0
 priv const NAV_SIGN: f32 = 18.0
+priv const NAV_DISC: f32 = 30.0
 
 /// The `ui` id of the place `item`.
 pub fn nav_item_id(scope: ui.Id, key: str, item: u64) -> ui.Id { scope.child(key).child("list").child("all").child("lines").child("item$item").child("action") }
@@ -97,31 +122,42 @@ pub fn sidebar_nav<Msg>(
     let style = v.style(ui.Style { bg: .Some(ink(p.side)), clip_children: true })
     let footer = !folded && !words.footer.is_empty()
     let search = !words.search.is_empty()
-    let taken = high + gap * 3.0 + (if search { high + gap } else { 0.0 }) + (if footer { high + gap } else { 0.0 })
+    let folding = if folded { !words.unfold.is_empty() } else { !words.fold.is_empty() }
+    let head = folding || (!folded && !name.is_empty())
+    let account = !words.account.is_empty()
+    // Two small lines where there is a word above the name.
+    let account_high = std.f32.max(high, if words.account_kind.is_empty() { 0.0 } else { std.f32.ceil(look.d.text_size.small.to_f32() * 1.3) * 2.0 })
+    let taken = gap * 2.0 + (if head { high + gap } else { 0.0 }) + (if search { high + gap } else { 0.0 }) + (if footer { high + gap } else { 0.0 }) + (if account { account_high + gap } else { 0.0 })
     v.col(key, ui.Box { w: .Fixed(width), h: .Fixed(height), gap, pad: ui.Insets.all(gap), style }) { mut v =>
-        v.row("head", ui.Box { w: .Fixed(inner), h: .Fixed(high), gap, align: .Center }) { mut v =>
-            if !folded {
-                let switches = !words.switcher.is_empty()
-                let room = std.f32.max(inner - high - gap - if switches { 16.0 + gap * 2.0 } else { 0.0 }, 1.0)
-                let wide = std.f32.min(std.f32.ceil(v.measure_text(name, strong)) + 1.0, room)
-                if switches {
-                    v.stack("name", ui.Box { w: .Fixed(std.f32.max(inner - high - gap, 1.0)), h: .Fixed(high) }) { mut v =>
-                        let style = nav_button_style(mut v, look, false)
-                        v.button_box("action", "", .Fill, .Fill, style, send(.Name))
-                        v.describe_label("${words.switcher}, $name")
-                        v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, gap, pad: ui.Insets.xy(gap, 0.0) }) { mut v =>
-                            v.decorative()
-                            write_cut(mut v, "text", name, strong, p.side_text, wide)
-                            icon(mut v, "sign", .Down, 16.0, ink(p.side_quiet))
+        // The room of the button that folds.
+        let beside = if folding { high + gap } else { 0.0 }
+        if head {
+            v.row("head", ui.Box { w: .Fixed(inner), h: .Fixed(high), gap, align: .Center }) { mut v =>
+                if !folded {
+                    let switches = !words.switcher.is_empty()
+                    let room = std.f32.max(inner - beside - if switches { 16.0 + gap * 2.0 } else { 0.0 }, 1.0)
+                    let wide = std.f32.min(std.f32.ceil(v.measure_text(name, strong)) + 1.0, room)
+                    if switches {
+                        v.stack("name", ui.Box { w: .Fixed(std.f32.max(inner - beside, 1.0)), h: .Fixed(high) }) { mut v =>
+                            let style = nav_button_style(mut v, look, false)
+                            v.button_box("action", "", .Fill, .Fill, style, send(.Name))
+                            v.describe_label("${words.switcher}, $name")
+                            v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, gap, pad: ui.Insets.xy(gap, 0.0) }) { mut v =>
+                                v.decorative()
+                                write_cut(mut v, "text", name, strong, p.side_text, wide)
+                                icon(mut v, "sign", .Down, 16.0, ink(p.side_quiet))
+                            }
                         }
+                    } else {
+                        write_cut(mut v, "name", name, strong, p.side_text, wide)
+                        v.describe_heading()
+                        v.col("space", ui.Box { w: .Fill }) { mut _v => }
                     }
-                } else {
-                    write_cut(mut v, "name", name, strong, p.side_text, wide)
-                    v.describe_heading()
-                    v.col("space", ui.Box { w: .Fill }) { mut _v => }
+                }
+                if folding {
+                    flat_button(mut v, "fold", if folded { words.unfold.clone() } else { words.fold.clone() }, .Sign { sign: if folded { .Right } else { .Left }, chosen: false }, look, high, high, send(.Fold))
                 }
             }
-            flat_button(mut v, "fold", if folded { words.unfold.clone() } else { words.fold.clone() }, .Sign { sign: if folded { .Right } else { .Left }, chosen: false }, look, high, high, send(.Fold))
         }
         if search {
             v.stack("search", ui.Box { w: .Fixed(inner), h: .Fixed(high) }) { mut v =>
@@ -181,9 +217,36 @@ pub fn sidebar_nav<Msg>(
                 card_button_as(mut v, "go", words.footer.clone(), look, .Secondary, .Small, true, inner, send(.Footer))
             }
         }
+        if account { nav_account(mut v, "account", words.account, words.account_kind, folded, look, inner, account_high) }
     }
     // Folding and opening slide.
     if !look.less_motion { v.spring_size() }
+}
+
+// Who is signed in: a disc with the first letter, and folded nothing else.
+priv fn nav_account<Msg>(mut v: ui.View<Msg>, key: str, name: str, kind: str, folded: bool, look: controls.Look, width: f32, high: f32) {
+    let p = look.p
+    let gap = look.d.space.s.to_f32()
+    let small = font(look.text, look.d.text_size.small, 1.3)
+    let strong = font(look.strong, look.d.text_size.small, 1.3)
+    let room = std.f32.max(width - NAV_DISC - gap * 3.0, 1.0)
+    let justify: ui.Justify = if folded { .Center } else { .Start }
+    v.row(key, ui.Box { w: .Fixed(width), h: .Fixed(high), align: .Center, justify, gap, pad: ui.Insets.xy(if folded { 0.0 } else { gap }, 0.0) }) { mut v =>
+        let disc = v.style(ui.Style { bg: .Some(mix(p.side, p.side_text, 0.1)), corners: .Capsule })
+        v.col("disc", ui.Box { w: .Fixed(NAV_DISC), h: .Fixed(NAV_DISC), align: .Center, justify: .Center, style: disc }) { mut v =>
+            let letter = "${name[0..first_len(name)]}"
+            v.text("letter", letter, v.style(ui.Style { font: strong, color: .Some(ink(p.side_text)) }))
+            // Folded, the disc is all there is, so it says the whole line.
+            if folded { v.describe_label(if kind.is_empty() { name.clone() } else { "$kind, $name" }) }
+            else { v.decorative() }
+        }
+        if !folded {
+            v.col("words", ui.Box { w: .Fill, h: .Hug }) { mut v =>
+                if !kind.is_empty() { write_cut(mut v, "kind", kind, small, p.side_quiet, std.f32.min(std.f32.ceil(v.measure_text(kind, small)) + 1.0, room)) }
+                write_cut(mut v, "name", name, strong, p.side_text, std.f32.min(std.f32.ceil(v.measure_text(name, strong)) + 1.0, room))
+            }
+        }
+    }
 }
 
 priv fn nav_button_style<Msg>(mut v: ui.View<Msg>, look: controls.Look, chosen: bool) -> ui.StyleId {

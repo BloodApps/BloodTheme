@@ -76,7 +76,7 @@ priv fn SignShown.tells(c: SignShown, text: str) -> bool {
 
 priv fn sign_root() -> ui.Id { ui.Id.root().child("root") }
 
-priv fn button(action: controls.SignInAction) -> ui.Id { controls.sign_in_button_id(sign_root(), "sign", action) }
+priv fn modal_button(action: controls.SignInAction) -> ui.Id { controls.sign_in_button_id(sign_root(), "sign", action) }
 
 // An invented address, as long as those of a real sign-in.
 priv fn long_address() -> str {
@@ -104,17 +104,17 @@ test "each step has its buttons, and a press on one says which" {
     let s = SignApp { step: .Waiting { address: "https://login.example.com/x", copied: false } }
     let c = open_sign(mut s)
     for action in [controls.SignInAction.CopyAddress, controls.SignInAction.Cancel] {
-        let r = c.rect(button(action))
+        let r = c.rect(modal_button(action))
         c.press(mut s, r.x + r.w / 2.0, r.y + r.h / 2.0)
     }
-    assert c.w.rect_of(button(.Retry)) is .None && c.w.rect_of(button(.Close)) is .None
+    assert c.w.rect_of(modal_button(.Retry)) is .None && c.w.rect_of(modal_button(.Close)) is .None
     s.step = .Failed { problem: "No." }
     c.turn(mut s)
     for action in [controls.SignInAction.Retry, controls.SignInAction.Close] {
-        let r = c.rect(button(action))
+        let r = c.rect(modal_button(action))
         c.press(mut s, r.x + r.w / 2.0, r.y + r.h / 2.0)
     }
-    assert c.w.rect_of(button(.Cancel)) is .None && c.w.rect_of(button(.CopyAddress)) is .None
+    assert c.w.rect_of(modal_button(.Cancel)) is .None && c.w.rect_of(modal_button(.CopyAddress)) is .None
     assert s.got.len() == 4
     let wanted: [controls.SignInAction; 4] = [.CopyAddress, .Cancel, .Retry, .Close]
     for i in 0..4u64 { assert s.got[i] == wanted[i] }
@@ -123,15 +123,15 @@ test "each step has its buttons, and a press on one says which" {
 test "without an address there is nothing to copy, and Cancel gets the keyboard" {
     let s = SignApp { step: .Waiting { address: "", copied: false } }
     let c = open_sign(mut s)
-    assert c.w.rect_of(button(.CopyAddress)) is .None
-    assert controls.sign_in_focus_id(sign_root(), "sign", s.step) == button(.Cancel)
+    assert c.w.rect_of(modal_button(.CopyAddress)) is .None
+    assert controls.sign_in_focus_id(sign_root(), "sign", s.step) == modal_button(.Cancel)
     assert !c.tells("Open this address")
 }
 
 test "the button says that the address is copied" {
     let s = SignApp { step: .Waiting { address: "https://login.example.com/x", copied: true } }
     let c = open_sign(mut s)
-    assert c.w.a11y.speak(button(.CopyAddress)) == "Address copied, button"
+    assert c.w.a11y.speak(modal_button(.CopyAddress)) == "Address copied, button"
 }
 
 test "Escape stops a running sign-in and closes one that is over" {
@@ -271,7 +271,7 @@ test "in every theme, on a small phone and a low window, nothing leaves the wind
                     let c = open_sign(mut s)
                     let body = c.rect(controls.sign_in_body_id(sign_root(), "sign"))
                     assert body.x >= 0.0 && body.y >= 0.0 && body.x + body.w <= wide && body.y + body.h <= high
-                    let main = if step is .Waiting { .. } { button(.Cancel) } else { controls.sign_in_focus_id(sign_root(), "sign", step) }
+                    let main = if step is .Waiting { .. } { modal_button(.Cancel) } else { controls.sign_in_focus_id(sign_root(), "sign", step) }
                     let r = c.rect(main)
                     assert r.x >= 0.0 && r.x + r.w <= wide && r.y >= body.y + body.h && r.y + r.h <= high
                     assert ui.lint_layout(c.w, ui.LayoutLintConfig {}).is_empty()
@@ -285,6 +285,6 @@ test "long words of another language put the two buttons one above the other" {
     let s = SignApp { step: .Failed { problem: "No." }, wide: 320.0, high: 640.0 }
     s.words = controls.SignInWords { retry: "Anmeldung noch einmal versuchen", close: "Dialog wieder schliessen" }
     let c = open_sign(mut s)
-    let (retry, close) = (c.rect(button(.Retry)), c.rect(button(.Close)))
+    let (retry, close) = (c.rect(modal_button(.Retry)), c.rect(modal_button(.Close)))
     assert retry.y + retry.h <= close.y && retry.x == close.x
 }

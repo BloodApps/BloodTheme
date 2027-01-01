@@ -6,6 +6,9 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Added
 
+- `controls.card`, `controls.list_row`, `controls.caption`, `controls.empty_card` and `controls.button`: a card with rows of a sign, a name, a second line and a state, its empty state, and a primary or secondary button with a word.
+- `controls.Icon` has the signs `.Home`, `.Key`, `.Drop`, `.Apps`, `.Plug` and `.Gear`. An app that matches every sign adds these.
+- `controls.sidebar_nav` can show an account line at the foot (`NavWords.account`, `account_kind`), and leaves its head out when there is no name and `fold` is empty, to sit under a window title.
 - `web/`: the template for the websites of the apps. It builds an English and a German page from the
   texts and pictures of one app, with the theme Vein, the menu with the animated logos of all apps,
   the footer, Bloody and the blood between the pages.

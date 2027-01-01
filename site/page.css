@@ -186,6 +186,18 @@ progress::-webkit-progress-bar { background: var(--raised); }
 progress::-webkit-progress-value { background: var(--accent); }
 progress::-moz-progress-bar { background: var(--accent); }
 .set { flex-wrap: nowrap; }
+/* controls.card, controls.list_row and the account line of controls.sidebar_nav */
+.rows { list-style: none; }
+.rows li { display: flex; align-items: center; gap: var(--space-m); padding: var(--space-s) var(--space-m); border-bottom: var(--line-width) solid var(--line); }
+.rows li:last-child { border: 0; }
+.rows .tile { width: var(--control-height); height: var(--control-height); border-radius: var(--radius-m); color: var(--accent-text); }
+.rows b, .rows small, .navaccount b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rows b { display: block; }
+.navaccount { display: flex; align-items: center; gap: var(--space-s); padding: 0 var(--space-s); }
+.navaccount i { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 50%; background: color-mix(in srgb, var(--side) 90%, var(--side-text)); font-size: var(--text-small); font-style: normal; font-weight: var(--heading-weight); }
+.navaccount div { min-width: 0; }
+.nav .navaccount small { padding: 0; }
+.navaccount b { display: block; font-size: var(--text-small); }
 .textrow { display: flex; align-items: center; gap: var(--space-s); height: 44px; border-bottom: 1px solid var(--line); }
 .textrow:last-child { border: 0; }
 .textrow .k { flex: 1; color: var(--quiet); }
@@ -358,7 +370,7 @@ progress::-moz-progress-bar { background: var(--accent); }
 .navfoot .btn { background: none; color: var(--side-text); border-color: var(--side-quiet); }
 .nav.folded { width: 56px; }
 .nav.folded :is(.lbl, small, code, .navname, .navfoot) { display: none; }
-.nav.folded .navsearch, .nav.folded .glide button { justify-content: center; padding: 0; }
+.nav.folded .navsearch, .nav.folded .glide button, .nav.folded .navaccount { justify-content: center; padding: 0; }
 .nav.folded [data-navfold] .ic { transform: rotate(180deg); }
 .searchin { flex-wrap: nowrap; height: 40px; padding: 0 var(--space-s) 0 var(--space-m); border-bottom: 1px solid var(--line); color: var(--quiet); }
 .searchin input { flex: 1; min-width: 0; height: 32px; background: none; border: 0; border-radius: var(--radius-s); color: var(--text); font: inherit; }

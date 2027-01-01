@@ -148,7 +148,7 @@ pub fn window_bar<Msg>(
     }
     window_bar_end(mut v, bar, words, look, high, send)
     v.end(move row)
-    window_bar_edge(mut v, look, width)
+    hairline(mut v, "edge", look, width)
     v.end(move col)
 }
 
@@ -199,12 +199,6 @@ priv fn window_bar_end<Msg>(
         window_button(mut v, "maximize", name, sign, false, bar.active, false, look, WINDOW_BUTTON_WIDTH, high, send(.Maximize))
         window_button(mut v, "close", words.close.clone(), .Close, false, bar.active, true, look, WINDOW_BUTTON_WIDTH, high, send(.Close))
     }
-}
-
-// The line below a bar.
-priv fn window_bar_edge<Msg>(mut v: ui.View<Msg>, look: controls.Look, width: f32) {
-    let edge = v.style(ui.Style { bg: .Some(ink(look.p.line)) })
-    v.col("edge", ui.Box { w: .Fixed(width), h: .Fixed(look.d.line_width.to_f32()), style: edge }) { mut v => v.decorative() }
 }
 
 // A flat button with a sign. The one that closes is filled with the accent under the mouse.

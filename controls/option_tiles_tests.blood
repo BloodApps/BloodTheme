@@ -61,7 +61,7 @@ priv fn Bench.send(mut c: Bench, mut s: Rack, move ev: ui.Input) {
     c.turn(mut s)
 }
 
-priv fn card(ix: u64) -> ui.Id { ui.Id.root().child("root").child("plan").child("tile$ix").child("action") }
+priv fn tile_id(ix: u64) -> ui.Id { ui.Id.root().child("root").child("plan").child("tile$ix").child("action") }
 
 priv fn Bench.rect(c: Bench, id: ui.Id) -> ui.Rect {
     let .Some(r) = c.w.rect_of(id) else { assert false; return ui.Rect.zero() }
@@ -79,14 +79,14 @@ priv fn Bench.press(mut c: Bench, mut s: Rack, id: ui.Id) {
 test "a press chooses a tile" {
     let s = rack()
     let c = open_rack(mut s)
-    c.press(mut s, card(2))
+    c.press(mut s, tile_id(2))
     assert s.got.len() == 1 && s.got[0] == 2 && s.chosen == 2
 }
 
 test "a tile that does not fit cannot be pressed or reached with the keyboard" {
     let s = rack()
     let c = open_rack(mut s)
-    c.press(mut s, card(0))
+    c.press(mut s, tile_id(0))
     assert s.got.is_empty()
     // The first Tab goes past it to the next tile.
     c.send(mut s, .Key { key: .Tab })
@@ -106,9 +106,9 @@ test "the keyboard goes from tile to tile and chooses" {
 test "a screen reader hears the texts, which tile is chosen and why one cannot be" {
     let s = rack()
     let c = open_rack(mut s)
-    assert c.w.a11y.speak(card(1)) == "Small, 5 seats, 4 a month, radio button, checked"
-    assert c.w.a11y.speak(card(2)) == "Medium, 10 seats, 7 a month, radio button"
-    let off = c.w.a11y.speak(card(0))
+    assert c.w.a11y.speak(tile_id(1)) == "Small, 5 seats, 4 a month, radio button, checked"
+    assert c.w.a11y.speak(tile_id(2)) == "Medium, 10 seats, 7 a month, radio button"
+    let off = c.w.a11y.speak(tile_id(0))
     assert off.contains("Solo, 1 seat, too small") && off.contains("dimmed")
     assert !off.contains("2 a month")
 }
@@ -119,9 +119,9 @@ test "the grid has as many tiles in a row as the width allows" {
         let s = rack()
         s.width = width
         let c = open_rack(mut s)
-        let first = c.rect(card(0))
+        let first = c.rect(tile_id(0))
         for ix in 1..4u64 {
-            let r = c.rect(card(ix))
+            let r = c.rect(tile_id(ix))
             assert (r.y == first.y) == (ix < per_row)
             assert r.w == first.w && r.h == first.h && r.x + r.w <= first.x + width + 0.5
         }
