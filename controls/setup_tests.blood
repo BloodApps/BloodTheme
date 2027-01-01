@@ -17,6 +17,7 @@ priv struct Setup {
     problem: str = ""
     pasted: bool = false
     length: u64 = 2
+    tone: u64 = 0
     got: Vec<str> = []
 }
 
@@ -26,7 +27,11 @@ priv fn draw_setup(s: Setup, mut v: ui.View<SetupMsg>) {
         controls.agent_screen(mut v, "screen", screen, controls.ScreenWords {}, s.look, s.width) { move action => .Screen { action } }
         let key = controls.Credential { service: "Example", steps: ["Open the settings of your account", "Make a new key and copy it"], ending: if s.pasted { "a1b2" } else { "" }, busy: s.busy, problem: s.problem.clone() }
         controls.credential_setup(mut v, "key", key, controls.CredentialWords {}, s.look, s.width) { move action => .Key { action } }
-        let settings: Vec<controls.Tuning> = [controls.Tuning { label: "Length", value: s.length, steps: 4 }, controls.Tuning { label: "Warmth", value: 0, shown: "Plain" }]
+        let settings: Vec<controls.Tuning> = [
+            controls.Tuning { label: "Length", value: s.length, steps: 4, changed: s.length != 2 },
+            controls.Tuning { label: "Warmth", value: 0, shown: "Plain" },
+            controls.Tuning { label: "Tone", value: s.tone, options: ["Plain", "Warm", "Formal"], changed: s.tone != 0 },
+        ]
         controls.fine_tune_card(mut v, "tune", "Fine-tune", settings, controls.TuneWords {}, s.look, s.width) { move action => .Tune { action } }
     }
 }
@@ -44,6 +49,7 @@ priv fn on_setup(mut s: Setup, move msg: SetupMsg, move cmds: ui.Cmds<SetupMsg>)
             .Change { setting, up } => if setting == 0 { s.length = if up { s.length + 1 } else { s.length - 1 } },
             .Apply => s.got.push("apply"),
             .Reset => s.got.push("reset"),
+            .Set { setting, value } => if setting == 0 { s.length = value } else if setting == 2 { s.tone = value },
         },
     }
     move cmds
@@ -106,6 +112,20 @@ test "settings are turned up and down, and the assistant can be stopped" {
     assert s.length == 3
     c.press(mut s, controls.screen_button_id(setup_root(), "screen", "stop"))
     assert s.got == ["stop"]
+}
+
+test "a choice is set by pressing it, a number by dragging across its field" {
+    let s = Setup {}
+    let c = open_setup(mut s)
+    c.press(mut s, controls.tune_option_id(setup_root(), "tune", 2, 1))
+    assert s.tone == 1
+    let .Some(r) = c.w.rect_of(controls.tune_field_id(setup_root(), "tune", 0)) else { assert false; return }
+    let y = r.y + r.h / 2.0
+    for ev in [ui.Input.Move { x: r.x + r.w / 2.0, y }, ui.Input.Down { x: r.x + r.w / 2.0, y }, ui.Input.Move { x: r.x + r.w - 1.0, y }, ui.Input.Up { x: r.x + r.w - 1.0, y }] {
+        c.w.input_with(mut s, ev, draw_setup, on_setup)
+        c.turn(mut s)
+    }
+    assert s.length == 4
 }
 
 test "the same name gives the same picture" {
