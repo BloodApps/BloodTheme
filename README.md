@@ -256,6 +256,15 @@ It works like the menu of the filter bar above: the app keeps whether it is open
 | `controls.ChoiceAction` | what the user wants: `.Pick`, `.Close`, and `.Step` to move the keyboard |
 | `controls.choice_item_id`, `controls.choice_list_id` | the `ui` ids of a line and of the list, as for the filter menu above |
 
+### Tags at the caret
+
+`tag_menu` is a card of tags in groups that opens at the caret of a text field, such as the parts of a song while a "[" is typed. It only draws and says which tag was pressed. The keyboard stays in the field, so the app opens the menu, narrows the tags, moves the mark and takes it.
+
+```blood
+// In the `v.stack` that holds the whole window, after everything else:
+controls.tag_menu(mut v, "tags", "Tags", groups, marked, look, caret, window) { tag => .TakeTag { tag } }
+```
+
 ### Profile card
 
 A card about one person or thing: a round badge with initials, the name, a second line, a text of up to three lines, a highlighted line and buttons, such as for the members of a team.
