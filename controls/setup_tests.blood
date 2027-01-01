@@ -11,25 +11,34 @@ priv enum SetupMsg {
 priv struct Setup {
     look: controls.Look = controls.Look.of(theme.find("vein"), false)
     width: f32 = 420.0
+    picture: ui.ImageId = ui.ImageId.none()
+    connecting: bool = false
+    busy: bool = false
+    problem: str = ""
     pasted: bool = false
     length: u64 = 2
+    tone: u64 = 0
     got: Vec<str> = []
 }
 
 priv fn draw_setup(s: Setup, mut v: ui.View<SetupMsg>) {
     v.scroll("root", ui.Box { w: .Fill, h: .Fill, gap: 8.0 }) { mut v =>
-        let screen = controls.AgentScreen { name: "Helper", doing: "Filling in the form of the print shop", log: ["Opened the page", "Read the prices"], working: true }
+        let screen = controls.AgentScreen { name: "Helper", doing: "Filling in the form of the print shop", log: ["Opened the page", "Read the prices"], working: true, picture: s.picture, connecting: s.connecting }
         controls.agent_screen(mut v, "screen", screen, controls.ScreenWords {}, s.look, s.width) { move action => .Screen { action } }
-        let key = controls.Credential { service: "Example", steps: ["Open the settings of your account", "Make a new key and copy it"], ending: if s.pasted { "a1b2" } else { "" } }
+        let key = controls.Credential { service: "Example", steps: ["Open the settings of your account", "Make a new key and copy it"], ending: if s.pasted { "a1b2" } else { "" }, busy: s.busy, problem: s.problem.clone() }
         controls.credential_setup(mut v, "key", key, controls.CredentialWords {}, s.look, s.width) { move action => .Key { action } }
-        let settings: Vec<controls.Tuning> = [controls.Tuning { label: "Length", value: s.length, steps: 4 }, controls.Tuning { label: "Warmth", value: 0, shown: "Plain" }]
+        let settings: Vec<controls.Tuning> = [
+            controls.Tuning { label: "Length", value: s.length, steps: 4, changed: s.length != 2 },
+            controls.Tuning { label: "Warmth", value: 0, shown: "Plain" },
+            controls.Tuning { label: "Tone", value: s.tone, options: ["Plain", "Warm", "Formal"], changed: s.tone != 0 },
+        ]
         controls.fine_tune_card(mut v, "tune", "Fine-tune", settings, controls.TuneWords {}, s.look, s.width) { move action => .Tune { action } }
     }
 }
 
 priv fn on_setup(mut s: Setup, move msg: SetupMsg, move cmds: ui.Cmds<SetupMsg>) -> ui.Cmds<SetupMsg> {
     match move msg {
-        .Screen { action } => s.got.push(if action == .Stop { "stop" } else { "take over" }),
+        .Screen { action } => s.got.push(match action { .Stop => "stop", .TakeOver => "take over", .Open => "open screen" }),
         .Key { action } => match action {
             .Paste => s.pasted = true,
             .Save => s.got.push("save"),
@@ -40,6 +49,7 @@ priv fn on_setup(mut s: Setup, move msg: SetupMsg, move cmds: ui.Cmds<SetupMsg>)
             .Change { setting, up } => if setting == 0 { s.length = if up { s.length + 1 } else { s.length - 1 } },
             .Apply => s.got.push("apply"),
             .Reset => s.got.push("reset"),
+            .Set { setting, value } => if setting == 0 { s.length = value } else if setting == 2 { s.tone = value },
         },
     }
     move cmds
@@ -84,6 +94,17 @@ test "a key can be saved only once one is pasted" {
     assert s.got == ["save"]
 }
 
+test "the page opens from the head, and nothing can be pressed while the key is checked" {
+    let s = Setup { pasted: true }
+    let c = open_setup(mut s)
+    c.press(mut s, controls.credential_button_id(setup_root(), "key", "open"))
+    assert s.got == ["open"]
+    s.busy = true
+    c.turn(mut s)
+    assert c.w.rect_of(controls.credential_button_id(setup_root(), "key", "save")) is .None
+    assert c.w.rect_of(controls.credential_button_id(setup_root(), "key", "paste")) is .None
+}
+
 test "settings are turned up and down, and the assistant can be stopped" {
     let s = Setup {}
     let c = open_setup(mut s)
@@ -93,18 +114,57 @@ test "settings are turned up and down, and the assistant can be stopped" {
     assert s.got == ["stop"]
 }
 
+test "a choice is set by pressing it, a number by dragging across its field" {
+    let s = Setup {}
+    let c = open_setup(mut s)
+    c.press(mut s, controls.tune_option_id(setup_root(), "tune", 2, 1))
+    assert s.tone == 1
+    let .Some(r) = c.w.rect_of(controls.tune_field_id(setup_root(), "tune", 0)) else { assert false; return }
+    let y = r.y + r.h / 2.0
+    for ev in [ui.Input.Move { x: r.x + r.w / 2.0, y }, ui.Input.Down { x: r.x + r.w / 2.0, y }, ui.Input.Move { x: r.x + r.w - 1.0, y }, ui.Input.Up { x: r.x + r.w - 1.0, y }] {
+        c.w.input_with(mut s, ev, draw_setup, on_setup)
+        c.turn(mut s)
+    }
+    assert s.length == 4
+}
+
 test "the same name gives the same picture" {
     assert avatar_seed("Helper") == avatar_seed("Helper")
     assert avatar_seed("Helper") != avatar_seed("Helpers")
 }
 
+// Any picture that is there: the slot of a texture the app fills.
+priv fn some_picture() -> ui.ImageId { ui.ImageId.external(ui.ExternalSlot { raw: 1 }) }
+
+test "a picture of the screen opens on a press, not while connecting" {
+    let s = Setup { picture: some_picture() }
+    let c = open_setup(mut s)
+    let picture = controls.screen_picture_id(setup_root(), "screen")
+    c.press(mut s, picture)
+    assert s.got == ["open screen"]
+    s.connecting = true
+    c.turn(mut s)
+    assert c.w.rect_of(picture) is .None
+}
+
+test "a waiting assistant has its dot inside the picture at every size" {
+    for size in [28.0f32, 36.0, 44.0, 104.0] {
+        let (x, y, wide) = avatar_badge(size)
+        assert wide >= 6.0 && wide <= 12.0
+        assert x > size / 2.0 && x + wide / 2.0 <= size
+        assert y < size / 2.0 && y - wide / 2.0 >= -1.0
+    }
+}
+
 test "in every theme, wide and on a phone, screen, key and settings stay inside" {
     for t in theme.all() {
         for width in [288.0f32, 560.0] {
-            let s = Setup { look: controls.Look.of(t, false), pasted: true, width }
-            let c = open_setup(mut s)
-            let found = ui.lint_layout(c.w, ui.LayoutLintConfig {})
-            assert found.is_empty()
+            for (picture, connecting) in [(ui.ImageId.none(), false), (some_picture(), false), (ui.ImageId.none(), true)] {
+                let s = Setup { look: controls.Look.of(t, false), pasted: true, width, picture, connecting, busy: connecting, problem: if connecting { "The service did not take this key." } else { "" } }
+                let c = open_setup(mut s)
+                let found = ui.lint_layout(c.w, ui.LayoutLintConfig {})
+                assert found.is_empty()
+            }
         }
     }
 }
