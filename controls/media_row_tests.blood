@@ -872,3 +872,29 @@ test "a row with a picture keeps its button, with what it says and does, also wi
     assert d.tells("Paper Boats")
     assert ui.lint_layout(c.w, ui.LayoutLintConfig {}).is_empty() && ui.lint_layout(d.w, ui.LayoutLintConfig {}).is_empty()
 }
+
+test "a row can be ticked and has a menu button, and both say what they do" {
+    let s = table(.Ready)
+    s.words.select = .Some("Select")
+    s.words.more = .Some("More")
+    s.m.title = "Tide"
+    s.m.selected = .Some(false)
+    s.m.fold = .Some(controls.RowFold { count: 3 })
+    s.m.chosen = .Some(controls.RowMark { text: "B", kind: 1 })
+    for width in [960.0f32, 400.0, controls.MEDIA_ROW_MIN_WIDTH] {
+        s.wide = width
+        s.got = []
+        let c = open_rows(s)
+        let first = c.tab(mut s)
+        assert c.said().contains("Select: Tide")
+        c.click(mut s, first)
+        for _i in 0..8u64 {
+            let _ = c.tab(mut s)
+            if c.said().contains("More: Tide") { break }
+        }
+        assert c.said().contains("More: Tide")
+        c.click(mut s, c.rect_of_focused())
+        assert s.got.contains(.Select) && s.got.contains(.More)
+        assert ui.lint_layout(c.w, ui.LayoutLintConfig {}).is_empty()
+    }
+}
