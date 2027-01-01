@@ -4,6 +4,11 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Added
+
+- `controls.media_row` can show a picture, such as the cover of a song: `MediaRow.picture` fills the button
+  before the title, and its sign lies on the dimmed picture.
+
 ## [0.4.0] - 2027-01-01
 
 ### Added

@@ -103,6 +103,9 @@ pub struct RowFold {
 /// What a row shows.
 pub struct MediaRow {
     pub sound: controls.RowSound = .Unavailable
+    /// A picture of it, such as the cover of a song, loaded by the app. It fills the button before
+    /// the title, and the sign of the button lies on it. `ui.ImageId.none()`: there is none.
+    pub picture: ui.ImageId = ui.ImageId.none()
     /// How much of a download is done, from 0 to 100.
     pub percent: u32 = 0
     pub title: str = ""
@@ -778,28 +781,39 @@ priv fn sound_button<Msg: std.Clone>(mut v: ui.View<Msg>, m: controls.MediaRow, 
     let high = look.d.control_height.to_f32()
     let box = ui.Box { w: .Fixed(high), h: .Fixed(high) }
     let name = called(m)
+    let picture = m.picture
     match m.sound {
-        .Ready => round_button(mut v, box, "${words.play}: $name", .Sign { icon: .Play }, look, false, p.quiet, send(.Play)),
-        .Paused => round_button(mut v, box, "${words.resume}: $name", .Sign { icon: .Play }, look, true, p.quiet, send(.Play)),
-        .Playing => round_button(mut v, box, "${words.pause}: $name", .Sign { icon: .Pause }, look, true, p.quiet, send(.Pause)),
-        .Missing => round_button(mut v, box, "${words.download}: $name", .Sign { icon: .Download }, look, false, p.quiet, send(.Download)),
-        .Failed => round_button(mut v, box, "${words.retry}: $name", .Sign { icon: .Again }, look, false, p.bad, send(.Download)),
-        .Elsewhere => round_button(mut v, box, "${words.play_elsewhere}: $name", .Sign { icon: .Link }, look, false, p.quiet, send(.Open)),
+        .Ready => round_button(mut v, box, "${words.play}: $name", .Sign { icon: .Play }, look, false, p.quiet, picture, send(.Play)),
+        .Paused => round_button(mut v, box, "${words.resume}: $name", .Sign { icon: .Play }, look, true, p.quiet, picture, send(.Play)),
+        .Playing => round_button(mut v, box, "${words.pause}: $name", .Sign { icon: .Pause }, look, true, p.quiet, picture, send(.Pause)),
+        .Missing => round_button(mut v, box, "${words.download}: $name", .Sign { icon: .Download }, look, false, p.quiet, picture, send(.Download)),
+        .Failed => round_button(mut v, box, "${words.retry}: $name", .Sign { icon: .Again }, look, false, p.bad, picture, send(.Download)),
+        .Elsewhere => round_button(mut v, box, "${words.play_elsewhere}: $name", .Sign { icon: .Link }, look, false, p.quiet, picture, send(.Open)),
         .Loading => {
             let part = std.num.min(m.percent, 100u32)
             // A download that is still being prepared has no percent yet, and "0 %" sounds stuck.
             let far = if part == 0 { "" } else { ", $part %" }
-            round_button(mut v, box, "${words.loading}: $name$far", .Ring { part: part.to_f32() / 100.0 }, look, false, p.quiet, send(.Wait))
+            round_button(mut v, box, "${words.loading}: $name$far", .Ring { part: part.to_f32() / 100.0 }, look, false, p.quiet, picture, send(.Wait))
         }
         .Unavailable => {
-            let style = v.style(ui.Style { border: .Some(ink(p.line)), border_w: look.d.line_width.to_f32(), radius: round_of(look, high) })
-            v.col("none", ui.Box { style, align: .Center, justify: .Center, ..box }) { mut v =>
-                v.rect("dash", ui.Box { w: .Fixed(12.0), h: .Fixed(2.0), style: v.style(ui.Style { bg: .Some(ink(p.quiet)) }) })
+            if picture != ui.ImageId.none() {
+                v.stack("none", box) { mut v =>
+                    v.image_styled("picture", ui.Size { w: high, h: high }, picture, v.style(ui.Style { radius: look.d.corners.medium.to_f32() }))
+                    v.decorative()
+                }
+            } else {
+                let style = v.style(ui.Style { border: .Some(ink(p.line)), border_w: look.d.line_width.to_f32(), radius: round_of(look, high) })
+                v.col("none", ui.Box { style, align: .Center, justify: .Center, ..box }) { mut v =>
+                    v.rect("dash", ui.Box { w: .Fixed(12.0), h: .Fixed(2.0), style: v.style(ui.Style { bg: .Some(ink(p.quiet)) }) })
+                }
             }
             v.describe_label(words.unavailable)
         }
     }
 }
+
+// How dark the layer over a picture behind a sign is.
+priv const PICTURE_DIM: f32 = 0.45
 
 // What a round button shows.
 @derive(Copy)
@@ -813,7 +827,9 @@ priv enum Face {
 priv fn round_of(look: controls.Look, high: f32) -> f32 { std.f32.min(look.d.corners.round.to_f32(), high / 2.0) }
 
 // `on` fills it with the accent, for the current row. A ring has no fill and no edge of its own. All
-// of them sit at the same place in the tree, so the keyboard stays when the sound changes.
+// of them sit at the same place in the tree, so the keyboard stays when the sound changes. Over a
+// picture the button is square with rounded corners, and a dim layer keeps its sign readable; the
+// current row then has the edge in the accent.
 priv fn round_button<Msg: std.Clone>(
     mut v: ui.View<Msg>,
     box: ui.Box,
@@ -822,22 +838,34 @@ priv fn round_button<Msg: std.Clone>(
     look: controls.Look,
     on: bool,
     edge: u32,
+    picture: ui.ImageId,
     move msg: Msg,
 ) {
     let p = look.p
     let high = look.d.control_height.to_f32()
     let ring = face is .Ring { part: _ }
     let clear = ui.Color.clear()
+    let shown = picture != ui.ImageId.none()
+    let radius = if shown { look.d.corners.medium.to_f32() } else { round_of(look, high) }
     v.stack("sound", box) { mut v =>
+        if shown {
+            v.image_styled("picture", ui.Size { w: high, h: high }, picture, v.style(ui.Style { radius }))
+            v.decorative()
+            v.rect("dim", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x000000, PICTURE_DIM)), radius }) })
+            v.decorative()
+        }
         let rim = if on { p.accent_text } else { edge }
+        let fill = if shown || ring { clear } else { ink(if on { p.accent } else { p.panel }) }
+        let over = if shown { ui.Color.from_rgb(0x000000, 0.18) } else if on { accent_moved(p, 0.12) } else { ink(p.raised) }
+        let down = if shown { ui.Color.from_rgb(0x000000, 0.32) } else if on { accent_moved(p, 0.24) } else { ink(p.raised) }
         let style = v.style(ui.Style {
-            bg: .Some(if ring { clear } else { ink(if on { p.accent } else { p.panel }) })
-            hover_bg: .Some(if ring { clear } else if on { accent_moved(p, 0.12) } else { ink(p.raised) })
-            pressed_bg: .Some(if ring { clear } else if on { accent_moved(p, 0.24) } else { ink(p.raised) })
+            bg: .Some(fill)
+            hover_bg: .Some(if ring { clear } else { over })
+            pressed_bg: .Some(if ring { clear } else { down })
             border_w: look.d.line_width.to_f32()
-            border: .Some(if ring { clear } else { ink(rim) })
+            border: .Some(if ring || (shown && !on) { clear } else { ink(rim) })
             pressed_border: .Some(if ring { clear } else { ink(p.text) })
-            radius: round_of(look, high)
+            radius
             pad: ui.Insets.zero()
             // The focus ring of `ui` goes around the button.
             focus_for: v.scope_id().child("action")
@@ -848,7 +876,8 @@ priv fn round_button<Msg: std.Clone>(
             v.decorative()
             match face {
                 .Sign { icon: sign } => {
-                    let colour = if on { p.on_accent } else if sign is .Again { edge } else { p.text }
+                    // On a picture the sign is white, on the dim layer.
+                    let colour = if shown { 0xffffff } else if on { p.on_accent } else if sign is .Again { edge } else { p.text }
                     icon(mut v, "icon", sign, 16.0, ink(colour))
                 }
                 .Ring { part } => {
