@@ -19,7 +19,7 @@ export const SITES = [
   site('BloodMusic', 'love', { template: true, until: `${ORG}BloodMusic` }),
   site('BloodBridge', 'happy', { template: true, until: `${ORG}BloodBridge` }),
   site('BloodNative', 'determined', { template: true, until: `${ORG}BloodNative` }),
-  site('BloodStudio', 'think', { template: true, until: `${ORG}BloodStudio/issues/1` }),
+  site('BloodStudio', 'think', { template: true }),
   site('BloodStore', 'curious', { template: true, until: `${IDEA}27` }),
   site('BloodVM', 'surprised', { template: true, until: `${IDEA}35` }),
   site('BloodMail', 'peek', { template: true, until: `${IDEA}36` }),
