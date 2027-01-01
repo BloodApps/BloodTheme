@@ -90,7 +90,18 @@ The controls of this repository do not all follow this page yet: [#30](https://g
 
 ## On a website
 
-[`stylesheet/themes.css`](../stylesheet/themes.css) has the times as `--press-time`, `--switch-time`, `--open-time` and `--move-time`, with `--ease`, `--open-distance` and `--press-scale`. The curve of a theme already swings where the theme does, so use `ease-out` for colours and for what leaves.
+The websites of the apps need no code for this. Each one loads the shared menu from BloodTheme, and with it [`web/movement.js`](../web/movement.js), which moves the whole page by these rules:
+
+| | |
+|---|---|
+| Press | buttons get smaller while they are pressed |
+| Switch | the light of a choice glides, and light and dark fade into each other |
+| Open | parts of the page appear when they are first scrolled into view, and so does a message of a form |
+| Room | the menu folds to its logos, the list of apps opens on a phone, and `<details>` unfolds |
+
+What is in the window at the start stays still, because there the blood makes the entrance. "Pause animations" and the setting of the system for less motion stop all of it.
+
+For a page of your own, [`stylesheet/themes.css`](../stylesheet/themes.css) has the times as `--press-time`, `--switch-time`, `--open-time` and `--move-time`, with `--ease`, `--open-distance` and `--press-scale`. The curve of a theme already swings where the theme does, so use `ease-out` for colours and for what leaves.
 
 ```css
 .dialog { animation: appear var(--open-time) var(--ease); }
