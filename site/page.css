@@ -25,7 +25,7 @@ aside > * { padding: var(--space-xs) var(--space-s); }
 aside .label, aside .item { color: var(--side-quiet); }
 aside .item.on { color: var(--side-text); box-shadow: inset 0 0 0 1px var(--line); border-radius: var(--radius); }
 .content { padding: var(--space-l); display: flex; flex-direction: column; gap: var(--space-m); min-width: 0; }
-input[type="search"] { flex: 1; min-width: 0; height: var(--control-height); background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); padding: 0 var(--space-m); font: inherit; }
+input[type="search"] { flex: 1; min-width: 0; height: var(--control-height); background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius-round); padding: 0 var(--space-m); font: inherit; }
 .list { list-style: none; }
 .list li { display: flex; justify-content: space-between; align-items: center; gap: var(--space-m); padding: var(--space-s) var(--space-m); border-bottom: 1px solid var(--line); }
 .list li:last-child { border: 0; }
@@ -214,7 +214,9 @@ progress::-moz-progress-bar { background: var(--accent); }
 .task { background: var(--panel); border: var(--card-line-width) solid var(--line); border-radius: min(var(--radius-round), 22px); box-shadow: var(--shadow-card); }
 .task[open] { border-radius: var(--radius); }
 .task summary, .task .face { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 10px; list-style: none; border-radius: inherit; }
-.task summary { cursor: pointer; }
+/* Not `inherit`: a summary takes it from its slot, not from the card, and the hover would be square. */
+.task summary { cursor: pointer; border-radius: min(var(--radius-round), 22px); }
+.task[open] summary { border-radius: var(--radius) var(--radius) 0 0; }
 .task summary:hover { background: var(--raised); }
 .task .ttl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--heading-weight); }
 .task small { white-space: nowrap; }
@@ -269,7 +271,7 @@ progress::-moz-progress-bar { background: var(--accent); }
 .navsearch { color: var(--side-quiet); }
 .nav .glide .light { background: color-mix(in srgb, var(--side) 94%, var(--side-text)); }
 .nav .glide button { color: var(--side-quiet); }
-.nav .glide button[aria-current] { color: var(--side-text); border-color: var(--side-quiet); }
+.nav .glide button[aria-current] { color: var(--side-text); background: color-mix(in srgb, var(--side) 94%, var(--side-text)); }
 .nav .lbl { flex: 1; white-space: nowrap; }
 .nav .ic { width: 18px; height: 18px; }
 .nav .sign, .nav .sign:hover { color: var(--side-quiet); }
@@ -282,7 +284,7 @@ progress::-moz-progress-bar { background: var(--accent); }
 .searchin { flex-wrap: nowrap; height: 40px; padding: 0 var(--space-s) 0 var(--space-m); border-bottom: 1px solid var(--line); color: var(--quiet); }
 .searchin input { flex: 1; min-width: 0; height: 32px; background: none; border: 0; border-radius: var(--radius-s); color: var(--text); font: inherit; }
 .results { padding: 4px; }
-.results button[aria-current] { border-color: var(--accent-text); }
+.results button[aria-current] { background: var(--raised); }
 .empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: var(--space-l) var(--space-s); text-align: center; }
 .chips .chip { display: inline-flex; align-items: center; gap: 6px; height: 27px; padding: 0 10px; background: none; border: 1px solid transparent; border-radius: 999px; color: var(--quiet); font-size: var(--text-small); font-weight: var(--heading-weight); cursor: pointer; }
 .chip[aria-checked="true"] { background: var(--panel); border-color: var(--quiet); color: var(--text); box-shadow: var(--shadow-card); }
@@ -310,9 +312,8 @@ th, td { padding: var(--space-xs) var(--space-s); height: var(--control-height);
 .box[aria-checked="true"] i::after { border-color: var(--on-accent); }
 .box[aria-checked="mixed"] i::after { height: 2px; border: 0; background: var(--on-accent); transform: none; }
 @media (max-width: 600px) { .records .tags, .records .last, .records .num-col { display: none; } }
-.drows { display: flex; flex-direction: column; border-block: 1px solid var(--line); }
-.drow { --tone: var(--text); display: grid; grid-template-columns: minmax(0, 34fr) minmax(0, 30fr) minmax(0, 36fr) 30px; align-items: center; gap: var(--space-xs); min-height: var(--control-height); padding: 0 6px; background: none; border: 1px solid transparent; border-bottom-color: var(--line); border-radius: var(--radius-s); text-align: left; font-size: var(--text-small); cursor: pointer; }
-.drow:last-child { border-bottom-color: transparent; }
+.drows { display: flex; flex-direction: column; gap: var(--space-xs); padding-block: var(--space-xs); border-block: 1px solid var(--line); }
+.drow { --tone: var(--text); display: grid; grid-template-columns: minmax(0, 34fr) minmax(0, 30fr) minmax(0, 36fr) 30px; align-items: center; gap: var(--space-xs); min-height: var(--control-height); padding: 0 6px; background: none; border: 1px solid transparent; border-radius: var(--radius-s); text-align: left; font-size: var(--text-small); cursor: pointer; }
 .drow.head { color: var(--quiet); font-weight: var(--heading-weight); cursor: default; }
 .drow b { overflow: hidden; text-overflow: ellipsis; }
 .drow.added { --tone: var(--ok); } .drow.removed { --tone: var(--bad); } .drow.changed { --tone: var(--accent-text); }
@@ -348,8 +349,8 @@ th, td { padding: var(--space-xs) var(--space-s); height: var(--control-height);
 .link path { vector-effect: non-scaling-stroke; }
 .branches { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-s); text-align: center; font-size: var(--text-small); }
 .branches span { padding: 4px; background: var(--panel); border: 1px solid var(--quiet); border-radius: var(--radius-s); }
-.sentence { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); color: var(--text); }
-.schip { display: inline-flex; align-items: center; gap: var(--space-xs); min-height: var(--control-height); max-width: 100%; padding: 0 var(--space-s); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); border: 1px solid var(--accent-text); border-radius: var(--radius-s); font-weight: var(--heading-weight); cursor: pointer; }
+.sentence { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-s) var(--space-xs); color: var(--text); }
+.schip { display: inline-flex; align-items: center; gap: var(--space-xs); min-height: 27px; max-width: 100%; padding: 0 var(--space-s); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent-text) 40%, var(--panel)); font-size: var(--text-small); border-radius: var(--radius-s); font-weight: var(--heading-weight); cursor: pointer; }
 .schip:hover { background: color-mix(in srgb, var(--accent) 24%, var(--panel)); }
 
 /* Assistant and setup */
@@ -372,17 +373,17 @@ th, td { padding: var(--space-xs) var(--space-s); height: var(--control-height);
 .tune { flex-wrap: nowrap; }
 .scrub { flex: 1; display: flex; align-items: center; justify-content: space-between; height: var(--control-height); padding: 0 var(--space-s); background: var(--raised); border: 1px solid transparent; border-radius: var(--radius-s); cursor: ew-resize; touch-action: none; }
 .scrub.changed { background: color-mix(in srgb, var(--accent) 14%, var(--raised)); border-color: var(--accent-text); }
-.player { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-m); padding: var(--space-m); background: var(--side); color: var(--side-text); border: 1px solid var(--line); border-radius: var(--radius); }
-.player button { flex: none; width: var(--control-height); height: var(--control-height); display: grid; place-items: center; background: var(--accent); color: var(--on-accent); border: 2px solid var(--accent); border-radius: var(--radius-round); cursor: pointer; }
-.player button::before { content: ""; width: 10px; height: 12px; border: solid currentColor; border-width: 0 3px; }
-.player button[aria-label="Play"]::before, .player button[aria-label="Abspielen"]::before { width: 0; height: 0; border-width: 7px 0 7px 11px; border-color: transparent transparent transparent currentColor; }
+.player { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-m); padding: var(--space-m); background: var(--panel); color: var(--text); border: var(--card-line-width) solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-card); }
+.player button { flex: none; width: var(--control-height); height: var(--control-height); display: grid; place-items: center; background: var(--accent); color: var(--on-accent); border: 1px solid var(--accent-text); border-radius: var(--radius-round); cursor: pointer; }
+.player button::before { box-sizing: content-box; content: ""; width: 4px; height: 12px; border: solid currentColor; border-width: 0 3px; }
+.player button[aria-label="Play"]::before, .player button[aria-label="Abspielen"]::before { width: 0; height: 0; border-width: 6px 0 6px 10px; border-color: transparent transparent transparent currentColor; margin-left: 3px; }
 .song { display: flex; flex-direction: column; min-width: 8rem; }
-.song small { color: var(--side-quiet); }
+.song small { color: var(--quiet); }
 .timeline { display: flex; align-items: center; gap: var(--space-s); flex: 1 1 16rem; min-width: 0; }
 .track { position: relative; flex: 1; min-width: 0; height: 24px; }
-.track canvas { position: absolute; top: 4px; left: 0; width: 100%; height: 16px; box-sizing: border-box; background: var(--panel); border: 1px solid var(--side-text); border-radius: var(--radius-round); }
+.track canvas { position: absolute; top: 4px; left: 0; width: 100%; height: 16px; box-sizing: border-box; background: var(--panel); border: 1px solid var(--quiet); border-radius: var(--radius-round); }
 .track input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.track:focus-within { outline: 2px solid var(--side-text); border-radius: var(--radius-round); }
+.track:focus-within { outline: 2px solid var(--text); border-radius: var(--radius-round); }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 .nav .lbl { text-align: left; }

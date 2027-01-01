@@ -181,9 +181,9 @@ test "in every theme the button, the edges and the texts can be seen on the bar"
         for light in [false, true] {
             let l = controls.Look.of(t, light)
             // The disc stands out itself, or it gets an edge that does.
-            assert contrast(l.p.accent, l.p.side) >= 3.0 || button_edge(l.p) == .Some(l.p.side_text)
-            assert contrast(l.p.side_text, l.p.side) >= 3.0
-            assert contrast(problem_colour(l.p), l.p.side) >= 4.5
+            assert contrast(l.p.accent, l.p.panel) >= 3.0 || button_edge(l.p) == .Some(l.p.text)
+            assert contrast(l.p.text, l.p.panel) >= 3.0
+            assert contrast(problem_colour(l.p), l.p.panel) >= 4.5
         }
     }
 }
