@@ -1,0 +1,57 @@
+/// One line of a list in a `controls.card`: a sign in a tile, a name, a quieter line below it and a
+/// state at the end.
+///
+/// ```blood
+/// let row = controls.ListRow { sign: .Key, name: "Example account", sub: "Added in May", state: "Ready", tone: .Ok }
+/// controls.list_row(mut v, 0, row, look, controls.card_inside(width, look))
+/// ```
+namespace controls
+
+/// What a row shows.
+pub struct ListRow {
+    /// In the tile before the name.
+    pub sign: controls.Icon,
+    pub name: str,
+    /// The quieter second line, left out while empty.
+    pub sub: str = "",
+    /// The state at the end, as a `status_pill` with a dot, left out while empty.
+    pub state: str = "",
+    /// The colour of the state. The word has to say it too, as not everyone sees the colour.
+    pub tone: controls.Tone = .Neutral,
+}
+
+priv const ROW_SIGN: f32 = 18.0
+
+/// Row `ix` of a list, `width` points wide. Every row after row 0 has a line above it. Texts that do
+/// not fit are cut, and a screen reader still gets all of them.
+pub fn list_row<Msg>(mut v: ui.View<Msg>, ix: u64, row: controls.ListRow, look: controls.Look, width: f32) {
+    let p = look.p
+    let edge = look.d.space.m.to_f32()
+    let gap = look.d.space.m.to_f32()
+    let line = look.d.line_width.to_f32()
+    let tile = look.d.control_height.to_f32()
+    let strong = font(look.strong, look.d.text_size.body, 1.3)
+    let small = font(look.text, look.d.text_size.small, 1.3)
+    // The state takes what its word needs, but leaves most of the row to the name.
+    let state_wide = if row.state.is_empty() { 0.0 } else { std.f32.min(status_pill_wide(mut v, row.state, true, look), width * 0.4) }
+    let after = if row.state.is_empty() { 0.0 } else { state_wide + gap }
+    let room = std.f32.max(width - edge * 2.0 - tile - gap - after, 1.0)
+    v.col_ix(ix, ui.Box { w: .Fixed(width), h: .Hug }) { mut v =>
+        if ix > 0 { hairline(mut v, "rule", look, width) }
+        let high = tile + edge * 2.0 - line
+        v.row("line", ui.Box { w: .Fixed(width), h: .Hug, min_h: high, gap, align: .Center, pad: ui.Insets.xy(edge, look.d.space.s.to_f32()) }) { mut v =>
+            let back = v.style(ui.Style { bg: .Some(ink(p.raised)), radius: look.d.corners.medium.to_f32() })
+            v.col("tile", ui.Box { w: .Fixed(tile), h: .Fixed(tile), style: back, align: .Center, justify: .Center }) { mut v =>
+                v.decorative()
+                icon(mut v, "sign", row.sign, ROW_SIGN, ink(p.accent_text))
+            }
+            v.col("words", ui.Box { w: .Fill, h: .Hug }) { mut v =>
+                write_cut(mut v, "name", row.name, strong, p.text, std.f32.min(std.f32.ceil(v.measure_text(row.name, strong)) + 1.0, room))
+                if !row.sub.is_empty() {
+                    write_cut(mut v, "sub", row.sub, small, p.quiet, std.f32.min(std.f32.ceil(v.measure_text(row.sub, small)) + 1.0, room))
+                }
+            }
+            if !row.state.is_empty() { status_pill(mut v, "state", row.state, row.tone, true, look, state_wide) }
+        }
+    }
+}

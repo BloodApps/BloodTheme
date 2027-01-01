@@ -286,9 +286,35 @@ To take the system's frame away, call `sh.frame(.Own)` on the `ui.Window` after 
 
 This works on Linux (Wayland and X11), Windows and macOS. On macOS the system keeps its three buttons at the top left, so pass `buttons: false`, and give the bar in the top left corner `system: true` (use a `window_bar` with a `title` there, not `window_title`). Draw the bar only where `sh.frame(.Own)` returned `true`, or without buttons. A double click on the empty part of the bar maximizes or restores, through `.Move`. On Linux there is also no shadow around an own frame and the pointer does not change at the edges. On Windows the maximize button does not offer the snap layouts.
 
+### Cards, rows and buttons
+
+The parts of a page in an app window. All take every colour, size and corner from the theme.
+
+| Name | What it is |
+| --- | --- |
+| `controls.card` | a card `width` points wide around the parts the app draws in it, which get `controls.card_inside` points of width |
+| `controls.list_row` | a line of a list in a card: a sign in a tile, a name, a quieter line and a state at the end (`controls.ListRow`, with a `controls.Tone` for the state) |
+| `controls.caption` | the word above a card, a heading for a screen reader |
+| `controls.empty_card` | the card in the place of a list that has nothing in it yet |
+| `controls.button` | a button with a word, filled with the accent if it is the main one; `controls.button_id` is its `ui` id |
+
+A row only shows. The app draws the buttons that act on it.
+
+```blood
+controls.caption(mut v, "caption", "Accounts", look)
+if accounts.is_empty() {
+    controls.empty_card(mut v, "accounts", "No account yet.", look, width)
+} else {
+    controls.card(mut v, "accounts", look, width) { mut v =>
+        for i in 0..accounts.len() { controls.list_row(mut v, i, accounts[i].clone(), look, controls.card_inside(width, look)) }
+    }
+}
+controls.button(mut v, "add", "Add account", true, look, width, .Add)
+```
+
 ### Signs
 
-`controls.icon` draws the signs of the controls: play, pause, play again, download, link, a menu that opens, a chosen line, and the three sources `.Generated` (a spark), `.Sequencer` (a grid of steps) and `.File` (a sheet with a note).
+`controls.icon` draws the signs of the controls: play, pause, play again, download, link, a menu that opens, a chosen line, a bin, the places of an app (`.Home`, `.Key`, `.Drop`, `.Apps`, `.Plug`, `.Gear`) and the three sources `.Generated` (a spark), `.Sequencer` (a grid of steps) and `.File` (a sheet with a note).
 
 ### Loading, thinking and answers
 
@@ -369,9 +395,11 @@ Each sends what the user wants (`controls.QuestionAction` and so on) and has wor
 
 | Name | What it is |
 | --- | --- |
-| `controls.sidebar_nav` | the places at the side in groups, with signs and counts, which folds; a line to search and a button at the foot if wanted (`controls.NavGroup`) |
+| `controls.sidebar_nav` | the places at the side in groups, with signs and counts, which folds; a line to search, a button at the foot and an account line if wanted (`controls.NavGroup`, `controls.NavWords`) |
 | `controls.search_palette` | a search field with a button that empties it, and the found lines under their groups, moved with Up and Down (`controls.SearchResult`) |
 | `controls.filter_table` | filter chips with counts and a table with sortable columns and status pills, as cards where it gets narrow (`controls.DataTable`) |
+
+In a window that draws its own frame, `sidebar_nav` takes the height that is left, `height`. Under a bar across the window, that is the window's height less the bar's. With the app name at the head of the side column, draw `controls.window_title_tall` above it in a column filled with `palette.side`, and pass `""` as the name and `NavWords { fold: "" }`, so that the navigation has no head of its own. The [doc comment of the file](controls/sidebar_nav.blood) shows the code.
 
 ### Tables
 

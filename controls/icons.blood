@@ -24,6 +24,18 @@ pub enum Icon {
     Check,
     /// Delete: a bin.
     Bin,
+    /// The start page: a house.
+    Home,
+    /// Accounts and secrets: a key.
+    Key,
+    /// A drop.
+    Drop,
+    /// Apps: four squares.
+    Apps,
+    /// Connections: a plug.
+    Plug,
+    /// Settings: a gear.
+    Gear,
 }
 
 /// Draws `which` into a square of `size` points. It is only a picture: give the part around it a name.
@@ -73,6 +85,35 @@ pub fn icon<Msg>(mut v: ui.View<Msg>, key: str, which: controls.Icon, size: f32,
                 path(mut c, z, [(4.0, 4.0), (4.8, 14.5), (11.2, 14.5), (12.0, 4.0)], pen)
                 path(mut c, z, [(6.7, 7.0), (6.9, 11.5)], pen)
                 path(mut c, z, [(9.3, 7.0), (9.1, 11.5)], pen)
+            }
+            .Home => {
+                path(mut c, z, [(1.5, 8.0), (8.0, 2.0), (14.5, 8.0)], pen)
+                path(mut c, z, [(3.5, 6.5), (3.5, 14.0), (12.5, 14.0), (12.5, 6.5)], pen)
+            }
+            .Key => {
+                c.arc(at(z, 5.0, 11.0), 3.2 * z, 0.0, std.f32.PI * 2.0, pen)
+                path(mut c, z, [(7.3, 8.7), (14.0, 2.0)], pen)
+                path(mut c, z, [(11.2, 4.8), (13.6, 7.2)], pen)
+            }
+            .Drop => {
+                path(mut c, z, [(4.2, 7.6), (8.0, 1.5), (11.8, 7.6)], pen)
+                // The round lower part, from one side over the bottom to the other.
+                c.arc(at(z, 8.0, 10.0), 4.5 * z, -0.57, std.f32.PI + 0.57, pen)
+            }
+            .Apps => for (x, y) in [(2.0f32, 2.0f32), (9.5, 2.0), (2.0, 9.5), (9.5, 9.5)] {
+                path(mut c, z, [(x, y), (x + 4.5, y), (x + 4.5, y + 4.5), (x, y + 4.5), (x, y)], pen)
+            },
+            .Plug => {
+                path(mut c, z, [(5.5, 1.5), (5.5, 5.0)], pen)
+                path(mut c, z, [(10.5, 1.5), (10.5, 5.0)], pen)
+                path(mut c, z, [(3.5, 5.0), (12.5, 5.0), (12.5, 8.0), (10.0, 11.0), (6.0, 11.0), (3.5, 8.0), (3.5, 5.0)], pen)
+                path(mut c, z, [(8.0, 11.0), (8.0, 14.5)], pen)
+            }
+            .Gear => {
+                c.arc(at(z, 8.0, 8.0), 3.6 * z, 0.0, std.f32.PI * 2.0, pen)
+                for (x, y) in [(1.0f32, 0.0f32), (0.707, 0.707), (0.0, 1.0), (-0.707, 0.707), (-1.0, 0.0), (-0.707, -0.707), (0.0, -1.0), (0.707, -0.707)] {
+                    path(mut c, z, [(8.0 + x * 4.0, 8.0 + y * 4.0), (8.0 + x * 6.8, 8.0 + y * 6.8)], pen)
+                }
             }
             .File => {
                 path(mut c, z, [(3.0, 1.5), (9.5, 1.5), (13.0, 5.0), (13.0, 14.5), (3.0, 14.5), (3.0, 1.5)], pen)
