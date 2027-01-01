@@ -1,0 +1,51 @@
+/// The shared parts of the cards without a window.
+namespace controls
+
+test "a look takes the shadows of its mode" {
+    let t = theme.find("vein")
+    assert controls.Look.of(t, false).shadows == t.dark_shadows
+    assert controls.Look.of(t, true).shadows == t.light_shadows
+}
+
+priv struct Buttons {
+    look: controls.Look = controls.Look.of(theme.find("vein"), false)
+    got: Vec<str> = []
+}
+
+priv fn draw_buttons(s: Buttons, mut v: ui.View<str>) {
+    v.col("root", ui.Box { w: .Fill, h: .Fill, gap: 8.0 }) { mut v =>
+        controls.card_button_as(mut v, "on", "Approve", s.look, .Success, .Regular, true, 300.0, "on")
+        controls.card_button_as(mut v, "off", "Approve", s.look, .Accent, .Regular, false, 300.0, "off")
+        controls.card_button_as(mut v, "small", "Later", s.look, .Ghost, .Small, true, 300.0, "small")
+    }
+}
+
+priv fn on_button(mut s: Buttons, move msg: str, move cmds: ui.Cmds<str>) -> ui.Cmds<str> {
+    s.got.push(msg)
+    move cmds
+}
+
+test "a disabled button cannot be pressed and a small one is lower" {
+    let s = Buttons {}
+    let w = ui.Scene.open<str>(512, 400.0, 300.0)
+    let sh = ui.FakeShell {}
+    for _i in 0..3u64 {
+        w.invalidate()
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_buttons)
+    }
+    let root = ui.Id.root().child("root")
+    let .Some(on) = w.rect_of(root.child("on")) else { assert false; return }
+    let .Some(off) = w.rect_of(root.child("off")) else { assert false; return }
+    let .Some(small) = w.rect_of(root.child("small")) else { assert false; return }
+    assert w.rect_of(root.child("off").child("action")) is .None
+    assert small.h < on.h
+    for r in [off, on, small] {
+        let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
+        for ev in [ui.Input.Move { x, y }, ui.Input.Down { x, y }, ui.Input.Up { x, y }] {
+            w.input_with(mut s, ev, draw_buttons, on_button)
+            w.invalidate()
+            let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_buttons)
+        }
+    }
+    assert s.got == ["on", "small"]
+}
