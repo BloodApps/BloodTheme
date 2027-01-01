@@ -27,11 +27,9 @@ pub struct SentencePart {
 pub fn sentence_part_id(scope: ui.Id, key: str, part: u64) -> ui.Id { scope.child(key).child("at$part").child("chip").child("action") }
 
 /// The `ui` id of the switch drawn by `automation_switch`.
-pub fn automation_switch_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("action") }
+pub fn automation_switch_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("switch").child("action") }
 
 priv const SENTENCE_SIGN: f32 = 16.0
-priv const SWITCH_WIDE: f32 = 40.0
-priv const SWITCH_HIGH: f32 = 24.0
 
 /// The sentence, `width` points wide. The words wrap, and a part that can be changed stays in one
 /// piece, cut with "…" if it is wider than a line. `send` gets the place of the part.
@@ -126,38 +124,16 @@ pub fn automation_sentence<Msg>(
 /// A switch with `label` beside it, which turns an automation on or off. `msg` says that it was
 /// pressed, the app keeps whether it is `on`.
 pub fn automation_switch<Msg>(mut v: ui.View<Msg>, key: str, label: str, on: bool, look: controls.Look, move msg: Msg) {
-    let p = look.p
     let gap = look.d.space.s.to_f32()
     let high = look.d.control_height.to_f32()
     let strong = font(look.strong, look.d.text_size.body, 1.3)
     let text_wide = std.f32.ceil(v.measure_text(label, strong)) + 1.0
-    let wide = text_wide + SWITCH_WIDE + gap * 3.0
-    v.stack(key, ui.Box { w: .Fixed(wide), h: .Fixed(high) }) { mut v =>
-        let style = v.style(ui.Style {
-            bg: .Some(ui.Color.clear())
-            hover_bg: .Some(ink(p.raised))
-            pressed_bg: .Some(ink(p.raised))
-            border_w: look.d.line_width.to_f32()
-            border: .Some(ui.Color.clear())
-            pressed_border: .Some(ink(p.text))
-            radius: std.f32.min(look.d.corners.small.to_f32(), high / 2.0)
-            pad: ui.Insets.zero()
-            focus_for: v.scope_id().child("action")
-        })
-        v.button_box("action", "", .Fill, .Fill, style, move msg)
-        v.describe_label(label)
-        v.describe_switch(on)
-        v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, gap, pad: ui.Insets { left: gap, top: 0.0, right: gap, bottom: 0.0 } }) { mut v =>
+    v.row(key, ui.Box { w: .Hug, h: .Fixed(high), align: .Center, gap }) { mut v =>
+        // The switch carries the name for screen readers.
+        v.row("name", ui.Box { w: .Hug, h: .Hug }) { mut v =>
             v.decorative()
-            write_cut(mut v, "text", label, strong, p.text, text_wide)
-            v.canvas("track", ui.Size { w: SWITCH_WIDE, h: SWITCH_HIGH }) { mut c, _t =>
-                let middle = SWITCH_HIGH / 2.0
-                let track = ink(if on { p.accent } else { p.quiet })
-                c.line(ui.canvas.Pt.new(middle, middle), ui.canvas.Pt.new(SWITCH_WIDE - middle, middle), ui.canvas.StrokeStyle { width: SWITCH_HIGH, ink: track })
-                // The thumb also says the state by its place, not only the colour.
-                let x = if on { SWITCH_WIDE - middle } else { middle }
-                c.arc(ui.canvas.Pt.new(x, middle), 5.0, 0.0, std.f32.PI * 2.0, ui.canvas.StrokeStyle { width: 10.0, ink: ink(if on { p.on_accent } else { p.panel }) })
-            }
+            write_cut(mut v, "text", label, strong, look.p.text, text_wide)
         }
+        toggle_switch(mut v, "switch", label, on, look, move msg)
     }
 }
