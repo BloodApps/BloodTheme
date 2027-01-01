@@ -562,7 +562,7 @@ h1 { font: var(--heading-weight) var(--text-h1) var(--font-heading); }
 
 ## Add it to an app
 
-You need Blood 0.0.26, the version this package is built and tested with. Name the full commit of the [release](https://github.com/BloodApps/BloodTheme/releases) you want. In the folder of your app's `package.blood`:
+You need the Blood version that this package is built and tested with: `toolchain` in the `workspace.blood` of the commit you take. That is 0.0.26 for v0.3.0 and 0.0.30 on `main`. Name the full commit of the [release](https://github.com/BloodApps/BloodTheme/releases) you want. In the folder of your app's `package.blood`:
 
 ```sh
 blood pkg add https://github.com/BloodApps/BloodTheme.git --rev <full commit SHA> --path theme

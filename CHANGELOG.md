@@ -4,6 +4,12 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Changed
+
+- BloodTheme now needs Blood 0.0.30, and its `ui` is the one of that release. An app sets `toolchain`
+  to 0.0.30 when it takes this commit, and follows the `UPGRADE.md` of the releases from 0.0.27 on.
+- Linux: windows follow fractional scaling on Wayland.
+
 ## [0.3.0] - 2027-01-01
 
 ### Added
