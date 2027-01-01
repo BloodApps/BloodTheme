@@ -798,7 +798,7 @@ priv fn sound_button<Msg: std.Clone>(mut v: ui.View<Msg>, m: controls.MediaRow, 
         .Unavailable => {
             if picture != ui.ImageId.none() {
                 v.stack("none", box) { mut v =>
-                    v.image_styled("picture", ui.Size { w: high, h: high }, picture, v.style(ui.Style { radius: look.d.corners.medium.to_f32() }))
+                    v.image("picture", ui.Size { w: high, h: high }, picture)
                     v.decorative()
                 }
             } else {
@@ -828,8 +828,8 @@ priv fn round_of(look: controls.Look, high: f32) -> f32 { std.f32.min(look.d.cor
 
 // `on` fills it with the accent, for the current row. A ring has no fill and no edge of its own. All
 // of them sit at the same place in the tree, so the keyboard stays when the sound changes. Over a
-// picture the button is square with rounded corners, and a dim layer keeps its sign readable; the
-// current row then has the edge in the accent.
+// picture the button is square, like the picture, which `ui` does not round. A dim layer keeps its
+// sign readable, and the current row has the edge in the accent.
 priv fn round_button<Msg: std.Clone>(
     mut v: ui.View<Msg>,
     box: ui.Box,
@@ -846,10 +846,10 @@ priv fn round_button<Msg: std.Clone>(
     let ring = face is .Ring { part: _ }
     let clear = ui.Color.clear()
     let shown = picture != ui.ImageId.none()
-    let radius = if shown { look.d.corners.medium.to_f32() } else { round_of(look, high) }
+    let radius = if shown { 0.0 } else { round_of(look, high) }
     v.stack("sound", box) { mut v =>
         if shown {
-            v.image_styled("picture", ui.Size { w: high, h: high }, picture, v.style(ui.Style { radius }))
+            v.image("picture", ui.Size { w: high, h: high }, picture)
             v.decorative()
             v.rect("dim", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x000000, PICTURE_DIM)), radius }) })
             v.decorative()
