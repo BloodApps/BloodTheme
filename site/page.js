@@ -399,6 +399,15 @@ document.addEventListener("click", (event) => {
   if (button.dataset.lang) language(button.dataset.lang);
 });
 
+// The example app hides and shows its side areas, as an app with controls.window_bar does.
+for (const button of document.querySelectorAll(".wintoggle")) {
+  button.addEventListener("click", () => {
+    const open = button.getAttribute("aria-pressed") !== "true";
+    button.setAttribute("aria-pressed", String(open));
+    button.closest(".app").classList.toggle(`no${button.dataset.side}`, !open);
+  });
+}
+
 controls();
 const [wanted, mode] = location.hash.slice(1).split("-");
 const dark = matchMedia("(prefers-color-scheme: dark)").matches;
