@@ -969,6 +969,129 @@ function pianoDemo() {
 }
 pianoDemo();
 
+// The curve of controls.value_curve, with the points kept by the page.
+function curveDemo() {
+  const box = document.getElementById("vc");
+  const shape = box.querySelector("polyline");
+  const EDGE = 12;
+  const WORDS = { en: { curve: "Value curve", point: "Point", at: "at" }, de: { curve: "Wertkurve", point: "Punkt", at: "bei" } };
+  const words = () => WORDS[root.lang === "de" ? "de" : "en"];
+  const points = [[0, 20], [25, 36], [50, 80], [75, 50], [100, 50]];
+  let cursor = 40;
+  const within = (v, low, high) => Math.round(Math.min(Math.max(v, low), high));
+  const x = (at) => EDGE + (at / 100) * (box.clientWidth - 2 * EDGE);
+  const y = (value) => EDGE + (1 - value / 100) * (box.clientHeight - 2 * EDGE);
+  const place = (event) => {
+    const r = box.getBoundingClientRect();
+    return [within(((event.clientX - r.left - EDGE) / (r.width - 2 * EDGE)) * 100, 0, 100),
+      within((1 - (event.clientY - r.top - EDGE) / (r.height - 2 * EDGE)) * 100, 0, 100)];
+  };
+  const level = (at) => {
+    const i = points.findIndex(([time]) => time > at);
+    if (!points.length) return 50;
+    if (i === 0) return points[0][1];
+    if (i < 0) return points[points.length - 1][1];
+    const [[a, from], [b, to]] = [points[i - 1], points[i]];
+    return Math.round(from + ((to - from) * (at - a)) / (b - a));
+  };
+  const add = (at, value) => {
+    const i = points.findIndex(([time]) => time > at);
+    points.splice(i < 0 ? points.length : i, 0, [at, value]);
+  };
+  // A point stays between its neighbours.
+  const move = (i, at, value) => {
+    points[i] = [within(at, points[i - 1]?.[0] ?? 0, points[i + 1]?.[0] ?? 100), within(value, 0, 100)];
+  };
+  const slider = (className) => {
+    const element = document.createElement("div");
+    element.className = className;
+    element.tabIndex = 0;
+    element.setAttribute("role", "slider");
+    element.setAttribute("aria-valuemin", "0");
+    element.setAttribute("aria-valuemax", "100");
+    box.append(element);
+    return element;
+  };
+  const field = slider("vcfield");
+  field.addEventListener("pointerup", (event) => { cursor = place(event)[0]; render(); });
+  field.addEventListener("dblclick", (event) => { add(...place(event)); render(); });
+  field.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowLeft") cursor = within(cursor - 1, 0, 100);
+    else if (event.key === "ArrowRight") cursor = within(cursor + 1, 0, 100);
+    else if (event.key === "Home") cursor = 0;
+    else if (event.key === "End") cursor = 100;
+    else if (event.key === "Enter") add(cursor, level(cursor));
+    else return;
+    event.preventDefault();
+    render();
+  });
+  const handles = [];
+  const handle = () => {
+    const i = handles.length;
+    const element = slider("vcpoint");
+    let taken = null;
+    const remove = () => { points.splice(i, 1); field.focus(); render(); };
+    element.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      element.setPointerCapture(event.pointerId);
+      taken = [event.clientX, event.clientY, ...points[i]];
+    });
+    element.addEventListener("pointermove", (event) => {
+      if (!taken) return;
+      const [left, top, at, value] = taken;
+      if (Math.abs(event.clientX - left) < 3 && Math.abs(event.clientY - top) < 3) return;
+      move(i, at + ((event.clientX - left) / (box.clientWidth - 2 * EDGE)) * 100, value - ((event.clientY - top) / (box.clientHeight - 2 * EDGE)) * 100);
+      render();
+    });
+    element.addEventListener("pointerup", () => { taken = null; });
+    element.addEventListener("pointercancel", () => { taken = null; });
+    element.addEventListener("dblclick", remove);
+    element.addEventListener("keydown", (event) => {
+      const [at, value] = points[i];
+      const by = event.shiftKey ? 10 : 1;
+      if (event.key === "ArrowLeft") move(i, at - by, value);
+      else if (event.key === "ArrowRight") move(i, at + by, value);
+      else if (event.key === "ArrowUp") move(i, at, value + by);
+      else if (event.key === "ArrowDown") move(i, at, value - by);
+      else if (event.key === "Home") move(i, at, 0);
+      else if (event.key === "End") move(i, at, 100);
+      else if (event.key === "Enter") cursor = at;
+      else if (event.key === "Delete" || event.key === "Backspace") remove();
+      else return;
+      event.preventDefault();
+      render();
+    });
+    handles.push(element);
+  };
+  function render() {
+    const w = words();
+    const said = (element, name, now, value) => {
+      element.setAttribute("aria-label", name);
+      element.setAttribute("aria-valuenow", String(now));
+      element.setAttribute("aria-valuetext", `${value}, ${w.at} ${element === field ? cursor : now}`);
+    };
+    box.setAttribute("aria-label", w.curve);
+    said(field, w.curve, cursor, level(cursor));
+    while (handles.length < points.length) handle();
+    handles.forEach((element, i) => {
+      element.hidden = i >= points.length;
+      if (element.hidden) return;
+      const [at, value] = points[i];
+      element.style.left = `${x(at)}px`;
+      element.style.top = `${y(value)}px`;
+      element.setAttribute("aria-label", `${w.point} ${i + 1}`);
+      element.setAttribute("aria-valuenow", String(value));
+      element.setAttribute("aria-valuetext", `${value}, ${w.at} ${at}`);
+    });
+    const line = [[0, level(0)], ...points, [100, level(100)]];
+    shape.setAttribute("points", line.map(([at, value]) => `${x(at)},${y(value)}`).join(" "));
+    document.getElementById("vcsay").textContent = `${w.curve}: ${level(cursor)}, ${w.at} ${cursor}`;
+  }
+  new ResizeObserver(render).observe(box);
+  new MutationObserver(render).observe(root, { attributes: true, attributeFilter: ["lang"] });
+}
+curveDemo();
+
 const ids = themeIds();
 document.getElementById("themes").replaceChildren(...ids.map((id) => {
   const button = document.createElement("button");

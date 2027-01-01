@@ -1,0 +1,87 @@
+{
+  "name": "BloodExample",
+  "example": true,
+  "status": "build",
+  "mood": "happy",
+  "source": "https://github.com/BloodApps/BloodTheme",
+  "shot": {
+    "light": "shot-light.svg",
+    "dark": "shot-dark.svg",
+    "width": 1200,
+    "height": 720
+  },
+  "en": {
+    "title": "An example of an app page",
+    "description": "This app does not exist. The page shows how the template looks with the texts and pictures of one app.",
+    "shot": {
+      "alt": "A window with a side bar and a list of five invented entries."
+    },
+    "features": [
+      {
+        "title": "A list of entries",
+        "text": "Every feature gets a title and a sentence or two."
+      },
+      {
+        "title": "Light and dark",
+        "text": "The page follows your system, and the menu has a button to switch."
+      },
+      {
+        "title": "Sync",
+        "text": "What does not exist yet is marked.",
+        "planned": true
+      }
+    ],
+    "requirements": [
+      "Nothing: there is no app",
+      "A browser, to look at this page"
+    ],
+    "try": {
+      "steps": [
+        "Get BloodTheme.",
+        "Build this page from its example."
+      ],
+      "code": "git clone https://github.com/BloodApps/BloodTheme\ncd BloodTheme\nnode web/build.mjs web/example _site"
+    },
+    "join": "Write your texts into app.json, put your screenshots next to it and build the page.",
+    "questions": [
+      "What is missing in this template?"
+    ]
+  },
+  "de": {
+    "title": "Ein Beispiel für eine App-Seite",
+    "description": "Diese App gibt es nicht. Die Seite zeigt, wie die Vorlage mit den Texten und Bildern einer App aussieht.",
+    "shot": {
+      "alt": "Ein Fenster mit einer Seitenleiste und einer Liste von fünf erfundenen Einträgen."
+    },
+    "features": [
+      {
+        "title": "Eine Liste von Einträgen",
+        "text": "Jede Funktion bekommt einen Titel und ein, zwei Sätze."
+      },
+      {
+        "title": "Hell und dunkel",
+        "text": "Die Seite folgt deinem System, und im Menü gibt es einen Knopf zum Wechseln."
+      },
+      {
+        "title": "Abgleich",
+        "text": "Was es noch nicht gibt, ist markiert.",
+        "planned": true
+      }
+    ],
+    "requirements": [
+      "Nichts: es gibt keine App",
+      "Ein Browser, um diese Seite anzusehen"
+    ],
+    "try": {
+      "steps": [
+        "Hol dir BloodTheme.",
+        "Baue diese Seite aus ihrem Beispiel."
+      ],
+      "code": "git clone https://github.com/BloodApps/BloodTheme\ncd BloodTheme\nnode web/build.mjs web/example _site"
+    },
+    "join": "Schreib deine Texte in app.json, leg deine Bildschirmfotos daneben und baue die Seite.",
+    "questions": [
+      "Was fehlt dieser Vorlage?"
+    ]
+  }
+}

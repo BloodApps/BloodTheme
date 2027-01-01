@@ -6,6 +6,9 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Added
 
+- `web/`: the template for the websites of the apps. It builds an English and a German page from the
+  texts and pictures of one app, with the theme Vein, the menu with the animated logos of all apps,
+  the footer, Bloody and the blood between the pages.
 - `controls.step_row` and `controls.step_levels`: rows of steps in groups of four, switched by a press, a drag or the keyboard, and a strip that sets the strength of each step.
 - `controls.knob`: a rotary knob for a value in a range, turned by dragging, the scroll wheel and the keyboard, with fine steps and a double click back to the default.
 - `controls.bar_chart`: a row of bars with labels, one of them marked; each value can be read with
@@ -18,6 +21,7 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 - `controls.level_meter`: a level with its held peak and a mark for clipping, as one bar or in blocks.
 - A double click on the empty part of the window bar maximizes or restores the window.
 - Tabs in the window bar (`controls.window_tab_bar`), each with a name, a state dot and an optional short value, and a button to add one.
+- `controls.value_curve`: a value over time as a curve through points that are added, moved and removed with the mouse and the keyboard, following a zoomed and scrolled view.
 - `controls.waveform`: a sound drawn as a waveform, with a selection, numbered cut marks and fade handles at both ends, for the mouse, the keyboard and screen readers, and `controls.Peaks`, which keeps long sounds quick to draw.
 - `controls.piano_roll`: notes on a grid of pitches and time that are drawn, selected, moved, stretched and removed with the mouse or the keyboard, with a strip below for the strength of each note. `controls.PianoRoll` holds the notes, and many of them stay quick to draw.
 
