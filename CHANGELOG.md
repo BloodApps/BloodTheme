@@ -13,6 +13,7 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 - `controls.fader`, upright or lying: dragged, turned with the wheel or moved with keys, and a double click goes back to its default.
 - `controls.level_meter`: a level with its held peak and a mark for clipping, as one bar or in blocks.
 - A double click on the empty part of the window bar maximizes or restores the window.
+- Tabs in the window bar (`controls.window_tab_bar`), each with a name, a state dot and an optional short value, and a button to add one.
 
 ## [0.2.1] - 2027-01-01
 

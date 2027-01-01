@@ -1,0 +1,381 @@
+/// Tabs in the window bar, to switch between places such as workspaces or accounts.
+///
+/// Each tab has a name, a dot for its state and an optional short value, and a button after the last
+/// one adds a tab. The bar with tabs is higher than one without, so give the other columns
+/// `window_title_tall` and `WindowBar.tall`. It only draws and says what the user wants: the app holds
+/// the tabs and which one is chosen.
+///
+/// ```blood
+/// let tabs = controls.WindowTabs { list: [controls.WindowTab { name: "Alpha", state: .Running, value: "2 USD/h" }], chosen: s.chosen }
+/// let bar = controls.WindowBar { right: .Some(s.right) }
+/// controls.window_tab_bar(mut v, "bar", bar, tabs, controls.WindowWords {}, controls.WindowTabWords {}, look, width, { move action => .Window { action } }) { move action => .Tab { action } }
+/// ```
+///
+/// Tabs share the room of the bar: long ones shrink first, names are cut, and a value that leaves no
+/// room for the name is not shown. When the tabs cannot all be 72 points wide, they are split into
+/// pages and the page with the chosen tab is shown between two arrows: pressing one chooses the
+/// nearest tab of the next page. An arrow with nothing beyond it is dimmed, stays reachable and
+/// chooses the chosen tab again. In a very narrow bar only the chosen tab stays, then nothing.
+namespace controls
+
+/// What the dot of a tab says. The dots differ in shape, not only in colour.
+@derive(Copy, Eq, Show)
+pub enum WindowTabState {
+    /// A filled dot.
+    Running,
+    /// A hollow ring.
+    Idle,
+    /// A ring with a point in it.
+    Waiting,
+    /// A cross.
+    Failed,
+}
+
+/// One tab.
+pub struct WindowTab {
+    pub name: str,
+    pub state: controls.WindowTabState = .Idle,
+    /// A short value after the name, such as a cost per hour. Empty for none.
+    pub value: str = "",
+}
+
+/// The tabs of a bar.
+pub struct WindowTabs {
+    pub list: Vec<controls.WindowTab>,
+    /// The place of the chosen tab, counted from 0. Past the last one, none is chosen.
+    pub chosen: u64 = 0,
+    /// A button after the tabs that adds one.
+    pub add: bool = true,
+}
+
+/// What the user wants from the tabs.
+@derive(Copy, Eq, Show)
+pub enum WindowTabAction {
+    /// Show the tab at this place, counted from 0.
+    Choose { at: u64 },
+    /// Add a tab.
+    Add,
+}
+
+/// The words a screen reader says for the tabs, for an app in another language.
+pub struct WindowTabWords {
+    pub running: str = "Running"
+    pub idle: str = "Idle"
+    pub waiting: str = "Waiting"
+    pub failed: str = "Failed"
+    pub add: str = "Add a tab"
+    /// The arrow before the tabs, shown while not all of them fit.
+    pub earlier: str = "Earlier tabs"
+    /// The arrow after the tabs, shown while not all of them fit.
+    pub later: str = "Later tabs"
+    /// Said after an arrow's name when there is nothing beyond it.
+    pub no_more: str = "No more tabs"
+}
+
+/// How high a bar with tabs is.
+pub const WINDOW_TAB_BAR_HEIGHT: f32 = 52.0
+
+priv const TAB_HIGH: f32 = 34.0
+// A tab is at least this wide while there is room, and no wider than `TAB_MOST`.
+priv const TAB_WIDE: f32 = 170.0
+priv const TAB_MOST: f32 = 240.0
+// Below this the tabs no longer all fit.
+priv const TAB_NARROW: f32 = 72.0
+// Below this nothing of a tab can be seen.
+priv const TAB_LEAST: f32 = 40.0
+priv const TAB_DOT: f32 = 8.0
+priv const TAB_ARROW: f32 = 24.0
+// The part of the bar after the tabs that always stays free to drag the window by.
+priv const TAB_DRAG: f32 = 40.0
+priv const TAB_TITLE: f32 = 140.0
+
+/// The `ui` id of the tab at `at` in the bar `key`.
+pub fn window_tab_id(scope: ui.Id, key: str, at: u64) -> ui.Id {
+    scope.child(key).child("row").child("middle").child("tabs").child("tab$at").child("action")
+}
+
+/// The `ui` id of the button in the bar `key` that adds a tab.
+pub fn window_tab_add_id(scope: ui.Id, key: str) -> ui.Id {
+    scope.child(key).child("row").child("middle").child("tabs").child("add").child("action")
+}
+
+/// `window_bar` with tabs in its middle, `WINDOW_TAB_BAR_HEIGHT` high. The empty part still drags the
+/// window. A `bar.title` stands before the tabs only while the part between the buttons is at least 480
+/// points wide.
+pub fn window_tab_bar<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    bar: controls.WindowBar,
+    tabs: controls.WindowTabs,
+    words: controls.WindowWords,
+    tab_words: controls.WindowTabWords,
+    look: controls.Look,
+    width: f32,
+    send: |move controls.WindowAction| -> Msg,
+    on_tab: |move controls.WindowTabAction| -> Msg,
+) {
+    let high = WINDOW_TAB_BAR_HEIGHT - look.d.line_width.to_f32()
+    let middle = window_bar_middle(bar, look, width)
+    let col = v.open_col(key, ui.Box { w: .Fixed(width), h: .Fixed(WINDOW_TAB_BAR_HEIGHT) })
+    let row = v.open_row("row", ui.Box { w: .Fixed(width), h: .Fixed(high), align: .Center })
+    window_bar_start(mut v, bar, words, look, high, send)
+    if middle > 0.0 {
+        v.stack("middle", ui.Box { w: .Fixed(middle), h: .Fixed(high) }) { mut v =>
+            // Under the tabs, so that only what they leave free drags the window.
+            v.col("drag", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                v.on_drag({ ev => if ev.kind == .Start { .Some(send(.Drag)) } else { .None } })
+                v.decorative()
+            }
+            window_tab_row(mut v, bar.title, tabs, tab_words, look, middle, high, on_tab)
+        }
+    }
+    window_bar_end(mut v, bar, words, look, high, send)
+    v.end(move row)
+    window_bar_edge(mut v, look, width)
+    v.end(move col)
+}
+
+priv fn window_tab_row<Msg>(
+    mut v: ui.View<Msg>,
+    title: str,
+    tabs: controls.WindowTabs,
+    words: controls.WindowTabWords,
+    look: controls.Look,
+    width: f32,
+    high: f32,
+    on_tab: |move controls.WindowTabAction| -> Msg,
+) {
+    let gap = look.d.space.xs.to_f32()
+    let lead = if width >= 360.0 { look.d.space.xl.to_f32() } else { look.d.space.s.to_f32() }
+    let named: f32 = if title.is_empty() || width < 480.0 { 0.0 } else { TAB_TITLE }
+    let free = width - lead - (if named > 0.0 { named + gap } else { 0.0 })
+    let plus = tabs.add && free - TAB_HIGH - gap >= TAB_LEAST
+    let after: f32 = if plus { TAB_HIGH + gap } else { 0.0 }
+    // In a narrow bar the tabs come before the room to drag by.
+    let room = std.f32.max(free - after - TAB_DRAG, std.f32.min(free - after, TAB_NARROW))
+    let preferred: Vec<f32> = []
+    for i in 0..tabs.list.len() {
+        preferred.push(window_tab_width(mut v, tabs.list[i], look))
+    }
+    let fit = window_tab_fit(preferred, tabs.chosen, room, gap)
+    v.row("tabs", ui.Box { w: .Hug, h: .Fixed(high), gap, align: .Center, pad: ui.Insets { left: lead, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+        if named > 0.0 {
+            v.row("title", ui.Box { w: .Fixed(named), h: .Fixed(TAB_HIGH), gap: look.d.space.s.to_f32(), align: .Center }) { mut v =>
+                window_name(mut v, title, look, named - look.d.space.s.to_f32() - 10.0)
+            }
+        }
+        // Both arrows stay while there are pages, so that the keyboard focus on one is not lost.
+        let again: u64 = if tabs.chosen < tabs.list.len() { tabs.chosen } else { 0 }
+        if fit.arrows {
+            let end = fit.start == 0
+            window_tab_arrow(mut v, "earlier", words.earlier.clone(), .Left, if end { words.no_more.clone() } else { "" }, look, on_tab(.Choose { at: if end { again } else { fit.start - 1 } }))
+        }
+        for n in 0..fit.widths.len() {
+            let at = fit.start + n
+            window_tab(mut v, "tab$at", tabs.list[at], at == tabs.chosen, words, look, fit.widths[n], on_tab(.Choose { at }))
+        }
+        if fit.arrows {
+            // The last page keeps its empty places, so that the arrow stays where it is.
+            for n in fit.widths.len()..fit.fits {
+                v.spacer("empty$n", .Fixed(fit.widths[0]), .Fixed(TAB_HIGH))
+            }
+            let next = fit.start + fit.widths.len()
+            let end = next >= tabs.list.len()
+            window_tab_arrow(mut v, "later", words.later.clone(), .Right, if end { words.no_more.clone() } else { "" }, look, on_tab(.Choose { at: if end { again } else { next } }))
+        }
+        if plus { window_tab_add(mut v, "add", words.add.clone(), look, on_tab(.Add)) }
+    }
+}
+
+// Which tabs are shown, from `start` on, how wide each is, whether there are arrows and how many tabs
+// a full page holds.
+priv struct TabFit {
+    start: u64
+    widths: Vec<f32>
+    arrows: bool
+    fits: u64 = 0
+}
+
+priv fn window_tab_fit(preferred: Vec<f32>, chosen: u64, room: f32, gap: f32) -> controls.TabFit {
+    let count = preferred.len()
+    let none: Vec<f32> = []
+    if count == 0 || room < TAB_LEAST { return controls.TabFit { start: 0, widths: none, arrows: false } }
+    let shown = if chosen < count { chosen } else { 0 }
+    let space = room - gap * (count - 1).to_f32()
+    if space >= TAB_NARROW * count.to_f32() {
+        // The widest tabs give up room first: find the most any tab may take.
+        let (low, top): (f32, f32) = (TAB_NARROW, TAB_MOST)
+        for _step in 0..16u64 {
+            let cap = (low + top) / 2.0
+            let sum: f32 = 0.0
+            for i in 0..count { sum = sum + std.f32.min(preferred[i], cap) }
+            if sum <= space { low = cap } else { top = cap }
+        }
+        let widths: Vec<f32> = []
+        for i in 0..count { widths.push(std.f32.floor(std.f32.min(preferred[i], low))) }
+        return controls.TabFit { start: 0, widths, arrows: false }
+    }
+    let inside = room - (TAB_ARROW + gap) * 2.0
+    if inside < TAB_LEAST {
+        return controls.TabFit { start: shown, widths: [std.f32.floor(std.f32.min(room, preferred[shown]))], arrows: false }
+    }
+    let fits: u64 = 1
+    while fits < count && TAB_NARROW * (fits + 1).to_f32() + gap * fits.to_f32() <= inside { fits = fits + 1 }
+    let each = std.f32.floor(std.f32.min((inside - gap * (fits - 1).to_f32()) / fits.to_f32(), TAB_MOST))
+    // Whole pages: choosing a tab that is seen never moves the tabs under the pointer.
+    let start = shown / fits * fits
+    let widths: Vec<f32> = []
+    for _i in 0..std.num.min(fits, count - start) { widths.push(each) }
+    controls.TabFit { start, widths, arrows: true, fits }
+}
+
+priv fn window_tab_name_font(chosen: bool, look: controls.Look) -> ui.Font {
+    font(if chosen { look.strong } else { look.text }, look.d.text_size.small, 1.3)
+}
+
+priv fn window_tab_value_font(look: controls.Look) -> ui.Font {
+    font(look.text, look.d.text_size.small - 1, 1.3)
+}
+
+// As wide as the tab wants to be. Measured as when chosen, so that choosing moves no tab.
+priv fn window_tab_width<Msg>(mut v: ui.View<Msg>, tab: controls.WindowTab, look: controls.Look) -> f32 {
+    let name = std.f32.ceil(v.measure_text(tab.name, window_tab_name_font(true, look))) + 1.0
+    let value: f32 = if tab.value.is_empty() { 0.0 } else { std.f32.ceil(v.measure_text(tab.value, window_tab_value_font(look))) + 10.0 }
+    let pad = look.d.space.m.to_f32()
+    let all = pad * 2.0 + TAB_DOT + look.d.space.s.to_f32() + name + value
+    std.f32.min(std.f32.max(all, TAB_WIDE), TAB_MOST)
+}
+
+/// One tab alone, `width` points wide, as a bar with tabs draws it. A press sends `msg`. Its `ui` id is
+/// the one of `key` with `action` below it.
+pub fn window_tab<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    tab: controls.WindowTab,
+    chosen: bool,
+    words: controls.WindowTabWords,
+    look: controls.Look,
+    width: f32,
+    move msg: Msg,
+) {
+    let p = look.p
+    v.stack(key, ui.Box { w: .Fixed(width), h: .Fixed(TAB_HIGH) }) { mut v =>
+        let style = v.style(ui.Style {
+            bg: .Some(if chosen { ink(p.raised) } else { ui.Color.clear() })
+            hover_bg: .Some(if chosen { ink(p.raised) } else { ink(p.raised).with_alpha(0.6) })
+            pressed_bg: .Some(ink(p.raised))
+            pressed_border: .Some(ink(p.text))
+            border: .Some(ui.Color.clear())
+            border_w: look.d.line_width.to_f32()
+            radius: std.f32.min(look.d.corners.medium.to_f32(), TAB_HIGH / 2.0)
+            pad: ui.Insets.zero()
+            animate: !look.less_motion
+            focus_for: v.scope_id().child("action")
+        })
+        v.button_box("action", "", .Fill, .Fill, style, move msg)
+        v.describe_label(tab.name.clone())
+        v.describe_radio(chosen)
+        let state = match tab.state { .Running => words.running.clone(), .Idle => words.idle.clone(), .Waiting => words.waiting.clone(), .Failed => words.failed.clone() }
+        v.describe(0, if tab.value.is_empty() { state } else { "$state, ${tab.value}" })
+
+        let pad = if width >= 96.0 { look.d.space.m.to_f32() } else { look.d.space.s.to_f32() }
+        let gap = look.d.space.s.to_f32()
+        let room = std.f32.max(width - pad * 2.0 - TAB_DOT - gap, 1.0)
+        let name_font = window_tab_name_font(chosen, look)
+        let name_wide = std.f32.ceil(v.measure_text(tab.name, name_font)) + 1.0
+        let value_font = window_tab_value_font(look)
+        let value_wide: f32 = if tab.value.is_empty() { 0.0 } else { std.f32.ceil(v.measure_text(tab.value, value_font)) + 1.0 }
+        // The name comes first: without 48 points of it, the value is left out.
+        let valued = value_wide > 0.0 && room - value_wide - gap >= std.f32.min(name_wide, 48.0)
+        let left = if valued { room - value_wide - gap } else { room }
+        v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, pad: ui.Insets.xy(pad, 0.0), gap }) { mut v =>
+            v.decorative()
+            window_tab_dot(mut v, "dot", tab.state, look)
+            write_cut(mut v, "name", tab.name, name_font, if chosen { p.text } else { p.quiet }, std.f32.min(name_wide, left))
+            if valued {
+                // The value stands at the right end.
+                v.row("end", ui.Box { w: .Fill, h: .Hug, justify: .End }) { mut v =>
+                    write_cut(mut v, "value", tab.value, value_font, p.quiet, value_wide)
+                }
+            }
+        }
+    }
+}
+
+priv fn window_tab_dot<Msg>(mut v: ui.View<Msg>, key: str, state: controls.WindowTabState, look: controls.Look) {
+    let p = look.p
+    let colour = ink(match state { .Running => p.ok, .Idle => p.quiet, .Waiting => p.warn, .Failed => p.bad })
+    v.canvas(key, ui.Size { w: TAB_DOT, h: TAB_DOT }) { mut c, _t =>
+        let middle = ui.canvas.Pt.new(4.0, 4.0)
+        let turn = std.f32.PI * 2.0
+        match state {
+            .Running => c.arc(middle, 1.75, 0.0, turn, ui.canvas.StrokeStyle { width: 3.5, ink: colour }),
+            .Idle => c.arc(middle, 2.75, 0.0, turn, ui.canvas.StrokeStyle { width: 1.5, ink: colour }),
+            .Waiting => {
+                c.arc(middle, 3.25, 0.0, turn, ui.canvas.StrokeStyle { width: 1.3, ink: colour })
+                c.arc(middle, 0.75, 0.0, turn, ui.canvas.StrokeStyle { width: 1.5, ink: colour })
+            }
+            .Failed => {
+                let pen = ui.canvas.StrokeStyle { width: 1.8, ink: colour }
+                flat_strokes(mut c, [(1.0, 1.0), (7.0, 7.0)], pen)
+                flat_strokes(mut c, [(7.0, 1.0), (1.0, 7.0)], pen)
+            }
+        }
+    }
+    v.decorative()
+}
+
+// An arrow to the page before or after. Where there is none it is dimmed and says `none`. It is not
+// flagged as disabled: `ui` would take the keyboard focus from it.
+priv fn window_tab_arrow<Msg>(mut v: ui.View<Msg>, key: str, name: str, sign: controls.FlatSign, none: str, look: controls.Look, move msg: Msg) {
+    let p = look.p
+    let dim = !none.is_empty()
+    v.stack(key, ui.Box { w: .Fixed(TAB_ARROW), h: .Fixed(TAB_HIGH) }) { mut v =>
+        let style = v.style(ui.Style {
+            bg: .Some(ui.Color.clear())
+            hover_bg: .Some(if dim { ui.Color.clear() } else { ink(p.raised) })
+            pressed_bg: .Some(if dim { ui.Color.clear() } else { ink(p.raised) })
+            pressed_border: .Some(if dim { ui.Color.clear() } else { ink(p.text) })
+            border: .Some(ui.Color.clear())
+            border_w: look.d.line_width.to_f32()
+            radius: std.f32.min(look.d.corners.small.to_f32(), TAB_ARROW / 2.0)
+            pad: ui.Insets.zero()
+            animate: !look.less_motion
+            focus_for: v.scope_id().child("action")
+        })
+        v.button_box("action", "", .Fill, .Fill, style, move msg)
+        v.describe_label(name)
+        if dim { v.describe(0, none) }
+        let colour = if dim { mix(p.bg, p.quiet, 0.45) } else { ink(p.quiet) }
+        v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            v.decorative()
+            flat_sign(mut v, "sign", sign, colour)
+        }
+    }
+}
+
+// The round button that adds a tab.
+priv fn window_tab_add<Msg>(mut v: ui.View<Msg>, key: str, name: str, look: controls.Look, move msg: Msg) {
+    let p = look.p
+    v.stack(key, ui.Box { w: .Fixed(TAB_HIGH), h: .Fixed(TAB_HIGH) }) { mut v =>
+        let style = v.style(ui.Style {
+            bg: .Some(ui.Color.clear())
+            hover_bg: .Some(ink(p.raised))
+            pressed_bg: .Some(ink(p.raised))
+            pressed_border: .Some(ink(p.text))
+            border: .Some(ui.Color.clear())
+            border_w: look.d.line_width.to_f32()
+            radius: std.f32.min(look.d.corners.round.to_f32(), TAB_HIGH / 2.0)
+            pad: ui.Insets.zero()
+            animate: !look.less_motion
+            focus_for: v.scope_id().child("action")
+        })
+        v.button_box("action", "", .Fill, .Fill, style, move msg)
+        v.describe_label(name)
+        let colour = ink(if v.hover_within(v.scope_id().child("action")) { p.text } else { p.quiet })
+        v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            v.decorative()
+            flat_sign(mut v, "sign", .Plus, colour)
+        }
+    }
+}
