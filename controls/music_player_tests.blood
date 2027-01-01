@@ -351,3 +351,38 @@ test "a narrow bar that cannot be moved in still tells the time" {
     let c = show(s)
     assert c.tells("1:00:00 of 1:02:03")
 }
+
+test "the name of the song and the line below it can be pressed where the app asks for that" {
+    let s = song(.Paused)
+    s.m.title_opens = true
+    s.m.subtitle_opens = true
+    let c = show(s)
+    for key in ["title", "subtitle"] {
+        let id = ui.Id.root().child("player").child("in").child("what").child(key).child("action")
+        let .Some(r) = c.w.rect_of(id) else { assert false; return }
+        c.click(mut s, r.x + r.w / 2.0, r.y + r.h / 2.0)
+    }
+    assert s.got.len() == 2 && s.got[0] == .Title && s.got[1] == .Subtitle
+    // Without that, they are only words.
+    let plain = song(.Paused)
+    let d = show(plain)
+    assert d.w.rect_of(ui.Id.root().child("player").child("in").child("what").child("title").child("action")) is .None
+}
+
+priv fn draw_island(s: Desk, mut v: ui.View<Msg>) {
+    controls.player_island(mut v, "player", s.m, controls.PlayerWords {}, s.look, s.wide, 12.0) { action => .Do { action } }
+}
+
+test "the island is there only while something is chosen" {
+    let play = ui.Id.root().child("player").child("card").child("in").child("play").child("action")
+    let s = song(.Idle)
+    let w: ui.Scene<Msg> = ui.Scene.open<Msg>(256, s.wide, 100.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_island)
+    assert w.rect_of(play) is .None
+    s.m.state = .Playing
+    w.invalidate()
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_island)
+    let .Some(r) = w.rect_of(play) else { assert false; return }
+    assert r.y >= 0.0 && r.y + r.h <= controls.PLAYER_HEIGHT
+}

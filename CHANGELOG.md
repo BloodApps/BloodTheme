@@ -6,6 +6,11 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Added
 
+- `controls.player_island`: the music player as an island floating above the bottom edge, which is not drawn while
+  nothing is chosen and rises and fades in when something plays.
+- `controls.music_player`: the name of what plays and the second line can be pressed (`title_opens`,
+  `subtitle_opens`), such as to open the page of a song or an artist.
+
 - `controls.order_list`: a list whose order the user sets by dragging a handle or with Up and Down, with a button
   that takes a row out; `controls.order_move` moves the item in the list of the app.
 - `controls.media_row` can show the versions of a song, all off unless a row asks: a button that folds
@@ -19,8 +24,8 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Changed
 
-- **Breaking:** a `match` over these needs new cases: `controls.RowSound` (`.Elsewhere`) and
-  `controls.RowAction` (`.Fold` and `.Keep`).
+- **Breaking:** a `match` over these needs new cases: `controls.RowSound` (`.Elsewhere`),
+  `controls.RowAction` (`.Fold` and `.Keep`) and `controls.PlayerAction` (`.Title` and `.Subtitle`).
 - BloodTheme now needs Blood 0.0.30, and its `ui` is the one of that release. An app sets `toolchain`
   to 0.0.30 when it takes this commit, and follows the `UPGRADE.md` of the releases from 0.0.27 on.
 - Linux: windows follow fractional scaling on Wayland.
