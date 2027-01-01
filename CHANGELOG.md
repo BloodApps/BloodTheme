@@ -6,6 +6,9 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Added
 
+- [How things move](docs/motion.md): one set of rules for the movement of windows, controls, and things that come and go, with
+  the times of each theme. `controls.presence` and `controls.movement_token` follow it in Blood, and `theme.Motion.bounce`
+  says how far a theme swings.
 - `controls.order_list`: a list whose order the user sets by dragging a handle or with Up and Down, with a button
   that takes a row out; `controls.order_move` moves the item in the list of the app.
 - `controls.media_row` can show the versions of a song, all off unless a row asks: a button that folds
@@ -19,6 +22,7 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Changed
 
+- **Breaking:** an app that builds a `theme.Motion` itself has to set `bounce`.
 - **Breaking:** a `match` over these needs new cases: `controls.RowSound` (`.Elsewhere`) and
   `controls.RowAction` (`.Fold` and `.Keep`).
 - BloodTheme now needs Blood 0.0.30, and its `ui` is the one of that release. An app sets `toolchain`

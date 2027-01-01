@@ -1,0 +1,78 @@
+/// How things move in every app: five kinds of movement, each with the speed of the chosen theme.
+/// docs/motion.md says which one to take and what never moves.
+namespace controls
+
+/// What a movement is for. It decides how long it takes and whether it may swing.
+@derive(Copy, Eq, Show) pub enum Movement {
+    /// A button gives way under the mouse or the finger.
+    Press,
+    /// Something changes its state in place, such as a switch, a choice or a page.
+    Switch,
+    /// A dialog, a menu, a message or a hint appears over the rest.
+    Open,
+    /// A player bar or a drawer comes from the edge it lives at.
+    Edge,
+    /// Neighbours move over, such as beside a folding side bar or in a list.
+    Room,
+}
+
+/// The springs of `kind` in the theme of `look`: `enter` on the way in, `exit` on the way out.
+/// `.None` means at once, for a theme that does not move here or with `less_motion`. For fading
+/// colours and opacity take out the swing with `motion.flat`.
+pub fn movement_token(kind: controls.Movement, look: controls.Look) -> Option<motion.Token> {
+    let m = look.d.motion
+    let ms: u32 = match kind { .Press => m.press_ms, .Switch => m.switch_ms, .Open => m.open_ms, .Edge | .Room => m.move_ms }
+    if look.less_motion || ms == 0 { return .None }
+    let long = ms.to_f32() / 1000.0
+    let swings = kind == .Switch || kind == .Open
+    let bounce: f32 = if swings { m.bounce.to_f32() / 100.0 } else { 0.0 }
+    // What covers something goes faster than it comes.
+    let leaves = kind == .Open || kind == .Edge
+    .Some(motion.Token {
+        enter: motion.Spring { duration: long, bounce }
+        exit: motion.Spring { duration: if leaves { long * 2.0 / 3.0 } else { long }, bounce: if leaves { 0.0 } else { bounce } }
+    })
+}
+
+/// How far something that comes and goes is at this moment.
+@derive(Copy, Eq, Show) pub struct Presence {
+    /// Whether to draw it at all. It stays true until it has left.
+    pub shown: bool,
+    /// Its opacity, from 0 to 1.
+    pub opacity: f32,
+    /// How many points it still is from its place, towards where it comes from. A little below 0
+    /// while it swings.
+    pub away: f32,
+}
+
+/// Lets something come when `open` turns true and leave when it turns false. When `open` changes
+/// halfway, it turns around from where it is. `key` names it within the container.
+///
+/// Call it in every draw, also while closed. The first call shows the state as it is, without moving.
+/// Leave `animate`, `fade_enter` and `fade_exit` off what you draw with it.
+///
+/// ```blood
+/// let at = controls.presence(mut v, "player", s.playing, .Edge, look)
+/// if at.shown {
+///     let style = v.style(ui.Style { opacity: at.opacity })
+///     v.col("player", ui.Box { h: .Hug, style }) { mut v => draw_player(s, mut v) }
+///     v.spacer("below", .Fill, .Fixed(std.f32.max(margin - at.away, 0.0)))
+/// }
+/// ```
+pub fn presence<Msg>(mut v: ui.View<Msg>, key: str, open: bool, kind: controls.Movement, look: controls.Look) -> controls.Presence {
+    let target: f32 = if open { 1.0 } else { 0.0 }
+    let part: f32 = match movement_token(kind, look) {
+        .Some(token) => in_steps(v.spring(key, target, token), look)
+        .None => target
+    }
+    let way: u32 = if kind == .Edge && look.d.motion.open_distance > 0 { look.d.space.xl } else { look.d.motion.open_distance }
+    controls.Presence { shown: open || part > 0.0, opacity: std.f32.min(std.f32.max(part, 0.0), 1.0), away: (1.0 - part) * way.to_f32() }
+}
+
+// Monitor moves in jumps. A spring cannot, so its way is rounded to the nearest step.
+priv fn in_steps(part: f32, look: controls.Look) -> f32 {
+    match look.d.motion.curve {
+        .Steps { count } => (part * count.to_f32()).round() / count.to_f32()
+        _ => part
+    }
+}

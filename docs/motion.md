@@ -1,0 +1,99 @@
+# Movement
+
+How things move in every app with BloodTheme: what moves, how fast, and what stays still. The times belong to the theme, so an app in Oxygen glides and one in Monitor jumps without any work in the app.
+
+- [Six movements](#six-movements)
+- [Times of the themes](#times-of-the-themes)
+- [Rules](#rules)
+- [What never moves](#what-never-moves)
+- [In Blood](#in-blood)
+- [On a website](#on-a-website)
+
+## Six movements
+
+Take one of these. If none fits, the change probably needs no movement.
+
+| Movement | For | What happens | Time |
+|---|---|---|---|
+| **Press** | buttons, signs | shrinks to `press_scale` under the mouse or finger, and its colour changes | `press_ms` |
+| **Switch** | switch, choice, check mark, play and pause, another page | the thumb or the light glides, colours fade. A page fades out before the next one fades in, so that two texts never lie on each other | `switch_ms` |
+| **Open** | dialog, menu, message, hint, a card that arrives | fades in and travels `open_distance` away from what opened it. Behind a dialog the window darkens | `open_ms`, leaving ⅔ of it |
+| **Edge** | player bar, drawer | fades in and travels `space.xl` from the edge it lives at, and leaves to the same edge | `move_ms`, leaving ⅔ of it |
+| **Room** | side bar, unfolding, a row that is added, deleted or moved, a progress bar | neighbours move over. Signs keep their place, words only fade | `move_ms` |
+| **Carry along** | a picture that is in the list and on the page behind it | the same picture grows from one place to the other and stays solid. It is never seen twice | `move_ms` |
+
+An app window opens, closes and maximizes the way the system does it. When an app starts, the window stands still and its content fades in once, as Open. While the window is in the background, its title and side bar are paler, as Switch.
+
+## Times of the themes
+
+In milliseconds, from [`theme/theme.blood`](../theme/theme.blood). 0 means at once.
+
+| Theme | Press | Switch | Open | Edge, Room, Carry along | Distance of Open | Swing (`bounce`) |
+|---|---|---|---|---|---|---|
+| Vein | 90 | 180 | 240 | 300 | 8 | 0 |
+| Arterial | 60 | 130 | 180 | 220 | 14 | 35 |
+| Plasma | 140 | 360 | 460 | 560 | 18 | 28 |
+| Oxygen | 120 | 300 | 420 | 520 | 28 | 0 |
+| Monitor | 0 | 80 | 120 | 160 | 0 | 0, moves in three steps |
+| X-ray | 0 | 0 | 80 | 0 | 0 | 0 |
+| Rescue | 60 | 110 | 160 | 200 | 16 | 0 |
+
+In themes with no distance, things from an edge only fade.
+
+## Rules
+
+- **One main movement at a time.** What accompanies it is smaller or quieter.
+- **Turn around, never restart.** When the user changes their mind halfway, the movement goes back from where it is.
+- **Leaving is faster than coming**, two thirds of the time.
+- **Only Switch and Open may swing**, and only in themes with a `bounce`. Colours, sizes and things that leave never do.
+- **Rows come one after the other only when a list is opened for the first time:** 30 ms apart for the first six, the rest together. Not after filtering, sorting or scrolling.
+- **A sign for waiting appears after 300 ms.** What is done sooner shows none.
+- **Nothing blocks.** A button works while it still moves.
+- **Movement never carries the message alone.** A word, a sign or a colour says the same.
+- **Less motion** means that everything changes at once, and loops show a still picture.
+
+## What never moves
+
+- typing, selecting, the text cursor and the frame around the element with the keyboard
+- what the user drags: the edge of the window, a slider, a row. It follows the hand, and only its neighbours move
+- filtering, searching, and scrolling with keys
+- a waveform and a level meter: they follow the sound
+- errors: a text and a colour, no shaking
+
+## In Blood
+
+[`controls/movement.blood`](../controls/movement.blood) turns the times of a theme into springs of Blood's package `motion`.
+
+Something that comes and goes:
+
+```blood
+let at = controls.presence(mut v, "player", s.playing, .Edge, look)
+if at.shown {
+    let style = v.style(ui.Style { opacity: at.opacity })
+    v.col("player", ui.Box { h: .Hug, style }) { mut v => draw_player(s, mut v) }
+    v.spacer("below", .Fill, .Fixed(std.f32.max(margin - at.away, 0.0)))
+}
+```
+
+Call `presence` in every draw, also while the thing is closed: the first call only takes note of the state. Leave `animate`, `fade_enter` and `fade_exit` off what you draw with it, or it moves twice.
+
+Anything else that moves gets its springs from `controls.movement_token(kind, look)`, for `v.spring` or `ui.Transition.Curve`. `.None` means at once: do not call `v.spring` then.
+
+| | |
+|---|---|
+| Less motion | Set `less_motion` of `controls.Look`. On Linux `ui` cannot read the setting of the system, so give the user a switch for it in the app |
+| Carry along | `v.shared(tag)` with the same tag on both pictures. The second one grows out of the first when it appears in the draw that leaves the first one out |
+| `Style.transition` | has one spring for coming and leaving. Use `presence` where leaving has to be faster |
+| `Style.fade_exit` | fades in place and does not travel |
+
+The controls of this repository do not all follow this page yet: [#30](https://github.com/BloodApps/BloodTheme/issues/30).
+
+## On a website
+
+[`stylesheet/themes.css`](../stylesheet/themes.css) has the times as `--press-time`, `--switch-time`, `--open-time` and `--move-time`, with `--ease`, `--open-distance` and `--press-scale`. The curve of a theme already swings where the theme does, so use `ease-out` for colours and for what leaves.
+
+```css
+.dialog { animation: appear var(--open-time) var(--ease); }
+@keyframes appear { from { opacity: 0; transform: translateY(var(--open-distance)); } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+```
