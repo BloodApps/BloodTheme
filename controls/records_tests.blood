@@ -11,6 +11,8 @@ priv struct Records {
     look: controls.Look = controls.Look.of(theme.find("vein"), false)
     width: f32 = 560.0
     left_out: bool = false
+    applied: bool = false
+    none: bool = false
     got: Vec<str> = []
 }
 
@@ -22,11 +24,11 @@ priv fn draw_records(s: Records, mut v: ui.View<RecordsMsg>) {
         ]
         controls.records_table(mut v, "people", records, controls.RecordWords {}, s.look, s.width) { move action => .People { action } }
         let rows: Vec<controls.DiffRow> = [
-            controls.DiffRow { text: "Paper Boats" },
+            controls.DiffRow { text: "Paper Boats", group: "Song", detail: "Done" },
             controls.DiffRow { text: "Night Shift", detail: "Draft → Done", mark: .Changed, left_out: s.left_out },
-            controls.DiffRow { text: "Night Shift (copy)", mark: .Removed },
+            controls.DiffRow { text: "Night Shift (copy)", group: "Song", detail: "Draft", mark: .Removed, left_out: s.none },
         ]
-        controls.diff_table(mut v, "clean", "Proposed tidy-up", rows, controls.DiffWords {}, s.look, s.width) { move action => .Diff { action } }
+        controls.diff_table(mut v, "clean", "Proposed tidy-up", rows, controls.DiffWords {}, s.look, s.width, s.applied) { move action => .Diff { action } }
     }
 }
 
@@ -95,6 +97,19 @@ test "a change can be left out, and the rest applied" {
     assert s.left_out
     c.press(mut s, controls.diff_button_id(records_root(), "clean", "apply"))
     assert s.got == ["toggle 1", "apply"]
+}
+
+test "with nothing left to change, or once applied, nothing can be applied" {
+    let s = Records { applied: true }
+    let c = open_records(mut s)
+    assert c.w.rect_of(controls.diff_button_id(records_root(), "clean", "apply")).is_none()
+    assert c.w.rect_of(controls.diff_row_id(records_root(), "clean", 1)).is_none()
+}
+
+test "with every change left out, apply is off" {
+    let s = Records { left_out: true, none: true }
+    let c = open_records(mut s)
+    assert c.w.rect_of(controls.diff_button_id(records_root(), "clean", "apply")).is_none()
 }
 
 test "in every theme, wide and on a phone, records and changes stay inside" {
