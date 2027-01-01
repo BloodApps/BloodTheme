@@ -1,0 +1,365 @@
+/// Steps that are switched on and off, with a strength for each, as a drum machine or a schedule has
+/// them: one row of steps, grouped in fours, and a strip that sets their strength.
+///
+/// An app draws one `step_row` per row, each with its own colour and with whatever it likes beside it,
+/// and one `step_levels` under them for the chosen row, as wide as the rows so that the steps line up.
+/// The app holds a [`controls.Steps`] per row, gives it every action and passes every text in.
+///
+/// A press switches a step and a drag over the row does the same to every step it crosses. A row is one
+/// stop for the keyboard: Left, Right, Home and End move along it, Enter or Space switches the step.
+/// In the strip, a press or a drag draws the strengths, Up and Down change one by a tenth, PageUp and
+/// PageDown by half. An app that takes a row or the strip off the screen while it may be dragged gives
+/// it `.Release`, because the end of the drag then never arrives.
+///
+/// ```blood
+/// controls.step_row(mut v, "kick", "Kick", s.kick, words, look, 640.0) { action => .Kick { action } }
+/// controls.step_levels(mut v, "strength", "Strength of Kick", s.kick, words, look, 640.0, 120.0) { action => .Kick { action } }
+/// // and where the message arrives:
+/// s.kick.apply(action)
+/// ```
+namespace controls
+
+/// The steps of one row.
+pub struct Steps {
+    /// Which steps are on. Its length is the number of steps, such as 16, 32 or 64.
+    pub on: Vec<bool>
+    /// The strength of each step from 0 to 1. A step that has none here has full strength.
+    pub levels: Vec<f32> = []
+    /// The colour of the row as `0xRRGGBB`. `.None` is the accent.
+    pub color: Option<u32> = .None
+    /// The step the keyboard is on, counted from 0. Set by `apply`.
+    pub cursor: u64 = 0
+    /// What a drag is doing. Set by `apply`.
+    pub drag: Option<controls.StepDrag> = .None
+}
+
+/// A drag over a row or over the strip.
+@derive(Copy, Eq, Show)
+pub struct StepDrag {
+    /// The step the mouse was on last.
+    pub last: u64
+    /// Whether the drag switches steps on. The strip does not use it.
+    pub on: bool
+}
+
+/// What the user did. Give it to [`Steps.apply`].
+@derive(Copy, Eq, Show)
+pub enum StepAction {
+    /// The keyboard moved to this step.
+    Cursor { step: u64 }
+    /// This step was switched by a key or a screen reader.
+    Set { step: u64, on: bool }
+    /// A press on the strip: the drag begins and the step under it gets this strength.
+    Draw { step: u64, level: f32 }
+    /// A press or a drag switches every step from `from` to `to`.
+    Paint { from: u64, to: u64, on: bool }
+    /// The strength of every step from `from` to `to` that is on becomes `level`.
+    Level { from: u64, to: u64, level: f32 }
+    /// The drag ended.
+    Release
+}
+
+/// The words a screen reader says, in the language of the app.
+pub struct StepWords {
+    /// Comes before the number of a step: "Step 5 of 16, on".
+    pub step: str = "Step"
+    pub of: str = "of"
+    pub on: str = "on"
+    pub off: str = "off"
+}
+
+/// Takes over what the user did. A step the row does not have is left out.
+pub fn Steps.apply(mut s: controls.Steps, action: controls.StepAction) {
+    let count = s.on.len()
+    match action {
+        .Draw { step, level } => {
+            if step >= count { return }
+            s.set_level(step, level)
+            s.cursor = step
+            s.drag = .Some(controls.StepDrag { last: step, on: false })
+        }
+        .Cursor { step } => if step < count { s.cursor = step },
+        .Set { step, on } => if step < count {
+            s.on[step] = on
+            s.cursor = step
+        },
+        .Paint { from, to, on } => {
+            if from >= count || to >= count { return }
+            for i in std.num.min(from, to)..std.num.max(from, to) + 1 { s.on[i] = on }
+            s.cursor = to
+            s.drag = .Some(controls.StepDrag { last: to, on })
+        }
+        .Level { from, to, level } => {
+            if from >= count || to >= count { return }
+            for i in std.num.min(from, to)..std.num.max(from, to) + 1 { s.set_level(i, level) }
+            s.cursor = to
+            if s.drag.is_some() { s.drag = .Some(controls.StepDrag { last: to, on: false }) }
+        }
+        .Release => s.drag = .None,
+    }
+}
+
+// The strength of a step that is on. A step that is off keeps what it had.
+priv fn Steps.set_level(mut s: controls.Steps, step: u64, level: f32) {
+    if !s.on[step] { return }
+    if s.levels.len() <= step {
+        s.levels.reserve(step + 1 - s.levels.len())
+        while s.levels.len() <= step { s.levels.push(1.0) }
+    }
+    s.levels[step] = level
+}
+
+/// The strength of a step from 0 to 1.
+pub fn Steps.level(s: controls.Steps, step: u64) -> f32 {
+    if step >= s.levels.len() { return 1.0 }
+    let level = s.levels[step]
+    if level > 0.0 { std.f32.min(level, 1.0) } else { 0.0 }
+}
+
+/// What a screen reader says about one step: "Step 5 of 16, on", with the strength of a step that is
+/// on and not at full strength: "Step 5 of 16, on, 60 %". A change made with the keyboard is not read
+/// out by itself: pass this to `ui.Window.a11y_announce` if it should be.
+pub fn step_announcement(s: controls.Steps, words: controls.StepWords, step: u64) -> str {
+    let count = s.on.len()
+    if step >= count { return "" }
+    let state = if s.on[step] { words.on.clone() } else { words.off.clone() }
+    let said = "${words.step} ${step + 1} ${words.of} $count, $state"
+    let percent = std.f32.round(s.level(step) * 100.0).to_u64()
+    if s.on[step] && percent < 100 { "$said, $percent %" } else { said }
+}
+
+// How high a row is, unless the controls of the theme are higher.
+priv const STEP_HIGH: f32 = 36.0
+// Between two steps, and what is added between two groups of four. Both shrink where steps are narrow.
+priv const STEP_GAP: f32 = 6.0
+priv const STEP_GROUP_GAP: f32 = 5.0
+// The widest a bar of the strip gets, and what stays visible of a strength of 0 or a step that is off.
+priv const STEP_BAR: f32 = 16.0
+const STEP_STUB: f32 = 4.0
+
+// Where the steps of a row `width` points wide are: all are equally wide, with more room after each
+// fourth one.
+@derive(Copy)
+struct StepPlaces {
+    wide: f32
+    gap: f32
+    group: f32
+}
+
+fn StepPlaces.of(count: u64, width: f32) -> StepPlaces {
+    if count == 0 { return StepPlaces { wide: 0.0, gap: 0.0, group: 0.0 } }
+    let each = width / count.to_f32()
+    let gap = std.f32.min(STEP_GAP, each * 0.15)
+    let group = std.f32.min(STEP_GROUP_GAP, each * 0.12)
+    let between = gap * (count - 1).to_f32() + group * ((count - 1) / 4).to_f32()
+    StepPlaces { wide: std.f32.max((width - between) / count.to_f32(), 0.0), gap, group }
+}
+
+// The left edge of a step.
+fn StepPlaces.left(p: StepPlaces, step: u64) -> f32 {
+    step.to_f32() * (p.wide + p.gap) + (step / 4).to_f32() * p.group
+}
+
+// The step at `x`, or the nearest one. A gap belongs to the step before it.
+fn StepPlaces.nearest(p: StepPlaces, x: f32, count: u64) -> u64 {
+    let at: u64 = 0
+    for i in 1..count {
+        if x >= p.left(i) { at = i }
+    }
+    at
+}
+
+// A part without a look over the steps, which takes the mouse and the keyboard. Its ring shows that
+// the row has the keyboard.
+priv fn step_input_style<Msg>(mut v: ui.View<Msg>, look: controls.Look) -> ui.StyleId {
+    let clear = ui.Color.clear()
+    v.style(ui.Style {
+        bg: .Some(clear)
+        hover_bg: .Some(clear)
+        pressed_bg: .Some(clear)
+        border_w: 2.0
+        border: .Some(clear)
+        pressed_border: .Some(ink(look.p.text))
+        radius: look.d.corners.small.to_f32()
+        pad: ui.Insets.zero()
+    })
+}
+
+/// One row of steps, `width` points wide. `label` names the row to screen readers and is not drawn.
+/// `send` turns what the user does into a message of the app.
+pub fn step_row<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    key: str,
+    label: str,
+    steps: controls.Steps,
+    words: controls.StepWords,
+    look: controls.Look,
+    width: f32,
+    send: |controls.StepAction| -> Msg,
+) {
+    let count = steps.on.len()
+    let high = std.f32.max(look.d.control_height.to_f32(), STEP_HIGH)
+    let places = StepPlaces.of(count, width)
+    let cursor = if count > 0 { std.num.min(steps.cursor, count - 1) } else { 0 }
+    let radius = std.f32.min(look.d.corners.small.to_f32(), places.wide / 2.0)
+    let colour = steps.color.unwrap_or(look.p.accent)
+    v.stack(key, ui.Box { w: .Fixed(width), h: .Fixed(high) }) { mut v =>
+        if count == 0 {
+            v.describe_label(label)
+            return
+        }
+        let owner = v.scope_id().child("action")
+        v.stack("steps", ui.Box { w: .Fixed(width), h: .Fixed(high) }) { mut v =>
+            for i in 0..count {
+                // Every other group of four is a shade apart.
+                let rest = if (i / 4) % 2 == 0 { look.p.raised } else { look.p.line }
+                v.col("step$i", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: places.left(i), top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+                    v.describe_label(step_announcement(steps, words, i))
+                    let style = v.style(ui.Style {
+                        bg: .Some(ink(if steps.on[i] { colour } else { rest }))
+                        radius
+                        animate: !look.less_motion
+                    })
+                    v.rect("fill", ui.Box { w: .Fixed(places.wide), h: .Fixed(high), style })
+                }
+            }
+        }
+        // Where the keyboard is. It shows only while the row has it.
+        v.col("cursor", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: places.left(cursor), top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+            v.decorative()
+            let clear = ui.Color.clear()
+            let style = v.style(ui.Style {
+                bg: .Some(clear)
+                border_w: 2.0
+                border: .Some(clear)
+                pressed_border: .Some(ink(look.p.text))
+                radius
+                focus_for: owner
+            })
+            v.rect("ring", ui.Box { w: .Fixed(places.wide), h: .Fixed(high), style })
+        }
+        let style = step_input_style(mut v, look)
+        v.button_box("action", "", .Fill, .Fill, style, send(.Set { step: cursor, on: !steps.on[cursor] }))
+        v.describe_label(label)
+        v.describe(0u8, step_announcement(steps, words, cursor))
+        let on = steps.on.clone()
+        let drag = steps.drag
+        v.on_input({ move e =>
+            match e.kind {
+                .Down { button, .. } => {
+                    if button != .Left { return .Pass }
+                    let at = places.nearest(e.x, count)
+                    .Send(send(.Paint { from: at, to: at, on: !on[at] }))
+                }
+                .Move => {
+                    let .Some(held) = drag else { return .Pass }
+                    let at = places.nearest(e.x, count)
+                    if at == held.last { return .Take }
+                    .Send(send(.Paint { from: held.last, to: at, on: held.on }))
+                }
+                .Up { .. } | .Cancel => if drag.is_some() { .Send(send(.Release)) } else { .Take },
+                _ => .Pass,
+            }
+        })
+        let last = count - 1
+        v.on_key(.Left, ui.Mods {}, send(.Cursor { step: if cursor > 0 { cursor - 1 } else { 0 } }))
+        v.on_key(.Right, ui.Mods {}, send(.Cursor { step: std.num.min(cursor + 1, last) }))
+        v.on_key(.Home, ui.Mods {}, send(.Cursor { step: 0 }))
+        v.on_key(.End, ui.Mods {}, send(.Cursor { step: last }))
+    }
+}
+
+// One step of the keyboard in the strip.
+priv fn level_by(step: u64, level: f32, by: f32) -> controls.StepAction {
+    .Level { from: step, to: step, level: ui.clamp01(level + by) }
+}
+
+/// The strength of the steps of one row as bars, `width` by `height` points. Only steps that are on
+/// have a bar. `label` names the strip to screen readers, such as "Strength of Kick".
+pub fn step_levels<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    key: str,
+    label: str,
+    steps: controls.Steps,
+    words: controls.StepWords,
+    look: controls.Look,
+    width: f32,
+    height: f32,
+    send: |controls.StepAction| -> Msg,
+) {
+    let count = steps.on.len()
+    let high = std.f32.max(height, STEP_STUB * 4.0)
+    let places = StepPlaces.of(count, width)
+    let cursor = if count > 0 { std.num.min(steps.cursor, count - 1) } else { 0 }
+    let bar = std.f32.min(STEP_BAR, places.wide)
+    let radius = std.f32.min(look.d.corners.small.to_f32(), bar / 2.0)
+    let colour = steps.color.unwrap_or(look.p.accent)
+    v.stack(key, ui.Box { w: .Fixed(width), h: .Fixed(high) }) { mut v =>
+        if count == 0 {
+            v.describe_label(label)
+            return
+        }
+        let owner = v.scope_id().child("action")
+        v.stack("bars", ui.Box { w: .Fixed(width), h: .Fixed(high) }) { mut v =>
+            for i in 0..count {
+                let on = steps.on[i]
+                let tall = if on { STEP_STUB + (high - STEP_STUB) * steps.level(i) } else { STEP_STUB }
+                let left = places.left(i) + (places.wide - bar) / 2.0
+                v.col("bar$i", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left, top: high - tall, right: 0.0, bottom: 0.0 } }) { mut v =>
+                    v.describe_label(step_announcement(steps, words, i))
+                    let style = v.style(ui.Style {
+                        bg: .Some(ink(if on { colour } else { look.p.raised }))
+                        radius: std.f32.min(radius, tall / 2.0)
+                    })
+                    v.rect("fill", ui.Box { w: .Fixed(bar), h: .Fixed(tall), style })
+                }
+            }
+        }
+        v.col("cursor", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: places.left(cursor), top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+            v.decorative()
+            let clear = ui.Color.clear()
+            let style = v.style(ui.Style {
+                bg: .Some(clear)
+                border_w: 2.0
+                border: .Some(clear)
+                pressed_border: .Some(ink(look.p.text))
+                radius: std.f32.min(look.d.corners.small.to_f32(), places.wide / 2.0)
+                focus_for: owner
+            })
+            v.rect("ring", ui.Box { w: .Fixed(places.wide), h: .Fixed(high), style })
+        }
+        let style = step_input_style(mut v, look)
+        // Pressing it with the keyboard or a screen reader changes nothing.
+        v.button_box("action", "", .Fill, .Fill, style, send(.Cursor { step: cursor }))
+        let level = steps.level(cursor)
+        v.describe_label(label)
+        v.describe(0u8, step_announcement(steps, words, cursor))
+        let drag = steps.drag
+        v.on_input({ move e =>
+            // The bottom is a strength of 0, the top is 1.
+            let drawn = ui.clamp01((high - e.y) / high)
+            match e.kind {
+                .Down { button, .. } => {
+                    if button != .Left { return .Pass }
+                    let at = places.nearest(e.x, count)
+                    .Send(send(.Draw { step: at, level: drawn }))
+                }
+                .Move => {
+                    let .Some(held) = drag else { return .Pass }
+                    .Send(send(.Level { from: held.last, to: places.nearest(e.x, count), level: drawn }))
+                }
+                .Up { .. } | .Cancel => if drag.is_some() { .Send(send(.Release)) } else { .Take },
+                _ => .Pass,
+            }
+        })
+        let last = count - 1
+        v.on_key(.Left, ui.Mods {}, send(.Cursor { step: if cursor > 0 { cursor - 1 } else { 0 } }))
+        v.on_key(.Right, ui.Mods {}, send(.Cursor { step: std.num.min(cursor + 1, last) }))
+        v.on_key(.Home, ui.Mods {}, send(.Cursor { step: 0 }))
+        v.on_key(.End, ui.Mods {}, send(.Cursor { step: last }))
+        v.on_key(.Up, ui.Mods {}, send(level_by(cursor, level, 0.1)))
+        v.on_key(.Down, ui.Mods {}, send(level_by(cursor, level, -0.1)))
+        v.on_key(.PageUp, ui.Mods {}, send(level_by(cursor, level, 0.5)))
+        v.on_key(.PageDown, ui.Mods {}, send(level_by(cursor, level, -0.5)))
+    }
+}

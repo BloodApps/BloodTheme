@@ -1,0 +1,193 @@
+/// The steps as they are used, without a window: keys and mouse from the test.
+namespace controls
+
+@derive(Copy)
+priv enum StepTurn { Do { action: controls.StepAction } }
+
+priv struct StepBench {
+    s: controls.Steps
+    look: controls.Look = controls.Look.of(theme.find("vein"), false)
+}
+
+priv fn StepBench.of(count: u64) -> StepBench {
+    let on: Vec<bool> = []
+    for _ in 0..count { on.push(false) }
+    StepBench { s: controls.Steps { on } }
+}
+
+priv fn step_bench_draw(b: StepBench, mut v: ui.View<StepTurn>) {
+    v.col("page", ui.Box { align: .Start, gap: 20.0, pad: ui.Insets.all(20.0) }) { mut v =>
+        controls.step_row(mut v, "row", "Kick", b.s, controls.StepWords {}, b.look, 640.0) { action => .Do { action } }
+        controls.step_levels(mut v, "levels", "Strength", b.s, controls.StepWords {}, b.look, 640.0, 100.0) { action => .Do { action } }
+    }
+}
+
+priv fn step_bench_on(mut b: StepBench, move msg: StepTurn, move cmds: ui.Cmds<StepTurn>) -> ui.Cmds<StepTurn> {
+    match move msg { .Do { action } => b.s.apply(action) }
+    // A release between two presses of a test ends the drag.
+    move cmds
+}
+
+priv struct StepStage {
+    w: ui.Scene<StepTurn>
+    sh: ui.FakeShell
+}
+
+priv fn step_stage(b: StepBench) -> StepStage {
+    let c = StepStage { w: ui.Scene.open<StepTurn>(512, 700.0, 300.0), sh: ui.FakeShell {} }
+    c.turn(b)
+    c
+}
+
+priv fn StepStage.turn(mut c: StepStage, b: StepBench) {
+    for _i in 0..3u64 {
+        c.w.invalidate()
+        let _ = c.w.step_with(b, mut c.sh, ui.OutlineText {}, step_bench_draw)
+    }
+}
+
+priv fn StepStage.send(mut c: StepStage, mut b: StepBench, move ev: ui.Input) {
+    c.w.input_with(mut b, ev, step_bench_draw, step_bench_on)
+    c.turn(b)
+}
+
+priv fn StepStage.key(mut c: StepStage, mut b: StepBench, move key: ui.KeyIn) { c.send(mut b, .Key { key }) }
+
+/// The point in the middle of a step, in the row or (at the height `y` from its top) in the strip.
+priv fn StepStage.over(c: StepStage, part: str, count: u64, step: u64) -> (f32, f32, f32) {
+    let id = ui.Id.root().child("page").child(part).child("action")
+    let .Some(r) = c.w.rect_of(id) else { assert false; return (0.0, 0.0, 0.0) }
+    let places = StepPlaces.of(count, 640.0)
+    (r.x + places.left(step) + places.wide / 2.0, r.y, r.h)
+}
+
+priv fn StepBench.lit(b: StepBench) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for i in 0..b.s.on.len() {
+        if b.s.on[i] { out.push(i) }
+    }
+    out
+}
+
+test "16, 32 and 64 steps fill the width, with more room after each fourth" {
+    for count in [16u64, 32, 64] {
+        let places = StepPlaces.of(count, 640.0)
+        assert places.wide > 0.0
+        assert std.f32.abs(places.left(count - 1) + places.wide - 640.0) < 0.01
+        assert places.left(4) - places.left(3) > places.left(3) - places.left(2)
+        for i in 0..count {
+            assert places.nearest(places.left(i) + places.wide / 2.0, count) == i
+        }
+    }
+}
+
+test "a press switches a step and a drag does the same to every step it crosses" {
+    let b = StepBench.of(16)
+    let c = step_stage(b)
+    let (x, y, h) = c.over("row", 16, 2)
+    let (far, _, _) = c.over("row", 16, 7)
+    let mid = y + h / 2.0
+    c.send(mut b, .Move { x, y: mid })
+    c.send(mut b, .Down { x, y: mid })
+    // One move skips the steps between.
+    c.send(mut b, .Move { x: far, y: mid })
+    c.send(mut b, .Up { x: far, y: mid })
+    assert b.lit() == [2, 3, 4, 5, 6, 7]
+    assert b.s.drag.is_none()
+    // Without the button, the mouse switches nothing.
+    c.send(mut b, .Move { x, y: mid })
+    assert b.lit() == [2, 3, 4, 5, 6, 7]
+    // A drag that starts on a step that is on switches off.
+    c.send(mut b, .Down { x, y: mid })
+    let (near, _, _) = c.over("row", 16, 4)
+    c.send(mut b, .Move { x: near, y: mid })
+    c.send(mut b, .Up { x: near, y: mid })
+    assert b.lit() == [5, 6, 7]
+}
+
+test "the keyboard moves along a row and switches steps" {
+    let b = StepBench.of(32)
+    let c = step_stage(b)
+    c.key(mut b, .Tab)
+    c.key(mut b, .Right)
+    c.key(mut b, .Right)
+    c.key(mut b, .Enter)
+    c.key(mut b, .End)
+    c.key(mut b, .Right)
+    c.key(mut b, .Enter)
+    assert b.lit() == [2, 31]
+    c.key(mut b, .Enter)
+    c.key(mut b, .Home)
+    c.key(mut b, .Left)
+    c.key(mut b, .Enter)
+    assert b.lit() == [0, 2]
+}
+
+test "the strip draws the strength of the steps that are on" {
+    let b = StepBench.of(16)
+    b.s.on[0] = true
+    b.s.on[2] = true
+    let c = step_stage(b)
+    let (x, y, h) = c.over("levels", 16, 0)
+    let (far, _, _) = c.over("levels", 16, 2)
+    c.send(mut b, .Move { x, y: y + h / 2.0 })
+    c.send(mut b, .Down { x, y: y + h / 2.0 })
+    c.send(mut b, .Move { x: far, y: y + h * 0.75 })
+    c.send(mut b, .Up { x: far, y: y + h * 0.75 })
+    assert std.f32.abs(b.s.level(0) - 0.25) < 0.01 && std.f32.abs(b.s.level(2) - 0.25) < 0.01
+    // The step between is off and stays untouched.
+    assert b.s.level(1) == 1.0 && b.s.drag.is_none()
+}
+
+test "the keys change the strength in the strip and stay in the range" {
+    let b = StepBench.of(16)
+    b.s.on[1] = true
+    let c = step_stage(b)
+    c.key(mut b, .Tab)
+    c.key(mut b, .Tab)
+    c.key(mut b, .Right)
+    c.key(mut b, .Down)
+    assert std.f32.abs(b.s.level(1) - 0.9) < 0.001
+    c.key(mut b, .PageDown)
+    c.key(mut b, .PageDown)
+    assert b.s.level(1) == 0.0
+    c.key(mut b, .PageUp)
+    assert std.f32.abs(b.s.level(1) - 0.5) < 0.001
+    c.key(mut b, .Enter)
+    assert b.lit() == [1]
+}
+
+test "a screen reader hears the number, the state and the strength in the words of the app" {
+    let s = controls.Steps { on: [false, true, true], levels: [1.0, 0.6] }
+    let words = controls.StepWords { step: "Schritt", of: "von", on: "an", off: "aus" }
+    assert step_announcement(s, words, 0) == "Schritt 1 von 3, aus"
+    assert step_announcement(s, words, 1) == "Schritt 2 von 3, an, 60 %"
+    assert step_announcement(s, words, 2) == "Schritt 3 von 3, an"
+    assert step_announcement(s, words, 3) == ""
+}
+
+test "an action for a step that the row does not have changes nothing" {
+    let s = controls.Steps { on: [false, false] }
+    s.apply(.Set { step: 2, on: true })
+    s.apply(.Paint { from: 0, to: 5, on: true })
+    s.apply(.Level { from: 4, to: 4, level: 0.5 })
+    s.apply(.Cursor { step: 9 })
+    assert s.on == [false, false] && s.cursor == 0 && s.levels.is_empty() && s.drag.is_none()
+}
+
+test "the steps are drawn where they take the mouse, and the bars line up under them" {
+    for count in [16u64, 64] {
+        let b = StepBench.of(count)
+        b.s.on[5] = true
+        b.s.levels = [1.0, 1.0, 1.0, 1.0, 1.0, 0.5]
+        let c = step_stage(b)
+        let page = ui.Id.root().child("page")
+        let (x, _, _) = c.over("row", count, 5)
+        let .Some(cell) = c.w.rect_of(page.child("row").child("steps").child("step5").child("fill")) else { assert false; return }
+        let .Some(bar) = c.w.rect_of(page.child("levels").child("bars").child("bar5").child("fill")) else { assert false; return }
+        assert std.f32.abs(cell.x + cell.w / 2.0 - x) < 1.0
+        assert std.f32.abs(bar.x + bar.w / 2.0 - x) < 1.0
+        assert std.f32.abs(bar.h - (STEP_STUB + (100.0 - STEP_STUB) * 0.5)) < 1.0
+        assert ui.lint_layout(c.w, ui.LayoutLintConfig {}).is_empty()
+    }
+}

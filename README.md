@@ -317,6 +317,7 @@ The moving signs move by themselves and stand still with `Look.less_motion`.
 | `controls.knob` | a rotary knob for a value in a range, with its name and value in text |
 | `controls.bar_chart` | a row of bars with a label under each and one marked, such as costs per day; Enter, the arrows, Home, End or a press read a bar (`controls.BarChart`, `controls.ChartBar`) |
 | `controls.text_row` | a label on the left and its value on the right |
+| `controls.step_row`, `controls.step_levels` | a row of 16, 32 or 64 steps that are on or off, in groups of four, and a strip with the strength of each |
 
 A knob turns by dragging up or right, with the scroll wheel and with the arrow keys; Shift takes fine steps, PageUp and PageDown ten steps, Home and End go to the ends, and a double click returns to the default. A press from a screen reader or Enter takes one step up. The app holds the `controls.Knob`, hands it every action and writes the text of the value:
 
@@ -324,6 +325,15 @@ A knob turns by dragging up or right, with the scroll wheel and with the arrow k
 controls.knob(mut v, "pan", s.pan, "Pan", "$at %", look, 34.0) { action => .Pan { action } }
 // where the message arrives:
 s.pan.apply(action)
+```
+
+A press switches a step and a drag does the same to every step it crosses; in the strip it draws the strengths. A row is one stop for the keyboard: Left, Right, Home and End move along it and Enter or Space switches the step; in the strip Up, Down, PageUp and PageDown change the strength. The app holds one `controls.Steps` per row, draws what it likes beside each row and passes the words for screen readers (`controls.StepWords`):
+
+```blood
+controls.step_row(mut v, "kick", "Kick", s.kick, words, look, 640.0) { action => .Kick { action } }
+controls.step_levels(mut v, "strength", "Strength of Kick", s.kick, words, look, 640.0, 120.0) { action => .Kick { action } }
+// where the message arrives:
+s.kick.apply(action)
 ```
 
 ### Approvals and questions
