@@ -117,7 +117,7 @@ A new Worker and its address need the agreement of the maintainer. Once the page
 | `sites.js` | all pages, for the menu and the blood |
 | `shell.mjs`, `shell.css`, `shell.js` | menu and footer |
 | `build.mjs`, `page.css`, `theme.mjs` | the page of one app; the colours come from `stylesheet/themes.css` |
-| `blood.js`, `blood-in.js` | the blood between the pages. bloodapps.org and BloodCode have copies of `blood.js`, `blood-logos.js` and `bloody/`, so change them there too |
+| `blood.js`, `blood-in.js` | the blood between the pages. bloodapps.org has copies of `blood.js`, `blood-logos.js` and `bloody/`, so change them there too. BloodCode fetches them when its page is built |
 | `blood-logos.js`, `logos/` | the logos and how they move |
 | `bloody/`, `fonts/` | the mascot and the two fonts (SIL Open Font License) |
 | `showcase.mjs` | puts menu and footer into the page of BloodTheme, see [`../site/`](../site) |
