@@ -1,0 +1,134 @@
+/// A level meter: how loud or how full something is, the highest level of the last moment, and whether
+/// it was too much.
+///
+/// It only draws. The app measures, holds the peak, remembers the clipping, and passes all three every
+/// time. It is one canvas, so a new level many times a second costs little.
+///
+/// ```blood
+/// let out = controls.LevelMeter { level: s.level, peak: s.peak, clipped: s.clipped, shown: "-6 dB" }
+/// controls.level_meter(mut v, "out", "Output level", out, look, 160.0, 8.0)
+/// ```
+namespace controls
+
+/// What a level meter shows.
+pub struct LevelMeter {
+    /// The level, from 0 to 1 of the scale.
+    pub level: f32 = 0.0
+    /// The held peak on the same scale. 0 shows none.
+    pub peak: f32 = 0.0
+    /// It was too much: the mark at the end of the meter is lit, until the app passes `false` again.
+    pub clipped: bool = false
+    /// Where on the scale the colour of a warning starts.
+    pub warn_from: f32 = 0.75
+    /// Where on the scale the colour of a problem starts.
+    pub bad_from: f32 = 0.9
+    /// 0 draws one bar. Else the scale is cut into that many blocks, at most `METER_SEGMENTS`.
+    pub segments: u64 = 0
+    /// The level in words, such as "-6 dB". A screen reader says it, else the percentage. It is not drawn.
+    pub shown: str = ""
+    /// What a screen reader says after `shown` while `clipped`, in the language of the app.
+    pub clipped_word: str = "Clipping"
+    /// `false`: the meter runs from left to right.
+    pub vertical: bool = true
+}
+
+/// The most blocks of a meter.
+pub const METER_SEGMENTS: u64 = 48
+
+// The mark of clipping, its space to the scale, the line of the held peak, and the space between blocks.
+priv const CLIP_LONG: f32 = 6.0
+priv const CLIP_GAP: f32 = 2.0
+priv const PEAK_LONG: f32 = 2.0
+priv const BLOCK_GAP: f32 = 2.0
+
+// The colour of the scale at `at`.
+priv fn zone(at: f32, m: controls.LevelMeter, p: theme.Palette) -> u32 {
+    if at >= m.bad_from { p.bad } else if at >= m.warn_from { p.warn } else { p.ok }
+}
+
+// A part of the scale, from `from` to `to`, in a box of `wide` by `high` points. The scale runs up, or
+// to the right.
+priv fn stretch(mut c: ui.canvas.Ctx, vertical: bool, long: f32, across: f32, from: f32, to: f32, colour: ui.Color) {
+    if to <= from { return }
+    if vertical {
+        fill(mut c, 0.0, CLIP_LONG + CLIP_GAP + long - to, across, to - from, colour)
+    } else {
+        fill(mut c, from, 0.0, to - from, across, colour)
+    }
+}
+
+// The whole meter: the scale, `long` points, and beyond its end the mark of clipping.
+priv fn draw_level(mut c: ui.canvas.Ctx, m: controls.LevelMeter, p: theme.Palette, long: f32, across: f32) {
+    // The part of the scale that is not lit. `line` is black in some themes, too close to the colours of
+    // the level.
+    let empty = mix(p.panel, p.quiet, 0.2)
+    let level = fraction(m.level)
+    let peak = fraction(m.peak)
+    // A block needs a point and the space after it.
+    let room = ((long + BLOCK_GAP) / (BLOCK_GAP + 1.0)).to_u64()
+    let blocks = std.num.min(std.num.min(m.segments, METER_SEGMENTS), room)
+    if blocks > 0 {
+        let each = (long + BLOCK_GAP) / blocks.to_f32()
+        for i in 0..blocks {
+            let from = i.to_f32() / blocks.to_f32()
+            let to = (i + 1).to_f32() / blocks.to_f32()
+            // Lit from the middle of the block on. The block of the held peak is lit too.
+            let lit = level >= (from + to) / 2.0 || (peak > from && peak <= to)
+            // The colour of its middle. The last block always shows the end of the scale, also with few blocks.
+            let tone = if i + 1 == blocks { 1.0 } else { (from + to) / 2.0 }
+            let at = each * i.to_f32()
+            stretch(mut c, m.vertical, long, across, at, at + std.f32.max(each - BLOCK_GAP, 1.0), if lit { ink(zone(tone, m, p)) } else { empty })
+        }
+    } else {
+        stretch(mut c, m.vertical, long, across, 0.0, long, empty)
+        let warn = fraction(m.warn_from)
+        let bad = std.f32.max(fraction(m.bad_from), warn)
+        stretch(mut c, m.vertical, long, across, 0.0, long * std.f32.min(level, warn), ink(p.ok))
+        stretch(mut c, m.vertical, long, across, long * warn, long * std.f32.min(level, bad), ink(p.warn))
+        stretch(mut c, m.vertical, long, across, long * bad, long * level, ink(p.bad))
+        if peak > 0.0 {
+            let end = std.f32.max(long * peak, PEAK_LONG)
+            stretch(mut c, m.vertical, long, across, end - PEAK_LONG, end, ink(zone(peak, m, p)))
+        }
+    }
+    let mark = if m.clipped { ink(p.bad) } else { empty }
+    if m.vertical {
+        fill(mut c, 0.0, 0.0, across, CLIP_LONG, mark)
+    } else {
+        fill(mut c, long + CLIP_GAP, 0.0, CLIP_LONG, across, mark)
+    }
+}
+
+/// The meter, `length` points long and `thickness` points wide. `label` is its name for screen readers
+/// and is not drawn.
+///
+/// The level is in the colour of success up to `LevelMeter.warn_from`, then in the colour of a warning,
+/// and from `LevelMeter.bad_from` on in the colour of a problem. It takes no input: an app that clears
+/// the clipping on a click puts `on_click` on it.
+pub fn level_meter<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    label: str,
+    m: controls.LevelMeter,
+    look: controls.Look,
+    length: f32,
+    thickness: f32,
+) {
+    let across = std.f32.max(thickness, 2.0)
+    let total = std.f32.max(length, CLIP_LONG * 4.0)
+    let long = total - CLIP_LONG - CLIP_GAP
+    let (wide, high) = if m.vertical { (across, total) } else { (total, across) }
+    let level = fraction(m.level)
+    let percent = std.f32.round(level * 100.0).to_u64()
+    let told = if m.shown.is_empty() { "$percent %" } else { m.shown.clone() }
+    let said = if m.clipped { "$told, ${m.clipped_word}" } else { told }
+    let round = std.f32.min(look.d.corners.small.to_f32(), across / 2.0)
+    let style = v.style(ui.Style { radius: round, clip_children: true })
+    v.col(key, ui.Box { w: .Fixed(wide), h: .Fixed(high), style }) { mut v =>
+        let p = look.p
+        v.canvas("level", ui.Size { w: wide, h: high }) { mut c, _t => draw_level(mut c, m, p, long, across) }
+    }
+    v.describe_label(label)
+    v.describe(0u8, said)
+    v.describe_range(level * 100.0, 0.0, 100.0)
+}
