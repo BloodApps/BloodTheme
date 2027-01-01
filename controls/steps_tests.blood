@@ -191,3 +191,21 @@ test "the steps are drawn where they take the mouse, and the bars line up under 
         assert ui.lint_layout(c.w, ui.LayoutLintConfig {}).is_empty()
     }
 }
+
+// The contrast of two colours of `ui`, which hold linear light.
+priv fn step_contrast(a: ui.Color, b: ui.Color) -> f32 {
+    let x = 0.2126 * a.r + 0.7152 * a.g + 0.0722 * a.b
+    let y = 0.2126 * b.r + 0.7152 * b.g + 0.0722 * b.b
+    (std.f32.max(x, y) + 0.05) / (std.f32.min(x, y) + 0.05)
+}
+
+test "in every theme a step that is on, and the ring on it, stand out" {
+    for t in theme.all() {
+        for p in [t.dark, t.light] {
+            for step in [0u64, 4] {
+                assert step_contrast(ink(p.accent_text), step_rest(p, step)) >= 3.0
+            }
+            assert contrast(step_ring(p, p.accent_text), p.accent_text) >= 3.0
+        }
+    }
+}

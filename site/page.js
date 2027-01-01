@@ -819,7 +819,7 @@ function faders() {
 function steps() {
   const box = document.getElementById("steps");
   const rows = [
-    { name: "Kick", colour: "var(--accent)", every: 4, at: 0 },
+    { name: "Kick", colour: "var(--accent-text)", every: 4, at: 0 },
     { name: "Snare", colour: "var(--warn)", every: 8, at: 4 },
     { name: "Hat", colour: "var(--ok)", every: 2, at: 0 },
   ].map((row) => ({ ...row, on: Array.from({ length: 64 }, (_, i) => i % row.every === row.at), level: Array(64).fill(1), cursor: 0 }));
@@ -829,7 +829,6 @@ function steps() {
     line.className = strip ? "stepstrip" : "steprow";
     line.tabIndex = 0;
     line.setAttribute("role", "slider");
-    line.setAttribute("aria-label", strip ? `Strength of ${row.name}` : row.name);
     line.style.setProperty("--step", row.colour);
     let last = null;
     let paint = false;
@@ -844,10 +843,11 @@ function steps() {
       });
       const i = row.cursor;
       const percent = strip && row.on[i] && row.level[i] < 1 ? `, ${Math.round(row.level[i] * 100)} %` : "";
+      line.setAttribute("aria-label", strip ? say(`Strength of ${row.name}`, `Stärke von ${row.name}`) : row.name);
       line.setAttribute("aria-valuemin", "1");
       line.setAttribute("aria-valuemax", String(count));
       line.setAttribute("aria-valuenow", String(i + 1));
-      line.setAttribute("aria-valuetext", `Step ${i + 1} of ${count}, ${row.on[i] ? "on" : "off"}${percent}`);
+      line.setAttribute("aria-valuetext", `${say("Step", "Schritt")} ${i + 1} ${say("of", "von")} ${count}, ${row.on[i] ? say("on", "an") : say("off", "aus")}${percent}`);
     };
     const place = (event) => {
       let at = 0;
@@ -877,6 +877,7 @@ function steps() {
       if (line.hasPointerCapture(event.pointerId) && last !== null) across(place(event), event);
     });
     line.addEventListener("keydown", (event) => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       const i = row.cursor;
       const moved = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: count - 1 }[event.key];
       const louder = strip ? { ArrowUp: 0.1, ArrowDown: -0.1, PageUp: 0.5, PageDown: -0.5 }[event.key] : undefined;
@@ -891,7 +892,12 @@ function steps() {
     return draw;
   };
   const drawn = [...rows.map((row) => make(row, false)), make(rows[0], true)];
-  const all = () => drawn.forEach((draw) => draw());
+  const all = () => {
+    box.style.setProperty("--count", count);
+    drawn.forEach((draw) => draw());
+  };
+  // The texts for screen readers follow the language of the page.
+  new MutationObserver(all).observe(root, { attributeFilter: ["lang"] });
   document.getElementById("stepcount").addEventListener("click", (event) => {
     const button = event.target.closest("button");
     if (!button) return;

@@ -25,7 +25,8 @@ pub struct Steps {
     pub on: Vec<bool>
     /// The strength of each step from 0 to 1. A step that has none here has full strength.
     pub levels: Vec<f32> = []
-    /// The colour of the row as `0xRRGGBB`. `.None` is the accent.
+    /// The colour of the row as `0xRRGGBB`. `.None` is the accent, in its shade for edges. A colour of
+    /// your own should stand out from `panel` and `raised` of every theme.
     pub color: Option<u32> = .None
     /// The step the keyboard is on, counted from 0. Set by `apply`.
     pub cursor: u64 = 0
@@ -169,6 +170,18 @@ fn StepPlaces.nearest(p: StepPlaces, x: f32, count: u64) -> u64 {
     at
 }
 
+// The ground of a step that is off. Every other group of four is a shade apart. `line` would not do:
+// in some themes it is as strong as the accent.
+fn step_rest(p: theme.Palette, step: u64) -> ui.Color {
+    if (step / 4) % 2 == 0 { ink(p.raised) } else { mix(p.panel, p.quiet, 0.12) }
+}
+
+// The ring that shows the step of the keyboard, on a ground of `under`: `text`, or `panel` where that
+// stands out more.
+fn step_ring(p: theme.Palette, under: u32) -> u32 {
+    if contrast(p.text, under) >= contrast(p.panel, under) { p.text } else { p.panel }
+}
+
 // A part without a look over the steps, which takes the mouse and the keyboard. Its ring shows that
 // the row has the keyboard.
 priv fn step_input_style<Msg>(mut v: ui.View<Msg>, look: controls.Look) -> ui.StyleId {
@@ -202,7 +215,7 @@ pub fn step_row<Msg: std.Clone>(
     let places = StepPlaces.of(count, width)
     let cursor = if count > 0 { std.num.min(steps.cursor, count - 1) } else { 0 }
     let radius = std.f32.min(look.d.corners.small.to_f32(), places.wide / 2.0)
-    let colour = steps.color.unwrap_or(look.p.accent)
+    let colour = steps.color.unwrap_or(look.p.accent_text)
     v.stack(key, ui.Box { w: .Fixed(width), h: .Fixed(high) }) { mut v =>
         if count == 0 {
             v.describe_label(label)
@@ -211,12 +224,10 @@ pub fn step_row<Msg: std.Clone>(
         let owner = v.scope_id().child("action")
         v.stack("steps", ui.Box { w: .Fixed(width), h: .Fixed(high) }) { mut v =>
             for i in 0..count {
-                // Every other group of four is a shade apart.
-                let rest = if (i / 4) % 2 == 0 { look.p.raised } else { look.p.line }
                 v.col("step$i", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: places.left(i), top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
                     v.describe_label(step_announcement(steps, words, i))
                     let style = v.style(ui.Style {
-                        bg: .Some(ink(if steps.on[i] { colour } else { rest }))
+                        bg: .Some(if steps.on[i] { ink(colour) } else { step_rest(look.p, i) })
                         radius
                         animate: !look.less_motion
                     })
@@ -232,7 +243,7 @@ pub fn step_row<Msg: std.Clone>(
                 bg: .Some(clear)
                 border_w: 2.0
                 border: .Some(clear)
-                pressed_border: .Some(ink(look.p.text))
+                pressed_border: .Some(ink(if steps.on[cursor] { step_ring(look.p, colour) } else { look.p.text }))
                 radius
                 focus_for: owner
             })
@@ -293,7 +304,7 @@ pub fn step_levels<Msg: std.Clone>(
     let cursor = if count > 0 { std.num.min(steps.cursor, count - 1) } else { 0 }
     let bar = std.f32.min(STEP_BAR, places.wide)
     let radius = std.f32.min(look.d.corners.small.to_f32(), bar / 2.0)
-    let colour = steps.color.unwrap_or(look.p.accent)
+    let colour = steps.color.unwrap_or(look.p.accent_text)
     v.stack(key, ui.Box { w: .Fixed(width), h: .Fixed(high) }) { mut v =>
         if count == 0 {
             v.describe_label(label)
@@ -322,7 +333,8 @@ pub fn step_levels<Msg: std.Clone>(
                 bg: .Some(clear)
                 border_w: 2.0
                 border: .Some(clear)
-                pressed_border: .Some(ink(look.p.text))
+                // Where the steps are narrow, the bar fills the place and the ring lies on it.
+                pressed_border: .Some(ink(if steps.on[cursor] && bar >= places.wide { step_ring(look.p, colour) } else { look.p.text }))
                 radius: std.f32.min(look.d.corners.small.to_f32(), places.wide / 2.0)
                 focus_for: owner
             })

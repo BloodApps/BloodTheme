@@ -327,7 +327,7 @@ controls.knob(mut v, "pan", s.pan, "Pan", "$at %", look, 34.0) { action => .Pan 
 s.pan.apply(action)
 ```
 
-A press switches a step and a drag does the same to every step it crosses; in the strip it draws the strengths. A row is one stop for the keyboard: Left, Right, Home and End move along it and Enter or Space switches the step; in the strip Up, Down, PageUp and PageDown change the strength. The app holds one `controls.Steps` per row, draws what it likes beside each row and passes the words for screen readers (`controls.StepWords`):
+A press switches a step and a drag does the same to every step it crosses; in the strip it draws the strengths. A row is one stop for the keyboard: Left, Right, Home and End move along it and Enter or Space switches the step; in the strip Up, Down, PageUp and PageDown change the strength. The app holds one `controls.Steps` per row, draws what it likes beside each row and passes the words for screen readers (`controls.StepWords`). An app that takes a row or the strip off the screen while it may be dragged gives it `.Release`, because the end of the drag then never arrives:
 
 ```blood
 controls.step_row(mut v, "kick", "Kick", s.kick, words, look, 640.0) { action => .Kick { action } }
