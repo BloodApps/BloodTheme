@@ -69,8 +69,6 @@ pub fn thinking<Msg>(
     let gap = look.d.space.s.to_f32()
     let high = look.d.control_height.to_f32()
     let text = font(look.strong, look.d.text_size.body, 1.3)
-    let small = font(look.text, look.d.text_size.small, 1.4)
-    let code = font(look.code, look.d.text_size.small, 1.4)
     let busy = false
     for s in steps { if s.state == .Active { busy = true } }
     let room = std.f32.max(width - (THINKING_SIGN + gap) * 2.0 - gap * 2.0, 1.0)
