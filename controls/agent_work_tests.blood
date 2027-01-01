@@ -13,6 +13,9 @@ priv struct Work {
     look: controls.Look = controls.Look.of(theme.find("vein"), false)
     width: f32 = 420.0
     open: bool = false
+    unfolded: bool = false
+    finished: bool = false
+    folded: bool = true
     detail: bool = false
     running: bool = false
     got: Vec<str> = []
@@ -28,7 +31,7 @@ priv fn draw_work(s: Work, mut v: ui.View<WorkMsg>) {
         ]
         controls.tool_chips(mut v, "tools", "4 tool calls, 2 messages", calls, s.open, controls.ToolWords {}, s.look, s.width) { move action => .Tools { action } }
         let tasks: Vec<controls.TaskRow> = [
-            controls.TaskRow { title: "Match the song numbers", detail: "12/12", state: .Done },
+            controls.TaskRow { title: "Match the song numbers", detail: "12/12", state: .Done, details: [controls.TaskDetail { label: "Matched titles and artists", meta: "12/12" }], open: s.unfolded },
             controls.TaskRow { title: "Read the three export files", detail: "3 files", state: .Running },
             controls.TaskRow { title: "Upload the cover", detail: "no network", state: .Failed },
             controls.TaskRow { title: "Write the note" },
@@ -38,7 +41,8 @@ priv fn draw_work(s: Work, mut v: ui.View<WorkMsg>) {
             controls.PlanStep { label: "Look for songs that are there twice", state: if s.running { .Done } else { .Waiting } },
             controls.PlanStep { label: "Move the older ones to the trash", state: if s.running { .Running } else { .Waiting } },
         ]
-        let plan = controls.TaskPlan { title: "Tidy the library", steps, state: if s.running { .Running } else { .Proposed } }
+        let state: controls.PlanState = if s.finished { .Done } else if s.running { .Running } else { .Proposed }
+        let plan = controls.TaskPlan { title: "Tidy the library", steps, state, elapsed_ms: if state == .Proposed { .None } else { .Some(72_000) }, folded: s.folded }
         controls.task_plan(mut v, "plan", plan, controls.PlanWords {}, s.look, s.width) { move action => .Plan { action } }
         let lines: Vec<controls.CodeLine> = [
             controls.CodeLine { text: "fn windows(slots: Vec<Slot>) -> Vec<Slot> {" },
@@ -59,7 +63,10 @@ priv fn on_work(mut s: Work, move msg: WorkMsg, move cmds: ui.Cmds<WorkMsg>) -> 
             }
         },
         .Task { action } => match action {
-            .Open { task } => s.got.push("task $task"),
+            .Open { task } => {
+                if task == 0 { s.unfolded = !s.unfolded }
+                s.got.push("task $task")
+            }
             .Retry { task } => s.got.push("retry $task"),
         },
         .Plan { action } => match action {
@@ -69,6 +76,7 @@ priv fn on_work(mut s: Work, move msg: WorkMsg, move cmds: ui.Cmds<WorkMsg>) -> 
             }
             .Reject => s.got.push("reject"),
             .Stop => s.got.push("stop"),
+            .Toggle => s.folded = !s.folded,
         },
         .CopyCode => s.got.push("copy"),
     }
@@ -123,6 +131,25 @@ test "a failed task can be tried again, and each row says its state" {
     assert s.got == ["retry 2"]
 }
 
+test "a task with details opens to show them" {
+    let s = Work {}
+    let c = open_work(mut s)
+    let line = work_root().child("tasks").child("task0").child("details").child("line0")
+    assert c.w.rect_of(line) is .None
+    c.press(mut s, controls.task_row_id(work_root(), "tasks", 0))
+    assert c.w.rect_of(line) is .Some(_)
+    assert s.got == ["task 0"]
+}
+
+test "a finished plan is folded until it is asked for" {
+    let s = Work { finished: true }
+    let c = open_work(mut s)
+    let step = work_root().child("plan").child("step0")
+    assert c.w.rect_of(step) is .None
+    c.press(mut s, controls.plan_button_id(work_root(), "plan", "toggle"))
+    assert c.w.rect_of(step) is .Some(_)
+}
+
 test "an approved plan can be stopped, and code can be copied" {
     let s = Work {}
     let c = open_work(mut s)
@@ -135,7 +162,7 @@ test "an approved plan can be stopped, and code can be copied" {
 test "in every theme, wide and on a phone, the work of an assistant stays inside and its texts fit" {
     for t in theme.all() {
         for width in [288.0f32, 560.0] {
-            let s = Work { look: controls.Look.of(t, false), open: true, detail: true, width }
+            let s = Work { look: controls.Look.of(t, false), open: true, detail: true, unfolded: true, running: width > 300.0, finished: width < 300.0, width }
             let c = open_work(mut s)
             let found = ui.lint_layout(c.w, ui.LayoutLintConfig {})
             assert found.is_empty()
