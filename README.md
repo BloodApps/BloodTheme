@@ -288,7 +288,7 @@ This works on Linux (Wayland and X11), Windows and macOS. On macOS the system ke
 
 ### Signs
 
-`controls.icon` draws the signs of the controls: play, pause, play again, download, link, a menu that opens, a chosen line, and the three sources `.Generated` (a spark), `.Sequencer` (a grid of steps) and `.File` (a sheet with a note).
+`controls.icon` draws the signs of the controls: play, pause, play again, download, link, a menu that opens, a chosen line, and the three sources `.Generated` (a spark), `.Sequencer` (a grid of steps) and `.File` (a sheet with a note). For folding and for the tracks of a timeline there are `.Right`, `.Drum`, `.Note`, `.Keys`, `.Microphone`, `.Wave`, `.Layers` and `.Curve`.
 
 ### Loading, thinking and answers
 
@@ -473,6 +473,46 @@ With the mouse, a press on empty ground draws a note, longer when pulled to the 
 With the keyboard on the grid, the arrows, Home, End, Page Up and Page Down move a cursor. Enter adds a note there or selects the one there, and with Shift selects besides the others. Ctrl or Cmd with A selects all, Escape drops that, Delete or Backspace removes. Alt with the arrows moves the selected notes, Shift with Left or Right makes them shorter or longer. Where nothing is selected, these act on the note at the cursor. On the strip, Left and Right go from note to note and Up, Down, Page Up, Page Down, Home and End set the strength of that note, and of all selected ones if it is one of them. Space is never taken, so it stays free for play and pause. A screen reader hears the row, the time as bar, beat and step, and the note there.
 
 Notes on a pitch without a row, such as when only the notes of a key are shown, are not drawn and no edit changes them.
+
+### Timeline
+
+Tracks in coloured groups that fold, with clips on them along a ruler with named sections and a playhead. The app keeps a `controls.Timeline`, hands it every action of the control and reads the tracks and clips from it. Only what is in sight is drawn, and clips too narrow to tell apart only once, so a large project stays quick.
+
+```blood
+s.timeline = controls.Timeline {
+    groups: [controls.TimelineGroup { id: 1, name: "Rhythm", icon: .Some(.Drum), colour: .Some(0xff6b78) }],
+    tracks: [controls.TimelineTrack { id: 1, name: "Kick", group: .Some(1) }],
+    clips: [controls.TimelineClip { id: 1, track: 1, start: 0, length: 64, name: "Verse beat" }],
+    length: 512, snap: 4, beat: 4, bar: 16,
+}
+controls.timeline(mut v, "arrange", s.timeline, controls.TimelineWords {}, look, width, 480.0) { action => .Arrange { action } }
+// and where the message arrives:
+s.timeline.apply(action)
+```
+
+| Part | What it does |
+|---|---|
+| `controls.Timeline` | the tracks, groups, clips and `sections`, and what is seen of them. `length`, `snap`, `beat` and `bar` count in ticks, `view_from`, `view_length` and `top` say what is shown, `playhead` where the play position is, `tool` what a press does |
+| `controls.TimelineTrack` | `id`, `name`, `group`, `icon`, `colour`, `muted`, `solo`, `level`, `peak`, `clipped`, and `lanes` that are `folded` away or not |
+| `controls.TimelineGroup` | `id`, `name`, `icon`, `colour` and whether it is `folded`. Its tracks follow each other in `tracks` |
+| `controls.TimelineClip` | `id`, `track`, `start`, `length`, `name`, `content`, `offset`, `fade_in`, `fade_out` and `selected` |
+| `controls.TimelineContent` | what is pictured in a clip: `.Empty`, `.Notes` from a `controls.TimelinePattern` of `controls.TimelineDash`, or `.Sound` from a `controls.TimelineSound` with its `controls.Peaks`. Clips can share both |
+| `controls.TimelineLane` | a `controls.ValueCurve` over time that folds out below its track |
+| `controls.TimelineSection` | a named part of the time, with `start` and `length` |
+| `controls.TimelineTool` | `.Select`, `.Cut` or `.Draw` |
+| `controls.TimelineAction` | what the user wants, for `Timeline.apply`. `.Open` asks the app to open a clip |
+| `controls.TimelineWords` | the words a screen reader hears, the letters on the two switches and the text without tracks, in English unless you set them |
+| `controls.timeline_slots` | where there is room beside the unfolded lanes, for controls of the app such as a fader or a list of effects |
+| `controls.TIMELINE_MIN_WIDTH`, `controls.TIMELINE_MIN_HEIGHT` | it is as wide and high as you say, from 320 by 240 points on |
+| `controls.TIMELINE_EDGE` | the points kept free left and right of the time shown, the same as `controls.CURVE_EDGE` |
+
+The colour of a track is `0xRRGGBB`; without one it is that of its group, and else the accent of the theme. The toolbar, such as the choice of the tool and of the grid, is the app's: set `tool` and `snap`.
+
+With the mouse, a press selects a clip, with Shift besides the others, and pulling it moves the selected clips in time and to other tracks. Pulling at an end trims, and pulling a dot in a top corner sets how long the clip fades. With `.Cut` a press splits a clip, with `.Draw` a press on empty ground makes one, longer when pulled. A double click opens a clip. A press or pull on the ruler moves the playhead. The wheel scrolls the rows, with Shift along the time, and with Ctrl or Cmd it zooms.
+
+With the keyboard on the tracks, the arrows, Home, End, Page Up and Page Down move a cursor. Enter does there what the tool does, with Shift it selects besides the others, with Ctrl or Cmd it opens the clip. Ctrl or Cmd with A selects all, Escape drops that, Delete or Backspace removes. Alt with the arrows moves the selected clips, Shift with Left or Right moves their end, Alt and Shift their start. Ctrl or Cmd with Left or Right sets the fade in, with Shift besides that the fade out. Plus and minus zoom. Where nothing is selected, these act on the clip at the cursor. On the ruler, Left and Right move the playhead by a beat, Page Up and Page Down by a section, Home and End to the start and the end. Space is never taken, so it stays free for play and pause. A screen reader hears the track, the time as bar, beat and step, and the clip there.
+
+Nothing the user does changes clips of tracks that are not in sight, such as those of a folded group.
 
 ## With Blood's window library
 

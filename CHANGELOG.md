@@ -24,6 +24,7 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 - `controls.value_curve`: a value over time as a curve through points that are added, moved and removed with the mouse and the keyboard, following a zoomed and scrolled view.
 - `controls.waveform`: a sound drawn as a waveform, with a selection, numbered cut marks and fade handles at both ends, for the mouse, the keyboard and screen readers, and `controls.Peaks`, which keeps long sounds quick to draw.
 - `controls.piano_roll`: notes on a grid of pitches and time that are drawn, selected, moved, stretched and removed with the mouse or the keyboard, with a strip below for the strength of each note. `controls.PianoRoll` holds the notes, and many of them stay quick to draw.
+- `controls.timeline`: tracks in foldable, coloured groups with clips that are placed, moved, trimmed, faded and cut along a ruler with named sections and a playhead, with lanes for values over time, for the mouse, the keyboard and screen readers. `controls.Timeline` holds the tracks and clips, and large projects stay quick to draw. `controls.icon` has new signs for it.
 
 ### Changed
 
