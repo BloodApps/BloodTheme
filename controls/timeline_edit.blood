@@ -138,6 +138,8 @@ pub struct TimelineSpot {
     /// The `id` of the clip there.
     pub clip: Option<u32> = .None
     pub part: controls.TimelinePart = .Body
+    /// Whether it is on a lane below the track, where nothing is drawn.
+    pub lane: bool = false
 }
 
 /// How much room the rows have and how high each kind is, in points.
@@ -293,14 +295,26 @@ pub fn Timeline.apply(mut t: controls.Timeline, action: controls.TimelineAction)
         .Wheel { rows, ticks, room } => timeline_wheel(mut t, rows, ticks, room),
         .Zoom { factor, at } => timeline_zoom(mut t, factor, at),
         .Cursor { tracks, steps, room } => timeline_step_cursor(mut t, tracks, steps, room),
-        .Enter => timeline_enter(mut t),
+        .Enter => {
+            timeline_let_go(mut t)
+            timeline_enter(mut t)
+        }
         .Toggle => {
             timeline_show_cursor(mut t)
             if timeline_under_cursor(t) is .Some(i) { t.clips[i].selected = !t.clips[i].selected }
         }
-        .Move { tracks, steps, room } => timeline_move_keys(mut t, tracks, steps, room),
-        .Trim { start, end } => timeline_trim_keys(mut t, start, end),
-        .Fade { fade_in, fade_out } => timeline_fade_keys(mut t, fade_in, fade_out),
+        .Move { tracks, steps, room } => {
+            timeline_let_go(mut t)
+            timeline_move_keys(mut t, tracks, steps, room)
+        }
+        .Trim { start, end } => {
+            timeline_let_go(mut t)
+            timeline_trim_keys(mut t, start, end)
+        }
+        .Fade { fade_in, fade_out } => {
+            timeline_let_go(mut t)
+            timeline_fade_keys(mut t, fade_in, fade_out)
+        }
         .Remove => {
             let gone = timeline_targets(t)
             timeline_remove(mut t, gone)
@@ -325,6 +339,11 @@ pub fn Timeline.apply(mut t: controls.Timeline, action: controls.TimelineAction)
             }
         }
     }
+}
+
+// What the mouse holds is let go before a key edits clips: it would go on from what they were at the press.
+priv fn timeline_let_go(mut t: controls.Timeline) {
+    if !(t.drag is .Some(.Scrub)) { t.drag = .None }
 }
 
 // What the rows are.
@@ -449,6 +468,12 @@ fn timeline_colour(t: controls.Timeline, i: u64) -> Option<u32> {
 
 // The time.
 
+/// Where something that starts at `start` and is `length` long ends, at the highest time there is at most.
+fn timeline_end(start: u64, length: u64) -> u64 { if length > std.u64.MAX - start { std.u64.MAX } else { start + length } }
+
+// A time to count with, which leaves room to add another one.
+priv fn timeline_signed(tick: u64) -> i64 { std.num.min(tick, 4_611_686_018_427_387_903).to_i64() }
+
 /// Ticks from one line of the grid to the next.
 fn timeline_step(t: controls.Timeline) -> u64 { std.num.max(t.snap, 1) }
 
@@ -479,15 +504,15 @@ priv fn timeline_round(t: controls.Timeline, tick: i64) -> i64 {
 priv fn timeline_last_cell(t: controls.Timeline) -> u64 { timeline_floor(t, std.num.max(t.length, 1) - 1) }
 
 priv fn timeline_ticks(t: controls.Timeline, steps: i64) -> i64 {
-    // Bounded, so that a long way does not overflow.
-    let most = t.length.to_i64()
-    std.num.max(std.num.min(steps, most), 0 - most) * timeline_step(t).to_i64()
+    // Bounded to the steps there are before the multiplication, so that a long way does not overflow.
+    let most = timeline_signed(t.length / timeline_step(t) + 1)
+    std.num.max(std.num.min(steps, most), 0 - most) * timeline_signed(timeline_step(t))
 }
 
 // `at` moved by `by`, which stays in `0..=most`.
 priv fn timeline_shift(at: u64, by: i64, most: u64) -> u64 {
-    let to = at.to_i64() + by
-    if to <= 0 { 0 } else { std.num.min(to.to_u64(), most) }
+    if by >= 0 { return std.num.min(timeline_end(at, by.to_u64()), most) }
+    std.num.min(timeline_less(at, (0 - by).to_u64()), most)
 }
 
 priv fn timeline_less(a: u64, b: u64) -> u64 { if a > b { a - b } else { 0 } }
@@ -517,7 +542,7 @@ fn timeline_under_cursor(t: controls.Timeline) -> Option<u64> {
     let tick = t.cursor.tick
     let found: Option<u64> = .None
     for i in 0..t.clips.len() {
-        if t.clips[i].track != track || tick < t.clips[i].start || tick >= t.clips[i].start + t.clips[i].length { continue }
+        if t.clips[i].track != track || tick < t.clips[i].start || tick >= timeline_end(t.clips[i].start, t.clips[i].length) { continue }
         if found is .Some(before) && t.clips[before].selected && !t.clips[i].selected { continue }
         found = .Some(i)
     }
@@ -563,12 +588,61 @@ priv fn timeline_follow(mut t: controls.Timeline, room: controls.TimelineRoom) {
     }
 }
 
+// Where Up, Down, Page Up and Page Down take the cursor from the track in place `here` of those in sight,
+// `by` of them further. No row is passed over: a group or a lane has no place for the cursor, and one that
+// never comes into sight is out of the Tab key's reach. Where rows lie between what is in sight and the next
+// track, or there is no track further on, the rows scroll on instead, a page at most, and the answer is
+// `None`.
+priv fn timeline_climb(mut t: controls.Timeline, here: u64, by: i64, room: controls.TimelineRoom) -> Option<u64> {
+    let rows = timeline_rows(t)
+    // The rows of the tracks, in the order of the places.
+    let places: Vec<u64> = []
+    for i in 0..rows.len() { if rows[i].kind is .Track { places.push(i) } }
+    let most = timeline_most_top(rows, room)
+    let top = std.num.min(t.top, most)
+    // The first row below those in sight.
+    let below = top + timeline_fit(rows, top, room)
+    let want = timeline_shift(here, by, timeline_less(places.len(), 1))
+    // Of several tracks it takes no more than keep every row on the way in sight.
+    let to = want
+    if by > 0 {
+        let next = if here + 1 < places.len() { places[here + 1] } else { rows.len() }
+        if want == here || next > below {
+            t.top = std.num.min(timeline_shift(top, by, below), most)
+            return .None
+        }
+        while to > here + 1 && timeline_span(rows, below, places[to] + 1, room) > room.high { to -= 1 }
+    } else {
+        if want == here || top > places[here - 1] + 1 {
+            let up = timeline_shift(top, by, top)
+            while up + 1 < top && timeline_span(rows, up, top, room) > room.high { up += 1 }
+            t.top = up
+            return .None
+        }
+        while to + 1 < here && timeline_span(rows, places[to], top, room) > room.high { to += 1 }
+    }
+    .Some(to)
+}
+
+// How high the rows from `from` up to, not with, `to` are together. 0 where there are none.
+priv fn timeline_span(rows: Vec<controls.TimelineRow>, from: u64, to: u64, room: controls.TimelineRoom) -> f32 {
+    let high: f32 = 0.0
+    for i in from..to { high += timeline_high(rows[i].kind, room) }
+    high
+}
+
 priv fn timeline_step_cursor(mut t: controls.Timeline, tracks: i64, steps: i64, room: controls.TimelineRoom) {
     if t.length == 0 { return }
     timeline_show_cursor(mut t)
     let open = timeline_open(t)
+    let here = if open.is_empty() { 0 } else { timeline_cursor_row(t, open) }
+    let row = if tracks == 0 {
+        here
+    } else {
+        let .Some(to) = timeline_climb(mut t, here, tracks, room) else { return }
+        to
+    }
     if open.is_empty() { return }
-    let row = timeline_shift(timeline_cursor_row(t, open), tracks, open.len() - 1)
     t.cursor.track = t.tracks[open[row]].id
     t.cursor.tick = timeline_shift(t.cursor.tick, timeline_ticks(t, steps), timeline_last_cell(t))
     timeline_follow(mut t, room)
@@ -598,7 +672,21 @@ priv fn timeline_select_only(mut t: controls.Timeline, only: u64) {
 priv fn timeline_next_id(t: controls.Timeline) -> u32 {
     let most: u32 = 0
     for c in t.clips { most = std.num.max(most, c.id) }
-    most + 1
+    if most < std.u32.MAX { return most + 1 }
+    // The highest number is taken: the lowest free one.
+    let taken = timeline_index(t)
+    let id: u32 = 1
+    while taken.lookup(id) is .Some(_) { id += 1 }
+    id
+}
+
+// Where each clip stands in `clips`, by its number. An edit of many clips looks them up here, not one by one.
+priv fn timeline_index(t: controls.Timeline) -> Map<u32, u64> {
+    let places: Map<u32, u64> = Map.new<u32, u64>()
+    for i in 0..t.clips.len() {
+        if places.lookup(t.clips[i].id) is .None { places.insert(t.clips[i].id, i) }
+    }
+    places
 }
 
 // A new clip on `track` from `start` on, selected alone. It ends where the timeline does at the latest.
@@ -614,7 +702,7 @@ priv fn timeline_add(mut t: controls.Timeline, track: u32, start: u64) -> u32 {
 priv fn timeline_cut(mut t: controls.Timeline, i: u64, tick: u64) {
     let at = timeline_round(t, tick.to_i64()).to_u64()
     let (start, long) = (t.clips[i].start, t.clips[i].length)
-    if at <= start || at >= start + long { return }
+    if at <= start || at >= timeline_end(start, long) { return }
     let left = at - start
     let c = t.clips[i].clone()
     let right = controls.TimelineClip {
@@ -671,7 +759,7 @@ priv fn timeline_origin(t: controls.Timeline, open: Vec<u64>, i: u64) -> control
 priv fn timeline_trim(mut t: controls.Timeline, i: u64, was: controls.TimelineOrigin, by_start: i64, by_end: i64) {
     let content = t.clips[i].content
     let sound = timeline_sound_length(t, content)
-    let (start, long) = (was.start.to_i64(), was.length.to_i64())
+    let (start, long) = (timeline_signed(was.start), timeline_signed(was.length))
     // No clip gets shorter than a step, or than it already is.
     let least = std.num.min(long, timeline_step(t).to_i64())
     let from = 0 - start
@@ -702,7 +790,7 @@ priv fn timeline_trim_keys(mut t: controls.Timeline, start: i64, end: i64) {
     if under is .Some(i) && t.cursor.shown {
         let (from, long) = (t.clips[i].start, t.clips[i].length)
         if t.cursor.tick < from { t.cursor.tick = from }
-        if t.cursor.tick >= from + long { t.cursor.tick = std.num.max(timeline_floor(t, from + long - 1), from) }
+        if t.cursor.tick >= timeline_end(from, long) { t.cursor.tick = std.num.max(timeline_floor(t, timeline_end(from, long) - 1), from) }
     }
 }
 
@@ -716,15 +804,16 @@ priv fn timeline_fade_keys(mut t: controls.Timeline, fade_in: i64, fade_out: i64
 }
 
 // Moves the clips of `origins` together from where they were, by `rows` tracks and `ticks`, no further than
-// the tracks and the time go, and says by how many.
-priv fn timeline_move(mut t: controls.Timeline, origins: Vec<controls.TimelineOrigin>, rows: i64, ticks: i64) -> (i64, i64) {
+// the tracks and the time go, and says by how many. `taken` is where the clip started that the mouse holds,
+// which stays on a line of the grid.
+priv fn timeline_move(mut t: controls.Timeline, origins: Vec<controls.TimelineOrigin>, rows: i64, ticks: i64, taken: Option<u64> = .None) -> (i64, i64) {
     if origins.is_empty() { return (0, 0) }
     let open = timeline_open(t)
     let (up, down) = (open.len().to_i64(), open.len().to_i64())
     let (left, right) = (t.length.to_i64(), t.length.to_i64())
     for o in origins {
         left = std.num.min(left, o.start.to_i64())
-        right = std.num.min(right, timeline_less(t.length, o.start + o.length).to_i64())
+        right = std.num.min(right, timeline_less(t.length, timeline_end(o.start, o.length)).to_i64())
         if o.row is .Some(row) {
             up = std.num.min(up, row.to_i64())
             down = std.num.min(down, open.len().to_i64() - 1 - row.to_i64())
@@ -733,9 +822,28 @@ priv fn timeline_move(mut t: controls.Timeline, origins: Vec<controls.TimelineOr
     let dr = timeline_within(rows, 0 - up, std.num.max(down, 0 - up))
     // A move that an edge cuts short is still one of whole steps.
     let step = timeline_step(t).to_i64()
-    let dt = if ticks > right { right / step * step } else if ticks < 0 - left { 0 - left / step * step } else { ticks }
+    // With the mouse it is the last line of the grid before the edge, which for a clip that did not start on
+    // one is not a whole number of steps away.
+    let dt = if ticks > right {
+        if taken is .Some(start) {
+            let from = timeline_signed(start)
+            std.num.max((from + right) / step * step - from, 0)
+        } else {
+            right / step * step
+        }
+    } else if ticks < 0 - left {
+        if taken is .Some(start) {
+            let from = timeline_signed(start)
+            std.num.min((from - left + step - 1) / step * step - from, 0)
+        } else {
+            0 - left / step * step
+        }
+    } else {
+        ticks
+    }
+    let places = timeline_index(t)
     for o in origins {
-        let .Some(i) = timeline_clip_at(t, o.id) else { continue }
+        let .Some(i) = places.lookup(o.id) else { continue }
         t.clips[i].start = (o.start.to_i64() + dt).to_u64()
         if o.row is .Some(row) {
             let to = row.to_i64() + dr
@@ -800,7 +908,7 @@ priv fn timeline_pressed(mut t: controls.Timeline, at: controls.TimelineSpot, sh
         })
         return
     }
-    if t.tool is .Draw && at.track is .Some(track) && timeline_row_of(t, open, track) is .Some(_) {
+    if t.tool is .Draw && !at.lane && at.track is .Some(track) && timeline_row_of(t, open, track) is .Some(_) {
         let cell = timeline_floor(t, tick)
         let clip = timeline_add(mut t, track, cell)
         t.drag = .Some(.Draw { clip, cell, moved: false })
@@ -840,14 +948,10 @@ priv fn timeline_dragged(mut t: controls.Timeline, at: controls.TimelineSpot) {
                 rows
             }
             if !moved && steady && to_rows == 0 { return }
-            let dt = if steady {
-                0
-            } else {
-                let start: i64 = 0
-                for o in origins { if o.id == clip { start = o.start.to_i64() } }
-                timeline_round(t, start + raw) - start
-            }
-            let _ = timeline_move(mut t, origins, to_rows, dt)
+            let start: u64 = 0
+            for o in origins { if o.id == clip { start = o.start } }
+            let dt = if steady { 0 } else { timeline_round(t, timeline_signed(start) + raw) - timeline_signed(start) }
+            let _ = timeline_move(mut t, origins, to_rows, dt, .Some(start))
             t.drag = .Some(.Move { clip, tick, row, rows: to_rows, moved: true, alone, origins: origins.clone() })
         }
         .Some(.Trim { clip, tick, start, moved, alone, origins }) => {
@@ -858,11 +962,12 @@ priv fn timeline_dragged(mut t: controls.Timeline, at: controls.TimelineSpot) {
                 0
             } else {
                 let edge: i64 = 0
-                for o in origins { if o.id == clip { edge = (if start { o.start } else { o.start + o.length }).to_i64() } }
+                for o in origins { if o.id == clip { edge = timeline_signed(if start { o.start } else { timeline_end(o.start, o.length) }) } }
                 timeline_round(t, edge + raw) - edge
             }
+            let places = timeline_index(t)
             for o in origins {
-                let .Some(i) = timeline_clip_at(t, o.id) else { continue }
+                let .Some(i) = places.lookup(o.id) else { continue }
                 timeline_trim(mut t, i, o, if start { d } else { 0 }, if start { 0 } else { d })
             }
             t.drag = .Some(.Trim { clip, tick, start, moved: true, alone, origins: origins.clone() })

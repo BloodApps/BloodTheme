@@ -229,7 +229,9 @@ priv fn timeline_lanes_high(lines: Vec<controls.TimelineLine>, first: u64) -> f3
 /// Cmd it zooms.
 ///
 /// With the keyboard on the tracks, the arrows move a cursor, Home and End go to the start and the end,
-/// Page Up and Page Down further up and down. Enter does what the tool does there, with Shift it adds the
+/// Page Up and Page Down further up and down. Where groups or lanes lie between what is in sight and the
+/// next track, or there is no track further on, these first scroll the rows on, so that every row comes
+/// into sight and within reach of the Tab key. Enter does what the tool does there, with Shift it adds the
 /// clip to the selection or drops it, with Ctrl or Cmd it opens the clip. Ctrl or Cmd with A selects all,
 /// Escape drops that, Delete or Backspace removes. Alt with the arrows moves the selected clips, Shift
 /// with Left or Right moves their end, Alt and Shift their start. Ctrl or Cmd with Left or Right moves the
@@ -309,7 +311,7 @@ fn timeline_fill<Msg>(mut v: ui.View<Msg>, x: f32, y: f32, wide: f32, high: f32,
 priv fn timeline_ruler_said(t: controls.Timeline, at: u64) -> str {
     let said = timeline_time(t, at)
     for s in t.sections {
-        if at >= s.start && at < s.start + s.length { return "$said, ${s.name}" }
+        if at >= s.start && at < timeline_end(s.start, s.length) { return "$said, ${s.name}" }
     }
     said
 }
@@ -329,7 +331,7 @@ priv fn timeline_jump(t: controls.Timeline, at: u64, forward: bool) -> u64 {
 }
 
 // What the mouse on the ruler says. `None` leaves the event to the page around the timeline.
-priv fn timeline_ruler_mouse(
+fn timeline_ruler_mouse(
     t: controls.Timeline,
     p: controls.TimelinePlaces,
     room: controls.TimelineRoom,
@@ -342,7 +344,7 @@ priv fn timeline_ruler_mouse(
     match e.kind {
         .Down { button, .. } => if button is .Left { .Some(.Scrub { tick }) } else { .None },
         .Move => if held { .Some(.Scrub { tick }) } else { .None },
-        .Up { .. } => .Some(.Release),
+        .Up { button } => if button is .Left { .Some(.Release) } else { .None },
         .Cancel => .Some(.Release),
         .Wheel { .. } => timeline_wheel_said(t, p, room, e),
         _ => .None,
@@ -355,14 +357,15 @@ fn timeline_numbers(t: controls.Timeline, p: controls.TimelinePlaces) -> Vec<(u6
     let unit = if t.bar > 0 { t.bar } else if t.beat > 0 { t.beat } else { timeline_step(t) }
     let each = p.wide / p.span.to_f32() * unit.to_f32()
     let every: u64 = 1
-    while every.to_f32() * each < TIMELINE_NUMBER_ROOM && every < 1_000_000_000 { every *= 2 }
+    while every.to_f32() * each < TIMELINE_NUMBER_ROOM && every < 4_000_000_000_000_000_000 { every *= 2 }
     let out: Vec<(u64, f32)> = []
     let n = p.from / unit / every * every
-    while n * unit < p.length {
+    while p.length > 0 && n <= (p.length - 1) / unit {
         let x = timeline_x(p, n * unit)
         // One at the right edge would be cut off.
         if x > p.field - TIMELINE_NUMBER_ROOM + 4.0 { break }
         if x >= 0.0 { out.push((n + 1, x)) }
+        if every > std.u64.MAX - n - 1 { break }
         n += every
     }
     out
@@ -390,7 +393,7 @@ priv fn timeline_ruler<Msg: std.Clone>(
         v.col("marks", ui.Box { w: .Fixed(wide), h: .Fixed(high), style: clip }) { mut v =>
             for s in t.sections {
                 let from = std.f32.max(timeline_x(places, s.start), 0.0)
-                let to = std.f32.min(timeline_x(places, s.start + s.length), wide)
+                let to = std.f32.min(timeline_x(places, timeline_end(s.start, s.length)), wide)
                 if to - from > 5.0 { timeline_fill(mut v, from, 2.0, to - from - 3.0, sections - 3.0, p.raised, radius) }
             }
             for (number, x) in timeline_numbers(t, places) {
@@ -402,7 +405,7 @@ priv fn timeline_ruler<Msg: std.Clone>(
         for i in 0..t.sections.len() {
             let s = t.sections[i]
             let from = std.f32.max(timeline_x(places, s.start), 0.0)
-            let to = std.f32.min(timeline_x(places, s.start + s.length), wide)
+            let to = std.f32.min(timeline_x(places, timeline_end(s.start, s.length)), wide)
             if to - from < 28.0 { continue }
             v.col_at("section", i, timeline_put(from + 8.0, 2.0)) { mut v =>
                 write_cut(mut v, "name", s.name, small, p.text, to - from - 16.0)

@@ -1005,6 +1005,8 @@ function timelineDemo() {
   const cursor = { track: tracks[0], step: 0, shown: false };
   const within = (v, low, high) => Math.min(Math.max(v, low), high);
   const shown = () => tracks.filter((t) => !t.group.folded);
+  // The track the keyboard is on: its own, or the first in sight where its own is folded away.
+  const tracked = () => (shown().includes(cursor.track) ? cursor.track : shown()[0]);
   const rows = () => groups.flatMap((group) => [{ kind: "group", group }, ...(group.folded ? [] : tracks.filter((t) => t.group === group).flatMap((track) => [{ kind: "track", group, track }, ...(track.folded ? [] : track.lanes.map((lane) => ({ kind: "lane", group, track, lane })))]))]);
   // The rows in sight with where they are.
   let lines = [];
@@ -1078,7 +1080,7 @@ function timelineDemo() {
   const clipAt = (track, step) => clips.find((c) => c.track === track && step >= c.start && step < c.start + c.length);
   const targets = () => {
     const picked = clips.filter((c) => c.on && !c.track.group.folded);
-    const here = clipAt(cursor.track, cursor.step);
+    const here = clipAt(tracked(), cursor.step);
     return picked.length ? picked : here ? [here] : [];
   };
   const cut = (clip, step) => {
@@ -1146,13 +1148,13 @@ function timelineDemo() {
     if (here.track) Object.assign(cursor, { track: here.track, step: Math.floor(here.step), shown: false });
     if (!here.clip) {
       if (!event.shiftKey) only();
-      if (here.track && tool() === "draw") held = { draw: add(here.track, here.step, BAR) };
+      if (here.track && tool() === "draw") held = { draw: add(here.track, here.step, BAR), cell: Math.floor(here.step) };
     } else if (tool() === "cut") cut(here.clip, here.step);
     else if (event.shiftKey && here.clip.on) here.clip.on = false;
     else {
       if (!event.shiftKey && !here.clip.on) only(here.clip);
       here.clip.on = true;
-      const origins = clips.filter((c) => c.on).map((clip) => ({ clip, track: clip.track, start: clip.start, length: clip.length, fadeIn: clip.fadeIn, fadeOut: clip.fadeOut }));
+      const origins = clips.filter((c) => c.on && !c.track.group.folded).map((clip) => ({ clip, track: clip.track, start: clip.start, length: clip.length, fadeIn: clip.fadeIn, fadeOut: clip.fadeOut }));
       held = { part: here.part, clip: here.clip, step: here.step, row: shown().indexOf(here.track), origins, alone: !event.shiftKey };
     }
     render();
@@ -1166,7 +1168,11 @@ function timelineDemo() {
       const [low, high] = [points[held.index - 1]?.[0] + 1 || 0, points[held.index + 1]?.[0] - 1 || LONG];
       points[held.index] = [within(Math.round(step), low, high), within(Math.round((1 - (py - held.line.y - 10) / (held.line.h - 20)) * 100), 0, 100)];
     } else if (held.draw) {
-      held.draw.length = within(Math.ceil(step) - held.draw.start, 1, LONG - held.draw.start);
+      // A press that only shakes keeps the bar it made.
+      const here = Math.floor(Math.min(step, LONG - 1));
+      if (!held.moved && here === held.cell) return;
+      held.moved = true;
+      held.draw.length = within(here + 1 - held.draw.start, 1, LONG - held.draw.start);
     } else {
       const by = Math.round(step - held.step);
       const line = lines.find((l) => py >= l.y && py < l.y + l.h);
@@ -1206,7 +1212,7 @@ function timelineDemo() {
     const way = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] }[event.key];
     const list = shown();
     if (!list.length) return;
-    const here = clipAt(cursor.track, cursor.step);
+    const here = clipAt(tracked(), cursor.step);
     const picked = targets().map((clip) => ({ clip, track: clip.track, start: clip.start, length: clip.length, fadeIn: clip.fadeIn, fadeOut: clip.fadeOut }));
     if (way && way[1] && (event.ctrlKey || event.metaKey)) {
       for (const { clip } of picked) {
@@ -1218,7 +1224,7 @@ function timelineDemo() {
       move(picked, ...way);
       if (picked.length) Object.assign(cursor, { track: picked[0].clip.track, step: within(cursor.step + picked[0].clip.start - picked[0].start, 0, LONG - 1) });
     } else if (way) {
-      cursor.track = list[within(list.indexOf(cursor.track) + way[0], 0, list.length - 1)];
+      cursor.track = list[within(list.indexOf(tracked()) + way[0], 0, list.length - 1)];
       cursor.step = within(cursor.step + way[1], 0, LONG - 1);
     } else if (event.key === "Home") cursor.step = 0;
     else if (event.key === "End") cursor.step = LONG - 1;
@@ -1228,7 +1234,7 @@ function timelineDemo() {
       if (event.shiftKey) { if (here) here.on = !here.on; }
       else if (tool() === "cut") { if (here) cut(here, cursor.step); }
       else if (here) only(here);
-      else if (tool() === "draw") add(cursor.track, cursor.step, BAR);
+      else if (tool() === "draw") add(tracked(), cursor.step, BAR);
     } else if (event.key === "Delete" || event.key === "Backspace") picked.forEach(({ clip }) => clips.splice(clips.indexOf(clip), 1));
     else if (event.key === "Escape" && clips.some((c) => c.on)) only();
     else if (event.key.toLowerCase() === "a" && (event.ctrlKey || event.metaKey)) clips.forEach((c) => { c.on = !c.track.group.folded; });
@@ -1448,9 +1454,10 @@ function timelineDemo() {
         c.stroke();
       }
     }
-    const here = clipAt(cursor.track, cursor.step);
-    if (cursor.shown && !cursor.track.group.folded) {
-      const line = lines.find((l) => l.kind === "track" && l.track === cursor.track);
+    const on = tracked();
+    const here = clipAt(on, cursor.step);
+    if (cursor.shown && on) {
+      const line = lines.find((l) => l.kind === "track" && l.track === on);
       const [start, long] = here ? [here.start, here.length] : [cursor.step, 1];
       c.lineWidth = 2;
       c.strokeStyle = p.text;
@@ -1494,8 +1501,7 @@ function timelineDemo() {
     }
 
     const count = clips.filter((c) => c.on).length;
-    const tracked = shown().includes(cursor.track) ? cursor.track : shown()[0];
-    const said = !tracked ? w.empty : [name(tracked.name), time(cursor.step),
+    const said = !on ? w.empty : [name(on.name), time(cursor.step),
       here ? `${name(here.name)}, ${time(here.start)} ${w.to} ${time(here.start + here.length)}` : w.empty,
       here?.fadeIn > 0 && `${w.fadeIn} ${here.fadeIn}`, here?.fadeOut > 0 && `${w.fadeOut} ${here.fadeOut}`,
       here?.on && w.selected, count > (here?.on ? 1 : 0) && `${count} ${w.selected}`].filter(Boolean).join(", ");

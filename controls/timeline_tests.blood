@@ -978,3 +978,221 @@ test "on screen every stop of the keyboard has a name, and the ring closes" {
     // tracks, the curve of one lane and its point.
     assert heard.len() == 16
 }
+
+priv fn tl_groups_below(mut t: controls.Timeline) {
+    for i in 0..12u32 { t.groups.push(controls.TimelineGroup { id: 100 + i, name: "Extra $i", folded: true }) }
+}
+
+test "on screen the arrows scroll on to the groups below the last track" {
+    let s = TlDesk { t: tl_song(), high: 240.0 }
+    tl_groups_below(mut s.t)
+    let c = tl_show(s)
+    let _ = c.reach(mut s, "Timeline")
+    for _i in 0..30u64 { c.key(mut s, .Down) }
+    let _ = c.reach(mut s, "Extra 11")
+    let _ = c.reach(mut s, "Timeline")
+    for _i in 0..30u64 { c.key(mut s, .Up) }
+    assert s.t.top == 0
+}
+
+test "on screen Page Down and Page Up scroll the rows where no track is open" {
+    let s = TlDesk { t: tl_song(), high: 240.0 }
+    s.t.tracks.truncate(3)
+    s.t.groups[0].folded = true
+    s.t.groups[1].folded = true
+    tl_groups_below(mut s.t)
+    let c = tl_show(s)
+    let _ = c.reach(mut s, "Timeline")
+    for _i in 0..6u64 { c.key(mut s, .PageDown) }
+    let _ = c.reach(mut s, "Extra 11")
+    let _ = c.reach(mut s, "Timeline")
+    for _i in 0..6u64 { c.key(mut s, .PageUp) }
+    assert s.t.top == 0
+}
+
+test "on screen the arrows scroll on to the lanes below the last track" {
+    let s = TlDesk { t: tl_song(), high: 240.0 }
+    s.t.tracks[3].lanes = [
+        controls.TimelineLane { id: 1, curve: controls.ValueCurve { label: "Pan" } },
+        controls.TimelineLane { id: 2, curve: controls.ValueCurve { label: "Tone" } },
+    ]
+    s.t.tracks[3].folded = false
+    let c = tl_show(s)
+    let _ = c.reach(mut s, "Timeline")
+    for _i in 0..12u64 { c.key(mut s, .Down) }
+    let _ = c.reach(mut s, "Pan")
+    let _ = c.reach(mut s, "Tone")
+}
+
+test "the cursor reaches the ends of a very long timeline with a wide grid" {
+    let t = tl_song()
+    t.length = 4_000_000_000_000_000_000
+    t.snap = 1000
+    let far = t.length.to_i64()
+    t.apply(.Cursor { tracks: 0, steps: far, room: tl_room() })
+    assert t.cursor.tick == t.length - 1000
+    t.apply(.Cursor { tracks: 0, steps: 0 - far, room: tl_room() })
+    assert t.cursor.tick == 0
+}
+
+test "the draw tool starts no clip beside a lane" {
+    let t = tl_song()
+    t.tool = .Draw
+    t.tracks[1].folded = false
+    let places = timeline_places(t, 664.0)
+    // The edge left of Snare's lane, below the group and two tracks.
+    let at = timeline_hit(t, places, timeline_lines(t, tl_room()), 4.0, 26.0 + 88.0 + 30.0)
+    t.apply(.Press { at, shift: false })
+    assert t.clips.len() == 3 && t.drag is .None
+}
+
+test "a clip with the highest number leaves a free one for the next" {
+    let t = tl_song()
+    t.clips[0].id = std.u32.MAX
+    t.tool = .Draw
+    tl_press(mut t, tl_spot(400, 30))
+    t.apply(.Release)
+    t.tool = .Cut
+    tl_press(mut t, tl_on(383, 20, 3, .Body))
+    assert t.clips.len() == 5
+    for i in 0..t.clips.len() {
+        for j in i + 1..t.clips.len() { assert t.clips[i].id != t.clips[j].id }
+    }
+}
+
+test "a clip off the grid does not jump back where an edge stops it" {
+    let t = tl_song()
+    t.clips = [controls.TimelineClip { id: 1, track: 10, start: 3, length: 100 }]
+    tl_press(mut t, tl_on(50, 10, 1, .Body))
+    tl_drag(mut t, 587, 10)
+    assert tl_clip(t, 1).start == 540
+    tl_drag(mut t, 640, 10)
+    assert tl_clip(t, 1).start == 540
+    t.apply(.Release)
+    // The same at the left, where another clip is the first to reach the start.
+    t.clips = [
+        controls.TimelineClip { id: 1, track: 10, start: 55, length: 40, selected: true },
+        controls.TimelineClip { id: 2, track: 11, start: 13, length: 40, selected: true },
+    ]
+    tl_press(mut t, tl_on(60, 10, 1, .Body))
+    tl_drag(mut t, 0, 10)
+    assert tl_clip(t, 1).start == 50 && tl_clip(t, 2).start == 8
+}
+
+// Looked up one by one from the start, this many would take minutes.
+test "very many selected clips are moved and trimmed together" {
+    let t = tl_song()
+    t.length = 10_000_000
+    t.clips = []
+    for i in 0..300_000u64 { t.clips.push(controls.TimelineClip { id: i.to_u32(), track: 10, start: i * 10, length: 10, selected: true }) }
+    tl_press(mut t, tl_on(0, 10, 0, .Body))
+    tl_drag(mut t, 100, 10)
+    assert t.clips[299_999].start == 3_000_090
+    t.apply(.Release)
+    tl_press(mut t, tl_on(100, 10, 0, .End))
+    tl_drag(mut t, 150, 10)
+    assert t.clips[299_999].length == 60
+}
+
+test "the ruler of a very long timeline without beats keeps its numbers apart" {
+    let t = tl_song()
+    t.beat = 0
+    t.bar = 0
+    t.snap = 1
+    t.length = 1_000_000_000_000
+    let shown = timeline_numbers(t, timeline_places(t, 664.0))
+    assert !shown.is_empty() && shown.len() <= 24
+    for i in 1..shown.len() { assert shown[i].1 - shown[i - 1].1 >= 27.9 }
+}
+
+test "on screen a clip that reaches past the highest time is drawn and heard" {
+    let s = TlDesk { t: tl_song() }
+    s.t.clips = [controls.TimelineClip { id: 1, track: 10, start: 10, length: std.u64.MAX, fade_out: 20, content: .Notes { pattern: 0 }, name: "Long" }]
+    let c = tl_show(s)
+    let _ = c.reach(mut s, "Timeline")
+    c.key(mut s, .Right)
+    assert c.said().contains("Long")
+    c.key(mut s, .Enter)
+    c.chord(mut s, .Right, ui.Mods { opt: true })
+    assert tl_clip(s.t, 1).start == 10
+    c.chord(mut s, .Left, ui.Mods { shift: true })
+    tl_press(mut s.t, tl_on(20, 10, 1, .Start))
+    tl_drag(mut s.t, 30, 10)
+    assert tl_clip(s.t, 1).start == 20
+}
+
+test "a key edit lets go of the clip the mouse holds" {
+    let t = tl_song()
+    tl_press(mut t, tl_on(20, 10, 1, .Body))
+    t.apply(.Trim { start: 0, end: 48 })
+    tl_drag(mut t, 100, 10)
+    let c = tl_clip(t, 1)
+    assert c.start + c.length <= t.length && t.drag is .None
+}
+
+test "only letting go of the left button ends what the mouse holds" {
+    let t = tl_song()
+    let none = ui.Mods {}
+    assert tl_mouse(t, true, .Up { button: .Right }, 100.0, 55.0, none) is .None
+    assert tl_mouse(t, true, .Up { button: .Left }, 100.0, 55.0, none) is .Some(.Release)
+    let places = timeline_places(t, 664.0)
+    assert timeline_ruler_mouse(t, places, tl_room(), true, tl_event(.Up { button: .Right }, 100.0, 5.0, none)) is .None
+    assert timeline_ruler_mouse(t, places, tl_room(), true, tl_event(.Up { button: .Left }, 100.0, 5.0, none)) is .Some(.Release)
+}
+
+// How many rows never come into sight while the cursor is taken `by` tracks at a time.
+priv fn tl_passed_over(mut t: controls.Timeline, by: i64, room: controls.TimelineRoom) -> u64 {
+    let all = timeline_rows(t)
+    let seen: Vec<bool> = []
+    for _r in all { seen.push(false) }
+    for _i in 0..60u64 {
+        for line in timeline_lines(t, room) {
+            for i in 0..all.len() { if all[i] == line.row { seen[i] = true } }
+        }
+        t.apply(.Cursor { tracks: by, steps: 0, room })
+    }
+    let n: u64 = 0
+    for one in seen { if !one { n += 1 } }
+    n
+}
+
+test "no row is passed over on the way down and up" {
+    let t = tl_song()
+    // Six lanes below Snare, and twelve folded groups before Lead.
+    t.tracks[1].folded = false
+    t.tracks[1].lanes = []
+    for i in 0..6u32 { t.tracks[1].lanes.push(controls.TimelineLane { id: i, curve: controls.ValueCurve { label: "Lane $i" } }) }
+    let (lead, field) = (t.tracks[2].clone(), t.tracks[3].clone())
+    t.tracks.truncate(2)
+    for i in 0..12u32 {
+        t.groups.push(controls.TimelineGroup { id: 100 + i, name: "Extra $i", folded: true })
+        t.tracks.push(controls.TimelineTrack { id: 200 + i, name: "Inside $i", group: .Some(100 + i) })
+    }
+    t.tracks.push(lead)
+    t.tracks.push(field)
+    let room = controls.TimelineRoom { high: 170.0, ..tl_room() }
+    for by in [1i64, 3, 5] {
+        assert tl_passed_over(mut t, by, room) == 0
+        assert t.cursor.track == 30
+        assert tl_passed_over(mut t, 0 - by, room) == 0
+        assert t.cursor.track == 10 && t.top == 0
+    }
+}
+
+test "no row is passed over where the first track starts out of sight" {
+    let t = tl_song()
+    let own = t.tracks.clone()
+    t.tracks = []
+    for i in 0..12u32 {
+        t.groups.push(controls.TimelineGroup { id: 100 + i, name: "Extra $i", folded: true })
+        t.tracks.push(controls.TimelineTrack { id: 200 + i, name: "Inside $i", group: .Some(100 + i) })
+    }
+    for one in own { t.tracks.push(one.clone()) }
+    let room = controls.TimelineRoom { high: 170.0, ..tl_room() }
+    for by in [1i64, 5] {
+        assert tl_passed_over(mut t, by, room) == 0
+        assert t.cursor.track == 30
+        assert tl_passed_over(mut t, 0 - by, room) == 0
+        assert t.cursor.track == 10 && t.top == 0
+    }
+}
