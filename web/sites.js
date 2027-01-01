@@ -16,7 +16,7 @@ export const SITES = [
   site('BloodLabel', 'listen', { template: true, until: `${ORG}BloodLabel` }),
   site('BloodTheme', 'wink', {}),
   site('BloodModels', 'curious', { template: true, until: `${ORG}BloodModels` }),
-  site('BloodMusic', 'love', { template: true, until: `${ORG}BloodMusic` }),
+  site('BloodMusic', 'love', { template: true }),
   site('BloodBridge', 'happy', { template: true, until: `${ORG}BloodBridge` }),
   site('BloodNative', 'determined', { template: true, until: `${ORG}BloodNative` }),
   site('BloodStudio', 'think', { template: true }),
