@@ -1,0 +1,114 @@
+/// Hearts that leap up from a place, in different directions, and fade: for the moment somebody loves
+/// something. The one effect of BloodTheme that only celebrates, see docs/motion.md.
+///
+/// It only draws. The app keeps which bursts are on their way and how old they are, and drops them once
+/// they are over.
+///
+/// ```blood
+/// // In the `v.stack` that holds the whole window, last:
+/// controls.rising_hearts(mut v, "hearts", s.bursts, look, window)
+/// ```
+namespace controls
+
+/// Hearts that set off together.
+@derive(Copy, Eq, Show)
+pub struct HeartBurst {
+    /// Tells one burst from another that is in the air at the same time. It also decides how its
+    /// hearts fly: the same number always gives the same flight.
+    pub id: u64,
+    /// Where they set off, in points from the top left of the window.
+    pub x: f32,
+    pub y: f32,
+    /// How many, at most `HEARTS_MOST`. A single one rises more slowly, for a part that plays on.
+    pub count: u64 = HEARTS_MOST,
+    /// How long ago they set off, in milliseconds. From `HEARTS_LAST_MS` on there is nothing left.
+    pub age_ms: u64 = 0,
+}
+
+/// The most hearts of one burst.
+pub const HEARTS_MOST: u64 = 9
+
+/// How long a burst is seen, in milliseconds. Draw every picture anew until then.
+pub const HEARTS_LAST_MS: u64 = 1_850
+
+// One heart at one moment.
+@derive(Copy)
+priv struct Flying {
+    x: f32
+    y: f32
+    // Its width in points, its turn in radians and how solid it is.
+    size: f32
+    turn: f32
+    alpha: f32
+    // Which of the two colours it has.
+    light: bool
+}
+
+/// The hearts of all `bursts`, over the whole window of the size `window`. They let the mouse through,
+/// and a screen reader does not hear of them: say in words what was loved.
+///
+/// With less motion, or in a theme that does not move, nothing is drawn.
+pub fn rising_hearts<Msg>(mut v: ui.View<Msg>, key: str, bursts: Vec<controls.HeartBurst>, look: controls.Look, window: ui.Size) {
+    if bursts.is_empty() || movement_token(.Open, look) is .None { return }
+    let (strong, light) = (ink(look.p.accent), ink(look.p.accent_text))
+    v.stack(key, ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { overlay: true, blocks_input: false, transition: .Snap }) }) { mut v =>
+        v.decorative()
+        for burst in bursts {
+            if burst.age_ms >= HEARTS_LAST_MS { continue }
+            // A canvas has room for the triangles of just one burst.
+            v.canvas("burst${burst.id}", window) { mut c, _t =>
+                for i in 0..std.num.min(burst.count, HEARTS_MOST) {
+                    if flight(burst, i) is .Some(heart) { heart_at(mut c, heart, if heart.light { light } else { strong }) }
+                }
+            }
+            v.decorative()
+        }
+    }
+}
+
+// Where the heart `i` of `burst` is. `.None` before it sets off and after it has faded.
+priv fn flight(burst: controls.HeartBurst, i: u64) -> Option<Flying> {
+    let many = burst.count > 1
+    let start = if many { roll(burst.id, i, 0) * 110.0 } else { 0.0 }
+    let life = 1_100.0 + roll(burst.id, i, 1) * 600.0
+    let ms = burst.age_ms.to_f32() - start
+    if ms < 0.0 || ms >= life { return .None }
+    let (s, p) = (ms / 1000.0, ms / life)
+    // They spread like a fan, each a little beside its exact place.
+    let last = (std.num.min(burst.count, HEARTS_MOST) - 1).to_f32()
+    let fan = if many { i.to_f32() / last * 2.0 - 1.0 } else { roll(burst.id, i, 2) * 1.4 - 0.7 }
+    let angle = fan * 0.95 + (roll(burst.id, i, 3) - 0.5) * 0.25
+    let speed = (if many { 300.0 } else { 190.0 }) + roll(burst.id, i, 4) * 170.0
+    // Thrown up, slowed down by the air, and then only rising.
+    let way = speed * (1.0 - std.f32.exp(-2.6 * s)) / 2.6
+    let x = burst.x + std.f32.sin(angle) * way + std.f32.sin(s * 4.0 + roll(burst.id, i, 5) * 6.3) * 7.0 * p
+    let y = burst.y - std.f32.cos(angle) * way - 34.0 * s
+    let grown = if p < 0.16 { 1.18 * std.f32.sin(p / 0.16 * std.f32.PI / 2.0) } else { 1.0 + 0.18 * std.f32.exp((0.16 - p) * 18.0) }
+    let size = (if many { 11.0 + roll(burst.id, i, 6) * 13.0 } else { 10.0 + roll(burst.id, i, 6) * 7.0 }) * grown * (1.0 - 0.25 * p)
+    let alpha = if p < 0.5 { 1.0 } else { 1.0 - std.f32.pow((p - 0.5) * 2.0, 1.4) }
+    .Some(Flying { x, y, size, turn: (roll(burst.id, i, 7) - 0.5) * 1.1 * p + std.f32.sin(angle) * 0.25, alpha, light: i % 3 == 1 })
+}
+
+// A number from 0 to 1 that looks like chance and is always the same for the same three.
+priv fn roll(id: u64, heart: u64, which: u64) -> f32 {
+    let n = id.wrapping_mul(0x9e37_79b9_7f4a_7c15).wrapping_add(heart * 64 + which + 1).wrapping_mul(0xbf58_476d_1ce4_e5b9)
+    let mixed = (n ^ (n >> 31)).wrapping_mul(0x94d0_49bb_1331_11eb)
+    ((mixed >> 40) & 0xffff).to_f32() / 65_535.0
+}
+
+priv fn heart_at(mut c: ui.canvas.Ctx, h: Flying, colour: ui.Color) {
+    let z = h.size / 16.0
+    let (sin, cos) = (std.f32.sin(h.turn), std.f32.cos(h.turn))
+    let points: Vec<ui.canvas.Pt> = []
+    for i in 0..HEART_LINE.len() {
+        let (x, y) = ((HEART_LINE[i].0 - 8.0) * z, (HEART_LINE[i].1 - 8.0) * z)
+        points.push(ui.canvas.Pt.new(h.x + x * cos - y * sin, h.y + x * sin + y * cos))
+    }
+    let tone = colour.with_alpha(h.alpha)
+    let pen = ui.canvas.StrokeStyle { width: 0.8, ink: tone }
+    for i in 1..points.len() {
+        c.tri_solid(ui.canvas.Pt.new(h.x, h.y), points[i - 1], points[i], tone, 0u32)
+        // The stroke smooths the edge, which the triangles leave jagged.
+        c.line(points[i - 1], points[i], pen)
+    }
+}

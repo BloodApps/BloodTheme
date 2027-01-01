@@ -135,6 +135,8 @@ controls.music_player(mut v, "player", song, controls.PlayerWords {}, look, widt
 
 `controls.comment_card` is the comment that belongs to such a mark: it pops up over the island while its place plays, opens on a press, and grows into the card that changes it.
 
+`controls.rising_hearts` lets hearts leap up from a place and fade, for the moment somebody loves something.
+
 On a narrow bar "Loading" moves under the title and the two times are left out. A long title or problem is cut with "…".
 
 The button and the progress work with the mouse and the keyboard. A screen reader hears the whole of a cut text, and the time on the progress. On the progress, Left and Right go 5 seconds back and on, Home and End to the start and the end. A key that plays or pauses from anywhere, such as Space, belongs to your app. The waves move when you give the bar a new `position_ms`, so they stand still while nothing plays.

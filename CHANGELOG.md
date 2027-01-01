@@ -20,6 +20,8 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Added
 
+- `controls.rising_hearts`: hearts that leap up from a place, in different directions, and fade, for the moment
+  somebody loves something. [How things move](docs/motion.md#the-one-celebration) says when.
 - `controls.window_menu`: the menu of a window, one panel with a search on top, the groups on the left and their
   entries on the right. The button that opens it is `WindowBar.menu`; its press arrives as `.Menu`, so a `match`
   over `WindowAction` needs that case, and `WindowWords` has its name in `menu`.
