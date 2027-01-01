@@ -3,9 +3,10 @@
 set -eu
 cd "$(dirname "$0")/.."
 out=${1:?usage: site/build.sh <folder>}
-mkdir -p "$out/stylesheet" "$out/theme/fonts" "$out/bloody"
-cp site/index.html site/page.css site/page.js site/favicon.svg site/_headers "$out/"
-cp web/blood.js web/blood-in.js web/blood-logos.js web/sites.js "$out/"
-cp web/bloody/* "$out/bloody/"
+mkdir -p "$out/stylesheet" "$out/theme/fonts"
+cp site/page.css site/page.js site/_headers "$out/"
+cp web/shell.css web/shell.js web/blood.js web/blood-in.js web/blood-logos.js web/sites.js "$out/"
+cp -r web/bloody web/logos web/fonts "$out/"
 cp stylesheet/themes.css "$out/stylesheet/"
 cp theme/fonts/* "$out/theme/fonts/"
+node web/showcase.mjs "$out"

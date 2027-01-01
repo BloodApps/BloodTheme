@@ -841,10 +841,6 @@ for (const button of document.querySelectorAll(".wintoggle")) {
   });
 }
 
-// Who stops Bloody also stops the blood between the pages (blood.js reads data-calm).
-const pause = document.querySelector("[data-bloody-pause]");
-new MutationObserver(() => root.toggleAttribute("data-calm", pause.getAttribute("aria-pressed") === "true"))
-  .observe(pause, { attributeFilter: ["aria-pressed"] });
 
 // The bar chart, as controls.bar_chart behaves: one stop for the keyboard, the last bar marked.
 function barChart() {

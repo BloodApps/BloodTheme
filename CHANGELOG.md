@@ -26,7 +26,8 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Changed
 
-- Showcase: links to the other pages of BloodApps, with the same blood between the pages, and Bloody.
+- Showcase: the menu and footer of all BloodApps websites, with the logos of the apps, Bloody and the
+  same blood between the pages.
 
 ## [0.2.1] - 2027-01-01
 
