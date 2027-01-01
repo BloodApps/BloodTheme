@@ -23,7 +23,7 @@ priv fn draw_talk(s: Talk, mut v: ui.View<TalkMsg>) {
             controls.ChatMessage { text: "It is up by 12 percent, with stronger weekends than a year ago.", note: "Thought for 4 seconds" },
         ]
         controls.chat(mut v, "chat", controls.Chat { tabs: ["Sales", "A chat with a rather long name"], tab: s.tab, messages }, controls.ChatWords {}, s.look, s.width, 240.0) { move action => .Chat { action } }
-        let prompt = controls.Prompt { text: s.draft.clone(), attached: ["charts.csv"], suggestions: ["@Sales history"], model: "Fast", dictate: true }
+        let prompt = controls.Prompt { text: s.draft.clone(), attached: ["charts.csv"], suggestions: ["@Sales history"], model: "Fast", dictate: true, attach: true }
         controls.prompt_bar(mut v, "ask", prompt, controls.PromptWords {}, s.look, s.width) { move action => .Prompt { action } }
         let chunks: Vec<controls.ContextChunk> = [controls.ContextChunk { title: "Vendor rule", text: "A certificate has to be checked before a new supplier can be added.", source: "Onboarding.pdf", info: "290 characters" }]
         controls.context_cards(mut v, "found", chunks, s.look, s.width) { chunk => .Source { chunk } }
@@ -41,6 +41,7 @@ priv fn on_talk(mut s: Talk, move msg: TalkMsg, move cmds: ui.Cmds<TalkMsg>) -> 
             .ChooseModel => s.got.push("model"),
             .Dictate => s.got.push("dictate"),
             .Stop => s.got.push("stop"),
+            .Attach => s.got.push("attach"),
         },
         .Chat { action } => match action { .Tab { tab } => s.tab = tab },
         .Source { chunk } => s.got.push("source $chunk"),
@@ -106,4 +107,13 @@ test "in every theme, wide and on a phone, the chat stays inside and its texts f
             assert found.is_empty()
         }
     }
+}
+
+test "with nothing typed there is nothing to press to send" {
+    let s = Talk {}
+    let c = open_talk(mut s)
+    let prompt = controls.prompt_button_id(talk_root(), "ask", "attach")
+    c.press(mut s, prompt)
+    assert s.got == ["attach"]
+    assert c.w.rect_of(controls.prompt_button_id(talk_root(), "ask", "send")).is_some()
 }

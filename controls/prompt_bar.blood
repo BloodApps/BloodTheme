@@ -26,6 +26,8 @@ pub struct Prompt {
     pub dictate: bool = false,
     /// While an answer is on its way, the button stops it.
     pub busy: bool = false,
+    /// Whether there is a button to attach something.
+    pub attach: bool = false,
 }
 
 /// What the user wants.
@@ -39,6 +41,7 @@ pub enum PromptAction {
     Suggestion { suggestion: u64 },
     ChooseModel,
     Dictate,
+    Attach,
 }
 
 /// The words, for an app in another language.
@@ -49,15 +52,17 @@ pub struct PromptWords {
     pub remove: str = "Remove"
     pub model: str = "Model"
     pub dictate: str = "Dictate"
+    pub attach: str = "Attach"
 }
 
-/// The `ui` id of a button of the bar `key`: "send", "model" or "dictate".
+/// The `ui` id of a button of the bar `key`: "attach", "send", "model" or "dictate".
 pub fn prompt_button_id(scope: ui.Id, key: str, name: str) -> ui.Id { scope.child(key).child("foot").child(name).child("action") }
 
 /// The `ui` id of the field.
 pub fn prompt_field_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("field") }
 
-/// The bar, `width` points wide. "Send" is there once something is typed or attached.
+/// The bar, `width` points wide. The round button to send is greyed out until something is typed or
+/// attached. Enter in the field sends too.
 pub fn prompt_bar<Msg>(
     mut v: ui.View<Msg>,
     key: str,
@@ -79,43 +84,66 @@ pub fn prompt_bar<Msg>(
         for i in 0..prompt.suggestions.len() {
             card_line(mut v, "suggestion$i", prompt.suggestions[i], look, inner, send(.Suggestion { suggestion: i }))
         }
-        // One line each, so that long names fit on a narrow bar.
+        // Chips side by side, as many to a row as fit.
+        let rows: Vec<Vec<u64>> = []
+        let widths: Vec<f32> = []
+        let used: f32 = 0.0
         for i in 0..prompt.attached.len() {
-            v.row("attached$i", ui.Box { w: .Fixed(inner), h: .Fixed(high), gap, align: .Center }) { mut v =>
-                let room = std.f32.max(inner - high - gap, 1.0)
-                let wide = std.f32.min(std.f32.ceil(v.measure_text(prompt.attached[i], small)) + 1.0, room)
-                write_cut(mut v, "name", prompt.attached[i], small, p.accent_text, wide)
-                flat_button(mut v, "remove", "${words.remove}: ${prompt.attached[i]}", .Sign { sign: .Cross, chosen: false }, look, high, high, send(.Remove { attached: i }))
+            let text = std.f32.ceil(v.measure_text(prompt.attached[i], small)) + 1.0
+            let wide = std.f32.min(text + gap * 1.5 + high, inner)
+            widths.push(wide)
+            if rows.is_empty() || used + gap + wide > inner {
+                rows.push([i])
+                used = wide
+            } else {
+                rows[rows.len() - 1].push(i)
+                used += gap + wide
             }
         }
+        for r in 0..rows.len() {
+            v.row("attached$r", ui.Box { w: .Fixed(inner), h: .Fixed(high), gap, align: .Center }) { mut v =>
+                for i in rows[r] {
+                    let chip = v.style(ui.Style { bg: .Some(ink(p.raised)), corners: .Capsule })
+                    v.row("chip$i", ui.Box { w: .Fixed(widths[i]), h: .Fixed(high), align: .Center, pad: ui.Insets { left: gap * 1.5, top: 0.0, right: 0.0, bottom: 0.0 }, style: chip }) { mut v =>
+                        let room = std.f32.max(widths[i] - gap * 1.5 - high, 1.0)
+                        write_cut(mut v, "name", prompt.attached[i], small, p.text, room)
+                        chat_round(mut v, "remove", "${words.remove}: ${prompt.attached[i]}", .Cross, .Quiet, look, .Some(send(.Remove { attached: i })))
+                    }
+                }
+            }
+        }
+        // The card is the box of the field, so the field shows a frame only while it has the focus.
         let field = v.style(ui.Style {
             font: body
-            color: .Some(ink(p.text))
+            // The empty field shows its name, quietly.
+            color: .Some(ink(if prompt.text.is_empty() { p.quiet } else { p.text }))
             caret_ink: .Some(ink(p.text))
-            bg: .Some(ink(p.bg))
-            hover_bg: .Some(ink(p.bg))
-            pressed_bg: .Some(ink(p.bg))
-            border: .Some(ink(p.quiet))
+            bg: .Some(ink(p.panel))
+            hover_bg: .Some(ink(p.panel))
+            pressed_bg: .Some(ink(p.panel))
+            border: .Some(ui.Color.clear())
+            pressed_border: .Some(ink(p.quiet))
             border_w: look.d.line_width.to_f32()
             radius: std.f32.min(look.d.corners.small.to_f32(), high / 2.0)
             pad: ui.Insets.xy(gap, 0.0)
         })
         v.field("field", words.ask, prompt.text.clone(), ui.FieldSpec { w: .Fixed(inner), h: .Fixed(high), font: .Some(body), style: field }, |move text| send(.Text { text }))
         v.describe_label(words.ask)
-        if prompt.text.is_empty() {
-            // What the empty field is for. A screen reader has it as the name of the field.
-            card_text(mut v, "hint", words.ask.clone(), small, p.quiet, inner)
-            v.decorative()
-        }
+        if ready && !prompt.busy { v.on_key(.Enter, ui.Mods {}, send(.Send)) }
         v.row("foot", ui.Box { w: .Fixed(inner), h: .Fixed(high), gap, align: .Center }) { mut v =>
+            if prompt.attach { chat_round(mut v, "attach", words.attach.clone(), .Plus, .Quiet, look, .Some(send(.Attach))) }
             if !prompt.model.is_empty() {
-                card_button(mut v, "model", prompt.model.clone(), look, false, inner * 0.45, send(.ChooseModel))
-                v.describe_label("${words.model}: ${prompt.model}")
+                let wide = std.f32.min(pill_wide(mut v, prompt.model, 1, look), inner * 0.45)
+                pill(mut v, "model", prompt.model.clone(), "${words.model}: ${prompt.model}", .Quiet, true, look, wide, send(.ChooseModel))
             }
             v.col("space", ui.Box { w: .Fill }) { mut _v => }
-            if prompt.dictate { flat_button(mut v, "dictate", words.dictate.clone(), .Sign { sign: .Microphone, chosen: false }, look, high, high, send(.Dictate)) }
-            if prompt.busy { card_button(mut v, "send", words.stop, look, false, inner * 0.45, send(.Stop)) }
-            else if ready { card_button(mut v, "send", words.send, look, true, inner * 0.45, send(.Send)) }
+            if prompt.dictate { chat_round(mut v, "dictate", words.dictate.clone(), .Microphone, .Quiet, look, .Some(send(.Dictate))) }
+            if prompt.busy {
+                let wide = std.f32.min(pill_wide(mut v, words.stop, 0, look), inner * 0.45)
+                pill(mut v, "send", words.stop.clone(), words.stop.clone(), .Soft, false, look, wide, send(.Stop))
+            } else {
+                chat_round(mut v, "send", words.send.clone(), .Up, .Main, look, if ready { .Some(send(.Send)) } else { .None })
+            }
         }
     }
 }
