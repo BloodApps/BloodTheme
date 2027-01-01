@@ -72,7 +72,7 @@ Workspace {
     members: ["window",
         "build/deps/abi", "build/deps/color", "build/deps/gpu", "build/deps/motion", "build/deps/ui", "build/deps/ui/authority", "build/deps/ui/doc", "build/deps/ui/handoff", "build/deps/ui/render_plan", "build/deps/ui/tokens",
         "build/deps/theme", "build/deps/controls", "build/deps/signin"]
-    toolchain: "0.0.26"
+    toolchain: "0.0.30"
 }
 ```
 
@@ -144,6 +144,10 @@ BloodRunner tested this with its chat window, with `ui` 0.0.26 and the patch, on
 
 On KDE with Wayland, the window has a normal title bar and the sample texts look right. Not tested on Linux: GNOME, input methods on KDE, a real pinyin engine. On macOS and Windows nobody has looked at the window yet.
 
+### Tested with `ui` 0.0.30
+
+On Ubuntu 24.04 without a graphics card, with fcitx5 and its pinyin engine, on X11 (openbox) and Wayland (sway): typing, fast typing, pasting mixed text with an emoji, and an input method. Also scale 1.5 on both, and on Wayland (weston) maximizing and restoring a window with its own frame. Not tested: a real desktop with GNOME or KDE.
+
 ### Known faults on Linux
 
 - Wrapped Arabic text has the right order but starts at the left edge.
@@ -176,7 +180,7 @@ Mostly **read**. The Linux column is `ui` with the patch.
 | Notifications | no | yes | no |
 | Screen readers | no | yes | yes |
 | Own title bar | no | yes | part |
-| Fractional scaling | no | yes | yes |
+| Fractional scaling | yes | yes | yes |
 | Embedded browser, video, microphone | no | no | no |
 
 Menus, dialogs, tabs, tooltips, pictures, light and dark theme, and shortcuts are there on all three systems.
@@ -193,11 +197,11 @@ It needs the licence notices of `ui` (`build/deps/LICENSE`), and on Linux of the
 
 ## The patch
 
-`ui.sh` downloads `ui` at a fixed commit, applies [`ui-patch/ui.patch`](../ui-patch/ui.patch) and adds the files in `ui-patch/files/`. Without the patch, `ui` on Linux draws Arabic and mixed text wrong, shows boxes for Chinese and most emoji, and has no working input method.
+`ui.sh` downloads `ui` at a fixed commit, applies [`ui-patch/ui.patch`](../ui-patch/ui.patch) and adds the files in `ui-patch/files/`. Without the patch, `ui` on Linux draws Arabic and mixed text wrong, shows boxes for Chinese and has no input method on X11.
 
 | Part | What it does |
 |---|---|
-| `br_shape.h` | Orders mixed text (FriBidi), finds a font for each character (Fontconfig), loads colour emoji |
+| `br_shape.h` | Orders mixed text (FriBidi) and finds a font for each character (Fontconfig), also for emoji. `ui` itself draws them in colour |
 | `br_xim.h` | Input methods on X11, through the XIM protocol and `libxcb-imdkit` |
 | `text-input-unstable-v3-*` | Generated files of the Wayland protocol for input methods |
 | `ui.patch` | Connects these files to `ui`, sends the Wayland requests at the right time, and keeps fast typing on X11 from losing keys |
@@ -208,13 +212,13 @@ A patch is smaller than a copy of `ui` and needs no second repository, as a fork
 
 ## Move to a new Blood release
 
-`ui` belongs to the Blood release, so both move together. The example moves to 0.0.26.
+`ui` belongs to the Blood release, so both move together. The example moves to 0.0.30.
 
 1. Set `toolchain` in `workspace.blood` and in `window-test/app/workspace.blood`. Replace the three checksums in `setup.sh` with the ones from `SHA256SUMS.txt` in the [release](https://github.com/anomalyco/blood/releases).
 2. In `ui.sh`, set `version`, and set `commit` to the commit of that release. This command prints it:
 
    ```sh
-   git ls-remote https://github.com/anomalyco/blood refs/tags/v0.0.26
+   git ls-remote https://github.com/anomalyco/blood refs/tags/v0.0.30
    ```
 
    If the README of `ui` names another version of wgpu-native, change `wgpu` and `wgpu_sha256` too.

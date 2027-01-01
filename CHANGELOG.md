@@ -31,6 +31,9 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Changed
 
+- BloodTheme now needs Blood 0.0.30, and its `ui` is the one of that release. An app sets `toolchain`
+  to 0.0.30 when it takes this commit, and follows the `UPGRADE.md` of the releases from 0.0.27 on.
+- Linux: windows follow fractional scaling on Wayland.
 - Showcase: the menu and footer of all BloodApps websites, with the logos of the apps, Bloody and the
   same blood between the pages.
 
