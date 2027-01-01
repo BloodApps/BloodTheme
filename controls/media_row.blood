@@ -76,6 +76,8 @@ pub enum RowAction {
     Keep,
     /// The button of `MediaRow.like` was pressed. The app turns the value round.
     Like,
+    /// The button of `MediaRow.comments` was pressed: show the comments, and let the user write one.
+    Comments,
 }
 
 /// A small badge before the title that tells one version of a song from another.
@@ -137,6 +139,9 @@ pub struct MediaRow {
     /// A heart at the end of the title column: `true` it is liked and the heart is full, `false` it
     /// is not. It sends `.Like`. `.None`: there is no heart.
     pub like: Option<bool> = .None
+    /// A speech bubble at the end of the title column, with the number of comments beside it unless
+    /// there are none. It sends `.Comments`. `.None`: there is no bubble.
+    pub comments: Option<u64> = .None
     /// `true` shows a button that downloads in the column of the format, while `format` is empty. It
     /// sends `.Download`, and `.Wait` while `sound` is `.Loading`. A narrow row has it in place of the
     /// length. Leave it `true` when the download is done and fill `format`: the format then stands
@@ -146,7 +151,7 @@ pub struct MediaRow {
 
 /// The words of the rows, for an app in another language. A screen reader says `play`, `resume`,
 /// `pause`, `download`, `retry`, `open`, `loading`, `play_elsewhere`, `show_versions`,
-/// `hide_versions`, `keep`, `kept`, `like` and `liked` with the title behind them.
+/// `hide_versions`, `keep`, `kept`, `like`, `liked` and `comments` with the title behind them.
 pub struct RowWords {
     pub play: str = "Play"
     /// For the row that is paused.
@@ -177,6 +182,8 @@ pub struct RowWords {
     pub like: str = "Like"
     /// The heart while it is `true`.
     pub liked: str = "Liked"
+    /// What the button of `MediaRow.comments` does. A screen reader hears their number after it.
+    pub comments: str = "Comments"
     /// The button of a `.Elsewhere` sound.
     pub play_elsewhere: str = "Play in the browser"
     /// For a length or a size that is not known.
@@ -298,6 +305,10 @@ pub fn media_fold_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("
 /// The `ui` id of the button that keeps the version of the row `key`, as `media_sound_id`. Only a row
 /// with `keep` has it.
 pub fn media_keep_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("cells").child("song").child("keep").child("action") }
+
+/// The `ui` id of the speech bubble of the row `key`, as `media_sound_id`. Only a row with
+/// `comments` has it.
+pub fn media_comments_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("cells").child("song").child("comments").child("action") }
 
 /// The `ui` id of the heart of the row `key`, as `media_sound_id`. Only a row with `like` has it.
 pub fn media_like_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("cells").child("song").child("like").child("action") }
@@ -548,9 +559,9 @@ priv fn called(m: controls.MediaRow) -> str {
     if m.mark is .Some(mark) { "${m.title}, ${mark.text}" } else { m.title.clone() }
 }
 
-// Whether a row has parts of versions or a heart, and so makes room for its title where there is
-// little.
-priv fn has_versions(m: controls.MediaRow) -> bool { m.child || m.mark is .Some(_) || m.fold is .Some(_) || m.keep is .Some(_) || m.like is .Some(_) }
+// Whether a row has parts of versions, a heart or a speech bubble, and so makes room for its title
+// where there is little.
+priv fn has_versions(m: controls.MediaRow) -> bool { m.child || m.mark is .Some(_) || m.fold is .Some(_) || m.keep is .Some(_) || m.like is .Some(_) || m.comments is .Some(_) }
 
 priv fn badge_width<Msg>(mut v: ui.View<Msg>, mark: controls.RowMark, look: controls.Look) -> f32 {
     let f = font(look.strong, look.d.text_size.small, 1.3)
@@ -592,7 +603,13 @@ priv fn title_buttons_width<Msg>(mut v: ui.View<Msg>, m: controls.MediaRow, look
     let keep = if m.keep is .Some(_) { KEEP + gap } else { 0.0 }
     let fold = if m.fold is .Some(f) { fold_width(mut v, f.count, look) + gap } else { 0.0 }
     let like = if m.like is .Some(_) { LIKE + gap } else { 0.0 }
-    keep + like + fold
+    let comments = if m.comments is .Some(count) { comments_width(mut v, count, look) + gap } else { 0.0 }
+    keep + like + comments + fold
+}
+
+// The bubble alone is as wide as the heart; with a number it is as wide as a fold button.
+priv fn comments_width<Msg>(mut v: ui.View<Msg>, count: u64, look: controls.Look) -> f32 {
+    if count == 0 { LIKE } else { fold_width(mut v, count, look) }
 }
 
 priv fn fold_width<Msg>(mut v: ui.View<Msg>, count: u64, look: controls.Look) -> f32 {
@@ -610,6 +627,7 @@ priv fn title_buttons<Msg: std.Clone>(
 ) {
     if m.keep is .Some(kept) { keep_button(mut v, m, kept, words, look, current, send(.Keep)) }
     if m.like is .Some(liked) { like_button(mut v, m, liked, words, look, current, send(.Like)) }
+    if m.comments is .Some(count) { comments_button(mut v, m, count, words, look, current, send(.Comments)) }
     if m.fold is .Some(fold) { fold_button(mut v, m, fold, words, look, current, send(.Fold)) }
 }
 
@@ -675,6 +693,36 @@ priv fn like_button<Msg: std.Clone>(mut v: ui.View<Msg>, m: controls.MediaRow, l
             v.decorative()
             let sign: controls.Icon = if liked { .HeartFull } else { .Heart }
             icon(mut v, "heart", sign, HEART, ink(if liked { p.accent_text } else { p.quiet }))
+        }
+    }
+}
+
+// A speech bubble, with the number of comments beside it unless there are none.
+priv fn comments_button<Msg: std.Clone>(mut v: ui.View<Msg>, m: controls.MediaRow, count: u64, words: controls.RowWords, look: controls.Look, current: bool, move msg: Msg) {
+    let p = look.p
+    let high = look.d.control_height.to_f32()
+    let width = comments_width(mut v, count, look)
+    let digits = font(look.code, look.d.text_size.small, 1.3)
+    let clear = ui.Color.clear()
+    let over = if current { p.bg } else { p.raised }
+    v.stack("comments", ui.Box { w: .Fixed(width), h: .Fixed(high) }) { mut v =>
+        let style = v.style(ui.Style {
+            bg: .Some(clear)
+            hover_bg: .Some(ink(over))
+            pressed_bg: .Some(ink(over))
+            border_w: look.d.line_width.to_f32()
+            border: .Some(clear)
+            pressed_border: .Some(ink(p.text))
+            radius: look.d.corners.small.to_f32()
+            pad: ui.Insets.zero()
+            focus_for: v.scope_id().child("action")
+        })
+        v.button_box("action", "", .Fill, .Fill, style, move msg)
+        v.describe_label(if count == 0 { "${words.comments}: ${called(m)}" } else { "${words.comments}: ${called(m)}, $count" })
+        v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: FOLD_GAP }) { mut v =>
+            v.decorative()
+            icon(mut v, "bubble", .Comment, FOLD_SIGN + 2.0, ink(if count == 0 { p.quiet } else { p.text }))
+            if count > 0 { v.text("count", "$count", v.style(ui.Style { font: digits, color: .Some(ink(p.text)) })) }
         }
     }
 }
