@@ -2,16 +2,21 @@
 namespace controls
 
 @derive(Copy)
-priv enum TagMsg { Take { tag: u64 } }
+priv enum TagMsg { Take { tag: u64 }, Behind }
 
 priv struct Typist {
     look: controls.Look = controls.Look.of(theme.find("vein"), false)
     at: ui.Rect = ui.Rect { x: 40.0, y: 40.0, w: 1.0, h: 20.0 }
     got: Vec<u64> = []
+    behind: u64 = 0
 }
 
 priv fn draw_typist(s: Typist, mut v: ui.View<TagMsg>) {
     v.stack("root", ui.Box { h: .Fill }) { mut v =>
+        // Something of the page, beside the card.
+        v.col("page", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: 540.0, top: 360.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+            v.button_box("behind", "", .Fixed(40.0), .Fixed(24.0), v.style(ui.Style {}), .Behind)
+        }
         let groups: Vec<controls.TagGroup> = [controls.TagGroup { title: "Structure", tags: ["[Verse]", "[Chorus]"] }, controls.TagGroup { title: "Empty", tags: [] }, controls.TagGroup { title: "Voice", tags: ["[Whispered]"] }]
         controls.tag_menu(mut v, "tags", "Tags", groups, 1, s.look, s.at, ui.Size { w: 600.0, h: 400.0 }) { tag => .Take { tag } }
     }
@@ -20,6 +25,7 @@ priv fn draw_typist(s: Typist, mut v: ui.View<TagMsg>) {
 priv fn on_typist(mut s: Typist, move msg: TagMsg, move cmds: ui.Cmds<TagMsg>) -> ui.Cmds<TagMsg> {
     match move msg {
         .Take { tag } => s.got.push(tag)
+        .Behind => s.behind += 1
     }
     move cmds
 }
@@ -58,4 +64,13 @@ test "the tags open below the caret, and a press says which one, counted through
         c.send(mut s, .Up { x, y })
     }
     assert s.got == [0, 1, 2]
+}
+
+test "the page beside the card can still be pressed, so a field keeps the keyboard" {
+    let s = Typist {}
+    let c = TagPage { w: ui.Scene.open<TagMsg>(256, 600.0, 400.0), sh: ui.FakeShell {} }
+    c.turn(mut s)
+    c.send(mut s, .Down { x: 560.0, y: 372.0 })
+    c.send(mut s, .Up { x: 560.0, y: 372.0 })
+    assert s.behind == 1 && s.got.is_empty()
 }
