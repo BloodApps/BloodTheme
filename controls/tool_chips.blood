@@ -24,13 +24,21 @@ pub struct ToolCall {
     pub target: str = "",
     /// Still running.
     pub running: bool = false,
+    /// What the tool did, one line each, such as the output of a command. Empty: nothing to show.
+    pub detail: Vec<str> = [],
+    /// Whether `detail` is shown. The app keeps it and flips it on `.Open`.
+    pub open: bool = false,
+    /// Lines the call added to a file, shown as "+74". Shown together with `removed` if one is not 0.
+    pub added: u32 = 0,
+    /// Lines the call removed, shown as "-41".
+    pub removed: u32 = 0,
 }
 
 /// What the user wants.
 @derive(Copy, Eq, Show)
 pub enum ToolAction {
     Toggle,
-    /// Show more of the call at this place.
+    /// Show more of the call at this place. For a call with `detail`: flip its `open`.
     Open { call: u64 },
 }
 
@@ -47,6 +55,7 @@ pub fn tools_toggle_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child
 pub fn tools_call_id(scope: ui.Id, key: str, call: u64) -> ui.Id { scope.child(key).child("call$call").child("action") }
 
 priv const TOOL_SIGN: f32 = 16.0
+priv const TOOL_CHIP: f32 = 22.0
 
 /// The line `title` and, if `open`, the calls, `width` points wide.
 pub fn tool_chips<Msg>(
@@ -75,7 +84,10 @@ pub fn tool_chips<Msg>(
         flat_button(mut v, "head", "$title, ${if open { words.hide } else { words.show }}", head, look, std.f32.min(wide + (TOOL_SIGN + gap) * 2.0 + gap, width), high, send(.Toggle))
         if open {
             for i in 0..calls.len() {
-                let room = std.f32.max(width - TOOL_SIGN - gap * 4.0, 2.0)
+                let (plus, minus) = ("+${calls[i].added}", "-${calls[i].removed}")
+                let changed = calls[i].added > 0 || calls[i].removed > 0
+                let stats = if changed { std.f32.ceil(v.measure_text(plus, code)) + std.f32.ceil(v.measure_text(minus, code)) + 2.0 + gap * 2.0 } else { 0.0 }
+                let room = std.f32.max(width - TOOL_SIGN - gap * 4.0 - stats, 2.0)
                 let label_wide = std.f32.min(std.f32.ceil(v.measure_text(calls[i].label, small)) + 1.0, room * 0.55)
                 let target_wide = std.f32.max(room - label_wide - gap * 2.0, 1.0)
                 let target = calls[i].target.clone()
@@ -95,16 +107,34 @@ pub fn tool_chips<Msg>(
                     })
                     v.button_box("action", "", .Fill, .Fill, style, send(.Open { call: i }))
                     v.describe_label(name)
+                    let more = !calls[i].detail.is_empty()
+                    if more && calls[i].open { v.describe(ui.EXPANDED, "") }
+                    // The sign turns into an arrow while the mouse is on a line that opens.
+                    let arrow = more && v.hover_within(v.scope_id().child("action"))
                     v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, gap, pad: ui.Insets { left: gap, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
                         v.decorative()
-                        if calls[i].running { loading_sign(mut v, "sign", .Orbit, look) }
+                        if arrow { flat_sign(mut v, "sign", .Right, ink(p.text)) }
+                        else if calls[i].running { loading_sign(mut v, "sign", .Orbit, look) }
                         else { tool_sign(mut v, "sign", calls[i].kind, ink(p.quiet)) }
                         write_cut(mut v, "label", calls[i].label, small, p.text, label_wide)
                         if !target.is_empty() {
                             let chip = v.style(ui.Style { bg: .Some(ink(p.raised)), radius: look.d.corners.small.to_f32() })
-                            v.row("chip", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: gap / 2.0, top: 2.0, right: gap / 2.0, bottom: 2.0 }, style: chip }) { mut v =>
+                            v.row("chip", ui.Box { w: .Hug, h: .Fixed(TOOL_CHIP), align: .Center, pad: ui.Insets { left: gap / 2.0, top: 0.0, right: gap / 2.0, bottom: 0.0 }, style: chip }) { mut v =>
                                 write_cut(mut v, "target", target, code, p.quiet, chip_wide)
                             }
+                        }
+                        if changed {
+                            v.text("added", plus, v.style(ui.Style { font: code, color: .Some(ink(p.ok)) }))
+                            v.text("removed", minus, v.style(ui.Style { font: code, color: .Some(ink(p.bad)) }))
+                        }
+                    }
+                }
+                if calls[i].open && !calls[i].detail.is_empty() {
+                    let indent = TOOL_SIGN + gap * 2.0
+                    let inner = std.f32.max(width - indent, 1.0)
+                    v.col("detail$i", ui.Box { w: .Fixed(width), h: .Hug, pad: ui.Insets { left: indent, top: 0.0, right: 0.0, bottom: look.d.space.xs.to_f32() } }) { mut v =>
+                        for j in 0..calls[i].detail.len() {
+                            card_text(mut v, "line$j", calls[i].detail[j].clone(), code, p.quiet, inner)
                         }
                     }
                 }

@@ -13,6 +13,11 @@ priv struct Work {
     look: controls.Look = controls.Look.of(theme.find("vein"), false)
     width: f32 = 420.0
     open: bool = false
+    unfolded: bool = false
+    finished: bool = false
+    copied: bool = false
+    folded: bool = true
+    detail: bool = false
     running: bool = false
     got: Vec<str> = []
 }
@@ -21,13 +26,13 @@ priv fn draw_work(s: Work, mut v: ui.View<WorkMsg>) {
     v.scroll("root", ui.Box { w: .Fill, h: .Fill, gap: 8.0 }) { mut v =>
         let calls: Vec<controls.ToolCall> = [
             controls.ToolCall { kind: .Think, label: "Thinking", target: "Planning the release" },
-            controls.ToolCall { kind: .Write, label: "Write 204 lines", target: "a_rather_long_file_name_for_the_schedule.blood" },
-            controls.ToolCall { kind: .Run, label: "Rebuild and check", target: "check.sh", running: true },
+            controls.ToolCall { kind: .Write, label: "Write 204 lines", target: "a_rather_long_file_name_for_the_schedule.blood", added: 74, removed: 41 },
+            controls.ToolCall { kind: .Run, label: "Rebuild and check", target: "check.sh", running: true, detail: ["34 checks passed", "built in 1.2s"], open: s.detail },
             controls.ToolCall { kind: .Read, label: "Read image", target: "chart.png" },
         ]
         controls.tool_chips(mut v, "tools", "4 tool calls, 2 messages", calls, s.open, controls.ToolWords {}, s.look, s.width) { move action => .Tools { action } }
         let tasks: Vec<controls.TaskRow> = [
-            controls.TaskRow { title: "Match the song numbers", detail: "12/12", state: .Done },
+            controls.TaskRow { title: "Match the song numbers", detail: "12/12", state: .Done, details: [controls.TaskDetail { label: "Matched titles and artists", meta: "12/12" }], open: s.unfolded },
             controls.TaskRow { title: "Read the three export files", detail: "3 files", state: .Running },
             controls.TaskRow { title: "Upload the cover", detail: "no network", state: .Failed },
             controls.TaskRow { title: "Write the note" },
@@ -37,14 +42,15 @@ priv fn draw_work(s: Work, mut v: ui.View<WorkMsg>) {
             controls.PlanStep { label: "Look for songs that are there twice", state: if s.running { .Done } else { .Waiting } },
             controls.PlanStep { label: "Move the older ones to the trash", state: if s.running { .Running } else { .Waiting } },
         ]
-        let plan = controls.TaskPlan { title: "Tidy the library", steps, state: if s.running { .Running } else { .Proposed } }
+        let state: controls.PlanState = if s.finished { .Done } else if s.running { .Running } else { .Proposed }
+        let plan = controls.TaskPlan { title: "Tidy the library", steps, state, elapsed_ms: if state == .Proposed { .None } else { .Some(72_000) }, folded: s.folded }
         controls.task_plan(mut v, "plan", plan, controls.PlanWords {}, s.look, s.width) { move action => .Plan { action } }
         let lines: Vec<controls.CodeLine> = [
             controls.CodeLine { text: "fn windows(slots: Vec<Slot>) -> Vec<Slot> {" },
             controls.CodeLine { text: "    let cold = slots.filter(|slot| slot.temperature <= -12)", mark: .Removed },
             controls.CodeLine { text: "    schedule(cold)", mark: .Added },
         ]
-        controls.code_block(mut v, "code", controls.CodeBlock { name: "schedule.blood", lines }, "Copy", s.look, s.width, .CopyCode)
+        controls.code_block(mut v, "code", controls.CodeBlock { name: "schedule.blood", lines, copied: s.copied }, "Copy", s.look, s.width, .CopyCode)
     }
 }
 
@@ -52,10 +58,16 @@ priv fn on_work(mut s: Work, move msg: WorkMsg, move cmds: ui.Cmds<WorkMsg>) -> 
     match move msg {
         .Tools { action } => match action {
             .Toggle => s.open = !s.open,
-            .Open { call } => s.got.push("call $call"),
+            .Open { call } => {
+                if call == 2 { s.detail = !s.detail }
+                s.got.push("call $call")
+            }
         },
         .Task { action } => match action {
-            .Open { task } => s.got.push("task $task"),
+            .Open { task } => {
+                if task == 0 { s.unfolded = !s.unfolded }
+                s.got.push("task $task")
+            }
             .Retry { task } => s.got.push("retry $task"),
         },
         .Plan { action } => match action {
@@ -65,8 +77,12 @@ priv fn on_work(mut s: Work, move msg: WorkMsg, move cmds: ui.Cmds<WorkMsg>) -> 
             }
             .Reject => s.got.push("reject"),
             .Stop => s.got.push("stop"),
+            .Toggle => s.folded = !s.folded,
         },
-        .CopyCode => s.got.push("copy"),
+        .CopyCode => {
+            s.copied = true
+            s.got.push("copy")
+        }
     }
     move cmds
 }
@@ -107,6 +123,7 @@ test "the calls open and a press on one says which" {
     c.press(mut s, controls.tools_toggle_id(work_root(), "tools"))
     c.press(mut s, controls.tools_call_id(work_root(), "tools", 2))
     assert s.got == ["call 2"]
+    assert c.w.rect_of(work_root().child("tools").child("detail2").child("line1")) is .Some(_)
 }
 
 test "a failed task can be tried again, and each row says its state" {
@@ -116,6 +133,37 @@ test "a failed task can be tried again, and each row says its state" {
     c.press(mut s, controls.task_retry_id(work_root(), "tasks", 2))
     assert c.w.rect_of(controls.task_retry_id(work_root(), "tasks", 0)) is .None
     assert s.got == ["retry 2"]
+}
+
+test "after copying the button says so, and changed lines are counted" {
+    let s = Work {}
+    let c = open_work(mut s)
+    let copy = controls.code_copy_id(work_root(), "code")
+    assert c.w.a11y.speak(copy) == "Copy, button"
+    assert c.w.rect_of(work_root().child("code").child("head").child("added")) is .Some(_)
+    let .Some(bar) = c.w.rect_of(work_root().child("code").child("lines").child("line2").child("bar")) else { assert false; return }
+    assert bar.h >= 10.0
+    c.press(mut s, copy)
+    assert c.w.a11y.speak(copy) == "Copied, button"
+}
+
+test "a task with details opens to show them" {
+    let s = Work {}
+    let c = open_work(mut s)
+    let line = work_root().child("tasks").child("task0").child("details").child("line0")
+    assert c.w.rect_of(line) is .None
+    c.press(mut s, controls.task_row_id(work_root(), "tasks", 0))
+    assert c.w.rect_of(line) is .Some(_)
+    assert s.got == ["task 0"]
+}
+
+test "a finished plan is folded until it is asked for" {
+    let s = Work { finished: true }
+    let c = open_work(mut s)
+    let step = work_root().child("plan").child("step0")
+    assert c.w.rect_of(step) is .None
+    c.press(mut s, controls.plan_button_id(work_root(), "plan", "toggle"))
+    assert c.w.rect_of(step) is .Some(_)
 }
 
 test "an approved plan can be stopped, and code can be copied" {
@@ -130,7 +178,7 @@ test "an approved plan can be stopped, and code can be copied" {
 test "in every theme, wide and on a phone, the work of an assistant stays inside and its texts fit" {
     for t in theme.all() {
         for width in [288.0f32, 560.0] {
-            let s = Work { look: controls.Look.of(t, false), open: true, width }
+            let s = Work { look: controls.Look.of(t, false), open: true, detail: true, unfolded: true, running: width > 300.0, finished: width < 300.0, copied: width < 300.0, width }
             let c = open_work(mut s)
             let found = ui.lint_layout(c.w, ui.LayoutLintConfig {})
             assert found.is_empty()

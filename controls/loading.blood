@@ -36,7 +36,7 @@ pub fn loading<Msg>(
     width: f32,
 ) {
     let p = look.p
-    let gap = look.d.space.s.to_f32()
+    let gap: f32 = 10.0
     let text = font(look.text, look.d.text_size.body, 1.3)
     let digits = font(look.code, look.d.text_size.small, 1.3)
     let time = match elapsed_ms { .Some(ms) => seconds(ms), .None => "" }
@@ -62,7 +62,8 @@ fn loading_sign<Msg>(mut v: ui.View<Msg>, key: str, style: controls.LoadingStyle
         match style {
             .Grid => for row in 0..3u64 {
                 for column in 0..3u64 {
-                    let (x, y) = (1.0 + 5.0 * column.to_f32(), 3.0 + 5.0 * row.to_f32())
+                    // Cells of 4 points, 1.5 apart, in the middle of the sign.
+                    let (x, y) = (0.5 + 5.5 * column.to_f32(), 2.5 + 5.5 * row.to_f32())
                     let drift = breathing(still, 700_000_000 + (row + column) * 120_000_000)
                     c.line(ui.canvas.Pt.new(x, y), ui.canvas.Pt.new(x + 4.0, y), ui.canvas.StrokeStyle { width: 4.0, ink: colour, drift })
                 }
@@ -85,9 +86,8 @@ priv fn breathing(still: bool, period_ns: u64) -> ui.canvas.Drift {
     if still { .Still } else { .Breathe { period_ns, low: 0.2 } }
 }
 
-// "4.3 s" below a minute, then "1:05".
+// "4.3s" below a minute, then "1m 5.0s".
 fn seconds(ms: u64) -> str {
-    if ms < 60_000 { return "${ms / 1000}.${ms % 1000 / 100} s" }
-    let (minutes, rest) = (ms / 60_000, ms % 60_000 / 1000)
-    if rest < 10 { "$minutes:0$rest" } else { "$minutes:$rest" }
+    let rest = "${ms % 60_000 / 1000}.${ms % 1000 / 100}s"
+    if ms < 60_000 { rest } else { "${ms / 60_000}m $rest" }
 }
