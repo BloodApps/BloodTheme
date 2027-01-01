@@ -16,9 +16,13 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 - `controls.sidebar_nav`: the chosen place is filled, a step lighter than the light under the mouse, and has
   no frame around it.
+- `controls.window_bar` sets the app name (`WindowBar.title`) in the middle of the bar, not at its start.
 
 ### Added
 
+- `controls.window_menu`: the menu of a window, one panel with a search on top, the groups on the left and their
+  entries on the right. The button that opens it is `WindowBar.menu`; its press arrives as `.Menu`, so a `match`
+  over `WindowAction` needs that case, and `WindowWords` has its name in `menu`.
 - `controls.comment_card`: a comment at a place of a song, as a card that points to it. It pops up word by word, can
   be opened to read, and grows into the card that writes, loves, saves and removes it. `controls.comment_behind`
   takes the presses beside it. `controls.Icon` has the new `.Edit`, `.Save` and `.Close`.

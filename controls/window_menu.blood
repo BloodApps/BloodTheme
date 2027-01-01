@@ -1,0 +1,357 @@
+/// The menu of a window: one panel with a search on top, the groups (such as File, Edit and View) on
+/// the left and the entries of the chosen group on the right. The search looks through every group.
+///
+/// It only draws and says what the user wants. The app keeps whether the menu is open, hands every
+/// action to `WindowMenu.update` and does what the pick stands for. The button that opens it is
+/// `WindowBar.menu` of `controls.window_bar`.
+///
+/// ```blood
+/// // In the `v.stack` that holds the whole window, after everything else:
+/// if s.menu_open {
+///     controls.window_menu(mut v, "menu", groups(s), s.menu, controls.MenuWords {}, look, at, window) { move action => .Menu { action } }
+/// }
+///
+/// // On `.Menu { action }`, with `at` from `ui.Scene.rect_of` of `window_button_id(..., .Menu)`:
+/// if action is .Close { s.menu_open = false }
+/// if s.menu.update(action, groups(s)) is .Some(pick) {
+///     s.menu_open = false
+///     // Do what `pick.group` and `pick.item` stand for.
+/// }
+/// ```
+///
+/// When it opens the menu, the app starts with a new `WindowMenu` and gives the keyboard to the
+/// search (`window_menu_field_id`), and gives it back to the button when the menu closes. Up and Down
+/// mark an entry, Enter picks it, Tab and Shift+Tab change the group, Escape closes.
+namespace controls
+
+/// One entry.
+pub struct MenuItem {
+    pub label: str,
+    /// The keys that do the same, only shown, such as "Ctrl+O". The app handles them itself.
+    pub keys: str = "",
+    /// A line above the entry, to set it apart from the ones before.
+    pub divided: bool = false,
+    /// `.Some` for an entry that unfolds more entries below it, `.Some(true)` while they are shown.
+    /// The app adds and removes them.
+    pub unfolded: Option<bool> = .None,
+    /// One of those entries: it is set in.
+    pub child: bool = false,
+}
+
+/// The entries under one name.
+pub struct MenuGroup {
+    pub name: str,
+    pub items: Vec<controls.MenuItem>,
+}
+
+/// An entry, by the place of its group and its place in that group.
+@derive(Copy, Eq, Show)
+pub struct MenuPick {
+    pub group: u64,
+    pub item: u64,
+}
+
+/// What the menu shows: the chosen group, the searched text and the marked line. The app keeps it.
+pub struct WindowMenu {
+    pub group: u64 = 0,
+    pub query: str = "",
+    pub marked: u64 = 0,
+}
+
+/// What the user wants.
+@derive(Eq, Show)
+pub enum MenuAction {
+    /// The search has this text now.
+    Text { text: str },
+    /// Show the entries of this group.
+    Group { group: u64 },
+    /// Show the group after or before.
+    NextGroup { down: bool },
+    /// Mark the line below or above.
+    Step { down: bool },
+    /// Pick the marked line.
+    Enter,
+    Pick { pick: controls.MenuPick },
+    Close,
+}
+
+/// The words, for an app in another language.
+pub struct MenuWords {
+    /// What a screen reader says for the menu.
+    pub menu: str = "Window menu"
+    pub search: str = "Search commands"
+    pub nothing: str = "Nothing found"
+}
+
+priv const MENU_WIDTH: f32 = 440.0
+priv const MENU_GROUPS: f32 = 140.0
+priv const MENU_AROUND: f32 = 6.0
+priv const MENU_DIVIDER: f32 = 9.0
+priv const MENU_INDENT: f32 = 16.0
+
+/// The lines on the right: the entries of the chosen group, or, while something is searched, every
+/// entry of any group whose name holds the searched text, in small or capital letters.
+pub fn window_menu_lines(groups: Vec<controls.MenuGroup>, menu: controls.WindowMenu) -> Vec<controls.MenuPick> {
+    let lines: Vec<controls.MenuPick> = []
+    if menu.query.is_empty() {
+        if menu.group < groups.len() {
+            for item in 0..groups[menu.group].items.len() { lines.push(controls.MenuPick { group: menu.group, item }) }
+        }
+        return move lines
+    }
+    let wanted = std.text.lower(menu.query)
+    for group in 0..groups.len() {
+        for item in 0..groups[group].items.len() {
+            if std.text.lower(groups[group].items[item].label).contains(wanted) { lines.push(controls.MenuPick { group, item }) }
+        }
+    }
+    move lines
+}
+
+/// Does what `action` means for the menu itself, and returns the entry the user picked, if any.
+/// `.Close` is left to the app.
+pub fn WindowMenu.update(mut menu: controls.WindowMenu, move action: controls.MenuAction, groups: Vec<controls.MenuGroup>) -> Option<controls.MenuPick> {
+    match move action {
+        .Text { text } => {
+            menu.query = move text
+            menu.marked = 0
+        }
+        .Group { group } => {
+            menu.group = group
+            menu.query = ""
+            menu.marked = 0
+        }
+        .NextGroup { down } => {
+            let count = groups.len()
+            if count > 0 { menu.group = (menu.group + if down { 1u64 } else { count - 1 }) % count }
+            menu.query = ""
+            menu.marked = 0
+        }
+        .Step { down } => {
+            let count = window_menu_lines(groups, menu).len()
+            if count > 0 { menu.marked = (menu.marked + if down { 1u64 } else { count - 1 }) % count }
+        }
+        .Enter => {
+            let lines = window_menu_lines(groups, menu)
+            if menu.marked < lines.len() { return .Some(lines[menu.marked]) }
+        }
+        .Pick { pick } => return .Some(pick),
+        .Close => {}
+    }
+    .None
+}
+
+/// The `ui` id of the search of the open menu `key`. `scope` is `v.scope_id()` where the menu is drawn.
+pub fn window_menu_field_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("place").child("panel").child("search").child("field") }
+
+/// The `ui` id of the button of the group `group`.
+pub fn window_menu_group_id(scope: ui.Id, key: str, group: u64) -> ui.Id { scope.child(key).child("place").child("panel").child("body").child("groups").child("group$group").child("action") }
+
+/// The `ui` id of the line `line` on the right, counted as `window_menu_lines` does.
+pub fn window_menu_line_id(scope: ui.Id, key: str, line: u64) -> ui.Id { scope.child(key).child("place").child("panel").child("body").child("list").child("lines").child("line$line").child("action") }
+
+/// The open menu, over the whole window. Draw it in the `v.stack` that holds the whole window, after
+/// everything else. `at` is where the menu button is and `window` the size of the window. Nothing is
+/// drawn while `at` has no width.
+pub fn window_menu<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    groups: Vec<controls.MenuGroup>,
+    menu: controls.WindowMenu,
+    words: controls.MenuWords,
+    look: controls.Look,
+    at: ui.Rect,
+    window: ui.Size,
+    send: |move controls.MenuAction| -> Msg,
+) {
+    if at.w <= 0.0 { return }
+    let p = look.p
+    let rule = look.d.line_width.to_f32()
+    let step = look.d.control_height.to_f32()
+    let wide = std.f32.max(std.f32.min(MENU_WIDTH, window.w - 16.0), 1.0)
+    let inner = std.f32.max(wide - MENU_AROUND * 2.0, 1.0)
+    let left_wide = std.f32.min(MENU_GROUPS, std.f32.floor(inner * 0.36))
+    let across = std.f32.max(inner - left_wide - MENU_AROUND * 2.0 - rule, 1.0)
+    let search_high = step + MENU_AROUND
+    let lines = window_menu_lines(groups, menu)
+    // As high as the longest group, so that the panel does not jump from group to group.
+    let longest: f32 = step * groups.len().to_f32()
+    for g in groups {
+        let high: f32 = 0.0
+        for item in g.items { high += step + if item.divided { MENU_DIVIDER } else { 0.0 } }
+        longest = std.f32.max(longest, high)
+    }
+    let top = std.f32.max(std.f32.min(at.y + at.h + 4.0, window.h - 80.0), 4.0)
+    let body_high = std.f32.max(std.f32.min(longest, window.h - top - search_high - MENU_AROUND * 2.0 - 8.0), 1.0)
+    let high = body_high + search_high + MENU_AROUND * 2.0
+    let left = std.f32.max(std.f32.min(at.x, window.w - wide - 8.0), 8.0)
+    // It comes out of its button.
+    v.stack(key, ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { overlay: true, blocks_input: true, ..movement_enter(.Open, -1.0, look) }) }) { mut v =>
+        v.key(.Escape, ui.Mods {}, send(.Close))
+        v.key(.Enter, ui.Mods {}, send(.Enter))
+        v.key(.Up, ui.Mods {}, send(.Step { down: false }))
+        v.key(.Down, ui.Mods {}, send(.Step { down: true }))
+        v.key(.Tab, ui.Mods {}, send(.NextGroup { down: true }))
+        v.key(.Tab, ui.Mods { shift: true }, send(.NextGroup { down: false }))
+        v.rect("behind", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { bg: .Some(ui.Color.clear()), pad: ui.Insets.zero() }) })
+        v.on_click(send(.Close))
+        v.decorative()
+        v.col("place", ui.Box { w: .Hug, h: .Hug, style: v.style(movement_leave(.Open, look)), pad: ui.Insets { left, top, right: 0.0, bottom: 0.0 } }) { mut v =>
+            let panel = v.style(ui.Style {
+                overlay: true
+                bg: .Some(ink(p.panel))
+                border: .Some(ink(p.quiet))
+                border_w: rule
+                radius: look.d.corners.medium.to_f32()
+                shadow_blur: 14.0, shadow_dy: 6.0, shadow_alpha: 0.24
+            })
+            v.col("panel", ui.Box { w: .Fixed(wide), h: .Fixed(high), pad: ui.Insets.all(MENU_AROUND), style: panel }) { mut v =>
+                v.describe_label(words.menu)
+                menu_search(mut v, "search", menu.query, words, look, inner, step, send)
+                v.rect("space", ui.Box { w: .Fixed(inner), h: .Fixed(MENU_AROUND) })
+                v.decorative()
+                v.row("body", ui.Box { w: .Fixed(inner), h: .Fixed(body_high), gap: MENU_AROUND }) { mut v =>
+                    v.scroll("groups", ui.Box { w: .Fixed(left_wide), h: .Fill }) { mut v =>
+                        for i in 0..groups.len() {
+                            // While something is searched, no group is the chosen one.
+                            let chosen = menu.query.is_empty() && menu.group == i
+                            menu_group(mut v, "group$i", groups[i].name.clone(), chosen, look, left_wide, send(.Group { group: i }))
+                        }
+                    }
+                    let line_style = v.style(ui.Style { bg: .Some(ink(p.line)) })
+                    v.rect("between", ui.Box { w: .Fixed(rule), h: .Fill, style: line_style })
+                    v.decorative()
+                    v.scroll("list", ui.Box { w: .Fixed(across), h: .Fill }) { mut v =>
+                        if lines.is_empty() {
+                            v.row("nothing", ui.Box { w: .Fixed(across), h: .Fixed(step), align: .Center, justify: .Center }) { mut v =>
+                                let text = font(look.text, look.d.text_size.body, 1.3)
+                                let w = std.f32.min(std.f32.ceil(v.measure_text(words.nothing, text)) + 1.0, across)
+                                write_cut(mut v, "text", words.nothing, text, p.quiet, w)
+                            }
+                        } else {
+                            v.col("lines", ui.Box { w: .Fixed(across), h: .Hug }) { mut v =>
+                                for i in 0..lines.len() {
+                                    let pick = lines[i]
+                                    let item = groups[pick.group].items[pick.item]
+                                    let searched = !menu.query.is_empty()
+                                    if item.divided && !searched {
+                                        v.col("divider$i", ui.Box { w: .Fixed(across), h: .Fixed(MENU_DIVIDER), justify: .Center }) { mut v =>
+                                            let style = v.style(ui.Style { bg: .Some(ink(p.line)) })
+                                            v.rect("line", ui.Box { w: .Fixed(across), h: .Fixed(rule), style })
+                                            v.decorative()
+                                        }
+                                    }
+                                    // A found entry says which group it is from, in place of its keys.
+                                    let note = if searched { groups[pick.group].name.clone() } else { item.keys.clone() }
+                                    menu_entry(mut v, "line$i", item, note, menu.marked == i, look, across, send(.Pick { pick }))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// The field on top.
+priv fn menu_search<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    query: str,
+    words: controls.MenuWords,
+    look: controls.Look,
+    width: f32,
+    step: f32,
+    send: |move controls.MenuAction| -> Msg,
+) {
+    let p = look.p
+    let pad = look.d.space.s.to_f32()
+    let body = font(look.text, look.d.text_size.body, 1.3)
+    let round = std.f32.min(look.d.corners.round.to_f32(), step / 2.0)
+    let back = v.style(ui.Style { bg: .Some(ink(p.raised)), radius: round })
+    v.row(key, ui.Box { w: .Fixed(width), h: .Fixed(step), gap: pad, align: .Center, pad: ui.Insets.xy(pad, 0.0), style: back }) { mut v =>
+        search_sign(mut v, "sign", 14.0, ink(p.quiet))
+        let room = std.f32.max(width - pad * 3.0 - 14.0, 1.0)
+        let field = v.style(ui.Style {
+            font: body
+            color: .Some(ink(p.text))
+            caret_ink: .Some(ink(p.text))
+            bg: .Some(ui.Color.clear())
+            hover_bg: .Some(ui.Color.clear())
+            pressed_bg: .Some(ui.Color.clear())
+            border: .Some(ui.Color.clear())
+            pressed_border: .Some(ui.Color.clear())
+            border_w: look.d.line_width.to_f32()
+            pad: ui.Insets.zero()
+        })
+        v.field("field", words.search, query.clone(), ui.FieldSpec { w: .Fixed(room), h: .Fixed(step - 8.0), font: .Some(body), style: field }, |move text| send(.Text { text }))
+        v.describe_label(words.search)
+    }
+}
+
+// A group on the left.
+priv fn menu_group<Msg>(mut v: ui.View<Msg>, key: str, name: str, chosen: bool, look: controls.Look, width: f32, move msg: Msg) {
+    let p = look.p
+    let step = look.d.control_height.to_f32()
+    let pad = look.d.space.s.to_f32()
+    let text = font(look.text, look.d.text_size.body, 1.3)
+    v.stack(key, ui.Box { w: .Fixed(width), h: .Fixed(step) }) { mut v =>
+        let style = menu_fill(mut v, chosen, look)
+        v.button_box("action", "", .Fill, .Fill, style, move msg)
+        v.describe_label(name)
+        v.describe_radio(chosen)
+        v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, pad: ui.Insets.xy(pad, 0.0) }) { mut v =>
+            v.decorative()
+            let wide = std.f32.min(std.f32.ceil(v.measure_text(name, text)) + 1.0, std.f32.max(width - pad * 2.0, 1.0))
+            write_cut(mut v, "text", name, text, p.text, wide)
+        }
+    }
+}
+
+// An entry on the right.
+priv fn menu_entry<Msg>(mut v: ui.View<Msg>, key: str, item: controls.MenuItem, note: str, marked: bool, look: controls.Look, width: f32, move msg: Msg) {
+    let p = look.p
+    let step = look.d.control_height.to_f32()
+    let pad = look.d.space.s.to_f32()
+    let text = font(look.text, look.d.text_size.body, 1.3)
+    let small = font(look.text, look.d.text_size.small, 1.3)
+    v.stack(key, ui.Box { w: .Fixed(width), h: .Fixed(step) }) { mut v =>
+        let style = menu_fill(mut v, marked, look)
+        v.button_box("action", "", .Fill, .Fill, style, move msg)
+        v.describe_label(if note.is_empty() { item.label.clone() } else { "${item.label}, $note" })
+        if item.unfolded is .Some(open) { v.describe_switch(open) }
+        let indent: f32 = if item.child { MENU_INDENT } else { 0.0 }
+        v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, gap: pad, pad: ui.Insets { left: pad + indent, top: 0.0, right: pad, bottom: 0.0 } }) { mut v =>
+            v.decorative()
+            let sign: f32 = if item.unfolded is .Some(_) { 16.0 + pad } else { 0.0 }
+            let all = std.f32.max(width - pad * 2.0 - indent - sign, 1.0)
+            // The note gets at most half of the line.
+            let beside = if note.is_empty() { 0.0 } else { std.f32.min(std.f32.ceil(v.measure_text(note, small)) + 1.0, std.f32.floor(all / 2.0)) }
+            let room = std.f32.max(all - beside - if note.is_empty() { 0.0 } else { pad }, 1.0)
+            v.row("label", ui.Box { w: .Fixed(room) }) { mut v =>
+                let wide = std.f32.min(std.f32.ceil(v.measure_text(item.label, text)) + 1.0, room)
+                write_cut(mut v, "text", item.label, text, p.text, wide)
+            }
+            if !note.is_empty() { write_cut(mut v, "note", note, small, p.quiet, beside) }
+            if item.unfolded is .Some(open) { icon(mut v, "sign", if open { .Down } else { .Right }, 16.0, ink(p.quiet)) }
+        }
+    }
+}
+
+// The fill of a group or entry: raised while it is marked, under the mouse or pressed.
+priv fn menu_fill<Msg>(mut v: ui.View<Msg>, marked: bool, look: controls.Look) -> ui.StyleId {
+    let p = look.p
+    let clear = ui.Color.clear()
+    v.style(ui.Style {
+        bg: .Some(if marked { ink(p.raised) } else { clear })
+        hover_bg: .Some(ink(p.raised))
+        pressed_bg: .Some(ink(p.raised))
+        border_w: look.d.line_width.to_f32()
+        border: .Some(clear)
+        pressed_border: .Some(ink(p.text))
+        radius: std.f32.min(look.d.corners.small.to_f32(), look.d.control_height.to_f32() / 2.0)
+        pad: ui.Insets.zero()
+        focus_for: v.scope_id().child("action")
+    })
+}

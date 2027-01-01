@@ -287,10 +287,34 @@ controls.window_bar(mut v, "bar", bar, controls.WindowWords {}, look, width) { m
 
 | Part | What it does |
 |---|---|
-| `controls.WindowBar` | what one bar shows: `left` and `right` (the buttons for the side areas, `.Some(true)` while open), `buttons`, `maximized`, `active` and a `title` for when the left area is hidden. Leave `buttons` out on macOS, where the system draws its own |
-| `controls.WindowAction` | what the user wants: `.ToggleLeft`, `.ToggleRight`, `.Drag` (the empty part of the bar is dragged), `.Minimize`, `.Maximize` or `.Close` |
+| `controls.WindowBar` | what one bar shows: `menu` (the button of the window menu), `left` and `right` (the buttons for the side areas, `.Some(true)` while open), `buttons`, `maximized`, `active` and a `title`, the app name, set in the middle of the bar. Leave `buttons` out on macOS, where the system draws its own |
+| `controls.WindowAction` | what the user wants: `.ToggleLeft`, `.ToggleRight`, `.Drag` (the empty part of the bar is dragged), `.Minimize`, `.Maximize`, `.Close` or `.Menu` |
 | `controls.WindowWords` | the names a screen reader says, in English unless you set them |
 | `controls.WINDOW_BAR_HEIGHT`, `controls.WINDOW_BUTTON_WIDTH` | a bar is 32 points high, a window button 46 wide |
+
+### Window menu
+
+One panel with a search on top, the groups on the left and the entries of the chosen one on the right. The button that opens it is `WindowBar.menu`.
+
+```blood
+// In the `v.stack` that holds the whole window, after everything else:
+if s.menu_open {
+    controls.window_menu(mut v, "menu", groups(s), s.menu, controls.MenuWords {}, look, at, window) { move action => .Menu { action } }
+}
+```
+
+| Part | What it does |
+|---|---|
+| `controls.MenuGroup`, `controls.MenuItem` | a name and its entries. An entry has a `label`, the `keys` that do the same (only shown), `divided` for a line above it, `unfolded` for one that unfolds more entries, and `child` for those |
+| `controls.WindowMenu` | the chosen group, the searched text and the marked line. The app keeps it, starts with a new one when the menu opens, and hands every action to `update`, which returns the `controls.MenuPick` of the chosen entry |
+| `controls.MenuAction` | what the user wants. On `.Close` the app closes the menu |
+| `controls.window_menu_field_id` | the search: give it the keyboard when the menu opens, and give it back to the button when it closes |
+| `controls.window_menu_lines` | the entries on the right, as `update` counts them |
+| `controls.MenuWords` | the search field and what is said when nothing is found, in English unless you set them |
+
+`at` is `ui.Scene.rect_of` of `controls.window_button_id(scope, key, .Menu)`. With the keyboard, Up and Down mark an entry, Enter picks it, Tab changes the group and Escape closes.
+
+### Window tabs
 
 The bar in the middle can carry tabs that switch between places, such as workspaces, each with a name, a dot for its state and a short value, and a button that adds one:
 

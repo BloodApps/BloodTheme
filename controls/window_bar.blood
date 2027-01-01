@@ -27,6 +27,8 @@ namespace controls
 
 /// What one bar shows.
 pub struct WindowBar {
+    /// A button at the start for the window menu (`controls.window_menu`): `.Some(true)` while it is open.
+    pub menu: Option<bool> = .None,
     /// A button at the start for the left side area: `.Some(true)` while it is open.
     pub left: Option<bool> = .None,
     /// A button at the end for the right side area: `.Some(true)` while it is open.
@@ -41,9 +43,9 @@ pub struct WindowBar {
     pub maximized: bool = false,
     /// The window is the one in front. Behind another, the signs are paler.
     pub active: bool = true,
-    /// The app name at the start, for when the left side area is hidden. It is only drawn while the
-    /// part between the buttons is wide enough: a narrow bar leaves it out, and a bar with tabs needs
-    /// at least 480 points there.
+    /// The app name. `window_bar` sets it in the middle of the bar, as far as the buttons leave room.
+    /// It is only drawn while the part between them is wide enough: a narrow bar leaves it out, and a
+    /// bar with tabs, which has it at the start, needs at least 480 points there.
     pub title: str = "",
     /// `WINDOW_TAB_BAR_HEIGHT` high instead of `WINDOW_BAR_HEIGHT`, for the bar of another column next
     /// to a bar with tabs. A bar with tabs is always that high.
@@ -64,6 +66,8 @@ pub enum WindowAction {
     /// Maximize, or restore a maximized window.
     Maximize,
     Close,
+    /// Open or close the window menu.
+    Menu,
 }
 
 /// The words, for an app in another language.
@@ -76,6 +80,7 @@ pub struct WindowWords {
     pub maximize: str = "Maximize"
     pub restore: str = "Restore"
     pub close: str = "Close"
+    pub menu: str = "Menu"
 }
 
 /// How high a bar and the title are.
@@ -90,11 +95,11 @@ priv const WINDOW_TOGGLE_WIDTH: f32 = 36.0
 priv const WINDOW_SIGN: f32 = 16.0
 
 @derive(Copy, Eq, Show)
-priv enum WindowSign { Left, Right, Minimize, Maximize, Restore, Close }
+priv enum WindowSign { Menu, Left, Right, Minimize, Maximize, Restore, Close }
 
 /// The `ui` id of the button in the bar `key` that does `action`.
 pub fn window_button_id(scope: ui.Id, key: str, action: controls.WindowAction) -> ui.Id {
-    let name = match action { .ToggleLeft => "left", .ToggleRight => "right", .Drag => "middle", .Minimize => "minimize", .Maximize => "maximize", .Close => "close" }
+    let name = match action { .ToggleLeft => "left", .ToggleRight => "right", .Drag => "middle", .Minimize => "minimize", .Maximize => "maximize", .Close => "close", .Menu => "menu" }
     scope.child(key).child("row").child(name).child("action")
 }
 
@@ -143,7 +148,7 @@ pub fn window_bar<Msg>(
         v.row("middle", ui.Box { w: .Fixed(middle), h: .Fixed(high), gap: look.d.space.s.to_f32(), align: .Center, pad: ui.Insets.xy(look.d.space.s.to_f32(), 0.0) }) { mut v =>
             v.on_drag({ ev => if ev.kind == .Start { .Some(send(.Drag)) } else { .None } })
             let room = middle - look.d.space.s.to_f32() * 3.0 - 10.0
-            if !bar.title.is_empty() && room >= 24.0 { window_name(mut v, bar.title, look, room) }
+            if !bar.title.is_empty() && room >= 24.0 { window_name_centred(mut v, bar, look, middle, high) }
         }
     }
     window_bar_end(mut v, bar, words, look, high, send)
@@ -154,10 +159,30 @@ pub fn window_bar<Msg>(
 
 // How wide the part between the buttons is.
 priv fn window_bar_middle(bar: controls.WindowBar, look: controls.Look, width: f32) -> f32 {
-    let toggles: f32 = (if bar.left is .Some(_) { WINDOW_TOGGLE_WIDTH } else { 0.0 }) + (if bar.right is .Some(_) { WINDOW_TOGGLE_WIDTH } else { 0.0 })
+    let toggles: f32 = (if bar.menu is .Some(_) { WINDOW_TOGGLE_WIDTH } else { 0.0 }) + (if bar.left is .Some(_) { WINDOW_TOGGLE_WIDTH } else { 0.0 }) + (if bar.right is .Some(_) { WINDOW_TOGGLE_WIDTH } else { 0.0 })
     let buttons: f32 = if bar.buttons { WINDOW_BUTTON_WIDTH * 3.0 } else { 0.0 }
     let system: f32 = if bar.system { WINDOW_SYSTEM_BUTTONS_WIDTH } else { 0.0 }
     std.f32.max(width - system - toggles - buttons, 0.0)
+}
+
+// The name in the middle of the whole bar. The buttons at the two ends are not equally wide, so the
+// same room is left free on the shorter end, as far as the name still fits beside it.
+priv fn window_name_centred<Msg>(mut v: ui.View<Msg>, bar: controls.WindowBar, look: controls.Look, middle: f32, high: f32) {
+    let gap = look.d.space.s.to_f32()
+    let text = font(look.strong, look.d.text_size.small, 1.3)
+    let start: f32 = (if bar.menu is .Some(_) { WINDOW_TOGGLE_WIDTH } else { 0.0 }) + (if bar.left is .Some(_) { WINDOW_TOGGLE_WIDTH } else { 0.0 }) + (if bar.system { WINDOW_SYSTEM_BUTTONS_WIDTH } else { 0.0 })
+    let end: f32 = (if bar.right is .Some(_) { WINDOW_TOGGLE_WIDTH } else { 0.0 }) + (if bar.buttons { WINDOW_BUTTON_WIDTH * 3.0 } else { 0.0 })
+    // The mark, the gap and the name.
+    let named = 10.0 + gap + std.f32.ceil(v.measure_text(bar.title, text)) + 1.0
+    let across = middle - gap * 2.0
+    let spare = std.f32.max(across - named - gap, 0.0)
+    let before = std.f32.min(std.f32.max(end - start, 0.0), spare)
+    let after = std.f32.min(std.f32.max(start - end, 0.0), spare)
+    let wide = std.f32.max(across - before - after, 1.0)
+    if before > 0.0 { v.col("before", ui.Box { w: .Fixed(std.f32.max(before - gap, 0.0)), h: .Fixed(1.0) }) { mut v => v.decorative() } }
+    v.row("title", ui.Box { w: .Fixed(wide), h: .Fixed(high), gap, align: .Center, justify: .Center }) { mut v =>
+        window_name(mut v, bar.title, look, std.f32.max(wide - 10.0 - gap, 1.0))
+    }
 }
 
 // What stands before the middle: the room of the system's buttons and the button of the left side.
@@ -173,6 +198,9 @@ priv fn window_bar_start<Msg>(
         v.row("system", ui.Box { w: .Fixed(WINDOW_SYSTEM_BUTTONS_WIDTH), h: .Fixed(high) }) { mut v =>
             v.on_drag({ ev => if ev.kind == .Start { .Some(send(.Drag)) } else { .None } })
         }
+    }
+    if bar.menu is .Some(open) {
+        window_button(mut v, "menu", words.menu.clone(), .Menu, open, bar.active, false, look, WINDOW_TOGGLE_WIDTH, high, send(.Menu))
     }
     if bar.left is .Some(open) {
         let name = if open { words.hide_left.clone() } else { words.show_left.clone() }
@@ -245,6 +273,9 @@ priv fn window_sign<Msg>(mut v: ui.View<Msg>, key: str, which: controls.WindowSi
     v.canvas(key, ui.Size { w: WINDOW_SIGN, h: WINDOW_SIGN }) { mut c, _t =>
         let pen = ui.canvas.StrokeStyle { width: 1.4, ink: colour }
         match which {
+            .Menu => {
+                for y in [4.5f32, 8.0, 11.5] { flat_strokes(mut c, [(3.0, y), (13.0, y)], pen) }
+            }
             .Minimize => flat_strokes(mut c, [(3.0, 8.0), (13.0, 8.0)], pen),
             .Maximize => flat_strokes(mut c, [(3.5, 3.5), (12.5, 3.5), (12.5, 12.5), (3.5, 12.5), (3.5, 3.5)], pen),
             .Restore => {

@@ -33,6 +33,7 @@ priv fn on_frame(mut s: Frame, move msg: FrameMsg, move cmds: ui.Cmds<FrameMsg>)
             .Minimize => s.got.push("minimize"),
             .Maximize => s.maximized = !s.maximized,
             .Close => s.got.push("close"),
+            .Menu => s.got.push("menu"),
         },
     }
     move cmds
@@ -127,4 +128,25 @@ test "the bar under the buttons of macOS leaves room for them" {
     let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, draw_system)
     let .Some(r) = c.w.rect_of(controls.window_button_id(frame_root(), "bar", .ToggleLeft)) else { assert false; return }
     assert r.x >= controls.WINDOW_SYSTEM_BUTTONS_WIDTH
+}
+
+priv fn draw_named(s: Frame, mut v: ui.View<FrameMsg>) {
+    v.col("root", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        let bar = controls.WindowBar { menu: .Some(false), left: .Some(true), right: .Some(false), title: "BloodExample" }
+        controls.window_bar(mut v, "bar", bar, controls.WindowWords {}, s.look, 640.0) { move action => .Window { action } }
+    }
+}
+
+test "the app name stands in the middle of the bar" {
+    let s = Frame {}
+    let c = FrameShown { w: ui.Scene.open<FrameMsg>(1024, 800.0, 600.0), sh: ui.FakeShell {} }
+    for _i in 0..3u64 {
+        c.w.invalidate()
+        let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, draw_named)
+    }
+    let middle = frame_root().child("bar").child("row").child("middle")
+    let .Some(mark) = c.w.rect_of(middle.child("title").child("mark")) else { assert false; return }
+    let .Some(name) = c.w.rect_of(middle.child("title").child("name")) else { assert false; return }
+    let centre = (mark.x + name.x + name.w) / 2.0
+    assert centre > 316.0 && centre < 324.0
 }
