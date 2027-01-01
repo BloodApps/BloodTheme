@@ -1,0 +1,246 @@
+/// The window bar with tabs as an app uses it, without a window.
+namespace controls
+
+priv struct Tabbed {
+    look: controls.Look = controls.Look.of(theme.find("vein"), false)
+    names: Vec<str> = ["Alpha", "Beta"]
+    chosen: u64 = 0
+    width: f32 = 700.0
+    title: str = ""
+    right: bool = false
+    got: Vec<str> = []
+}
+
+@derive(Copy)
+priv enum TabbedMsg { Window { action: controls.WindowAction }, Tab { action: controls.WindowTabAction } }
+
+priv fn tabbed_list(s: Tabbed) -> controls.WindowTabs {
+    let states: [controls.WindowTabState; 4] = [.Running, .Idle, .Waiting, .Failed]
+    let list: Vec<controls.WindowTab> = []
+    for i in 0..s.names.len() {
+        list.push(controls.WindowTab { name: s.names[i].clone(), state: states[i % 4], value: if i == 0 { "1.95 USD/h" } else { "" } })
+    }
+    controls.WindowTabs { list, chosen: s.chosen }
+}
+
+priv fn draw_tabbed(s: Tabbed, mut v: ui.View<TabbedMsg>) {
+    v.col("root", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        controls.window_title_tall(mut v, "title", "BloodExample", s.look, 160.0)
+        let bar = controls.WindowBar { right: .Some(s.right), title: s.title.clone() }
+        controls.window_tab_bar(mut v, "bar", bar, tabbed_list(s), controls.WindowWords {}, controls.WindowTabWords {}, s.look, s.width, { move action => .Window { action } }) { move action => .Tab { action } }
+        controls.window_bar(mut v, "side", controls.WindowBar { tall: true }, controls.WindowWords {}, s.look, 200.0) { move action => .Window { action } }
+    }
+}
+
+priv fn on_tabbed(mut s: Tabbed, move msg: TabbedMsg, move cmds: ui.Cmds<TabbedMsg>) -> ui.Cmds<TabbedMsg> {
+    match move msg {
+        .Window { action } => match action {
+            .Drag => s.got.push("drag"),
+            _ => s.got.push("window"),
+        },
+        .Tab { action } => match action {
+            .Choose { at } => s.chosen = at,
+            .Add => {
+                s.names.push("New")
+                s.chosen = s.names.len() - 1
+            }
+        },
+    }
+    move cmds
+}
+
+priv struct TabbedShown {
+    w: ui.Scene<TabbedMsg>
+    sh: ui.FakeShell
+}
+
+priv fn open_tabbed(mut s: Tabbed) -> TabbedShown {
+    let c = TabbedShown { w: ui.Scene.open<TabbedMsg>(2048, 1200.0, 600.0), sh: ui.FakeShell {} }
+    c.turn(mut s)
+    c
+}
+
+priv fn TabbedShown.turn(mut c: TabbedShown, mut s: Tabbed) {
+    for _i in 0..3u64 {
+        c.w.invalidate()
+        let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, draw_tabbed)
+    }
+}
+
+priv fn TabbedShown.send(mut c: TabbedShown, mut s: Tabbed, ev: ui.Input) {
+    c.w.input_with(mut s, ev, draw_tabbed, on_tabbed)
+    c.turn(mut s)
+}
+
+priv fn TabbedShown.press_at(mut c: TabbedShown, mut s: Tabbed, x: f32, y: f32) {
+    for ev in [ui.Input.Move { x, y }, ui.Input.Down { x, y }, ui.Input.Up { x, y }] { c.send(mut s, ev) }
+}
+
+priv fn TabbedShown.drag_from(mut c: TabbedShown, mut s: Tabbed, x: f32, y: f32) {
+    for ev in [ui.Input.Move { x, y }, ui.Input.Down { x, y }, ui.Input.Move { x: x + 20.0, y }, ui.Input.Move { x: x + 40.0, y }, ui.Input.Up { x: x + 40.0, y }] {
+        c.send(mut s, ev)
+    }
+}
+
+priv fn TabbedShown.rect(c: TabbedShown, id: ui.Id) -> ui.Rect {
+    let .Some(r) = c.w.rect_of(id) else {
+        assert false
+        return ui.Rect.zero()
+    }
+    r
+}
+
+priv fn TabbedShown.press(mut c: TabbedShown, mut s: Tabbed, id: ui.Id) {
+    let r = c.rect(id)
+    c.press_at(mut s, r.x + r.w / 2.0, r.y + r.h / 2.0)
+}
+
+priv fn tabbed_root() -> ui.Id { ui.Id.root().child("root") }
+
+priv fn tab_at(at: u64) -> ui.Id { controls.window_tab_id(tabbed_root(), "bar", at) }
+
+test "a press chooses a tab and the button adds one" {
+    let s = Tabbed {}
+    let c = open_tabbed(mut s)
+    c.press(mut s, tab_at(1))
+    assert s.chosen == 1
+    c.press(mut s, controls.window_tab_add_id(tabbed_root(), "bar"))
+    assert s.names.len() == 3
+    assert s.chosen == 2
+    assert s.got.is_empty()
+}
+
+test "a tab is as high and wide as designed, and the window buttons fill the bar" {
+    let s = Tabbed {}
+    let c = open_tabbed(mut s)
+    let tab = c.rect(tab_at(1))
+    assert tab.h == 34.0
+    assert tab.w == 170.0
+    assert c.rect(controls.window_button_id(tabbed_root(), "bar", .Close)).h == controls.WINDOW_TAB_BAR_HEIGHT - 1.0
+    assert c.rect(controls.window_button_id(tabbed_root(), "side", .Close)).h == controls.WINDOW_TAB_BAR_HEIGHT - 1.0
+}
+
+test "the keyboard reaches every tab and the button" {
+    let s = Tabbed {}
+    let c = open_tabbed(mut s)
+    let seen: Vec<ui.Id> = []
+    for _i in 0..12u64 {
+        c.send(mut s, .Key { key: .Tab })
+        seen.push(c.w.focused())
+        if c.w.focused() == tab_at(1) { c.send(mut s, .Key { key: .Enter }) }
+    }
+    assert seen.contains(tab_at(0))
+    assert seen.contains(tab_at(1))
+    assert seen.contains(controls.window_tab_add_id(tabbed_root(), "bar"))
+    assert s.chosen == 1
+}
+
+test "a screen reader hears name, state, value and which tab is chosen" {
+    let s = Tabbed {}
+    let c = open_tabbed(mut s)
+    let first = c.w.a11y.speak(tab_at(0))
+    assert first.contains("Alpha")
+    assert first.contains("Running, 1.95 USD/h")
+    assert first.contains(", checked")
+    let second = c.w.a11y.speak(tab_at(1))
+    assert second.contains("Idle")
+    assert !second.contains(", checked")
+    assert c.w.a11y.speak(controls.window_tab_add_id(tabbed_root(), "bar")).contains("Add a tab")
+}
+
+test "the empty part of a bar with tabs drags, a tab and the button do not" {
+    let s = Tabbed {}
+    let c = open_tabbed(mut s)
+    let first = c.rect(tab_at(0))
+    let last = c.rect(tab_at(1))
+    let add = c.rect(controls.window_tab_add_id(tabbed_root(), "bar"))
+    c.drag_from(mut s, first.x + 20.0, first.y + 10.0)
+    c.drag_from(mut s, add.x + 10.0, add.y + 10.0)
+    assert s.got.is_empty()
+    // After the button, above a tab, between two tabs and before the first one.
+    c.drag_from(mut s, add.x + add.w + 20.0, add.y + 10.0)
+    c.drag_from(mut s, first.x + 20.0, first.y - 4.0)
+    c.drag_from(mut s, last.x - 2.0, last.y + 10.0)
+    c.drag_from(mut s, first.x - 10.0, first.y + 10.0)
+    assert s.got == ["drag", "drag", "drag", "drag"]
+}
+
+priv fn arrow(name: str) -> ui.Id { tabbed_root().child("bar").child("row").child("middle").child("tabs").child(name).child("action") }
+
+priv fn eight() -> Vec<str> { ["One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight"] }
+
+test "tabs that no longer fit keep the chosen one, and arrows reach the others" {
+    let s = Tabbed { names: eight(), width: 520.0 }
+    let c = open_tabbed(mut s)
+    assert c.w.rect_of(tab_at(0)) is .Some(_)
+    assert c.w.rect_of(tab_at(7)) is .None
+    assert c.w.a11y.speak(arrow("earlier")).contains("No more tabs")
+    let place = c.rect(arrow("later"))
+    for _i in 0..8u64 {
+        if s.chosen < 7 { c.press(mut s, arrow("later")) }
+        assert c.w.rect_of(tab_at(s.chosen)) is .Some(_)
+        assert c.rect(arrow("later")).x == place.x
+    }
+    assert c.w.rect_of(tab_at(7)) is .Some(_)
+    assert c.w.a11y.speak(arrow("later")).contains("No more tabs")
+    assert !c.w.a11y.speak(arrow("earlier")).contains("No more tabs")
+}
+
+test "an arrow keeps the keyboard focus at the end of the tabs" {
+    let s = Tabbed { names: eight(), width: 520.0 }
+    let c = open_tabbed(mut s)
+    for (name, last) in [("later", 7u64), ("earlier", 0u64)] {
+        for _i in 0..20u64 {
+            if c.w.focused() != arrow(name) { c.send(mut s, .Key { key: .Tab }) }
+        }
+        assert c.w.focused() == arrow(name)
+        for _i in 0..8u64 {
+            c.send(mut s, .Key { key: .Enter })
+            assert c.w.focused() == arrow(name)
+        }
+        assert c.w.rect_of(tab_at(last)) is .Some(_)
+    }
+}
+
+test "choosing a tab that is seen moves no tab" {
+    for first in 0..8u64 {
+        let s = Tabbed { names: eight(), width: 520.0, chosen: first }
+        let c = open_tabbed(mut s)
+        for at in 0..8u64 {
+            if c.w.rect_of(tab_at(at)) is .None { continue }
+            let before = c.rect(tab_at(at))
+            c.press(mut s, tab_at(at))
+            assert c.rect(tab_at(at)).x == before.x
+            c.press_at(mut s, before.x + before.w / 2.0, before.y + before.h / 2.0)
+            assert s.chosen == at
+        }
+    }
+}
+
+test "tabs shrink before they are hidden" {
+    let s = Tabbed { names: ["A rather long name of a place", "Beta", "Gamma"], width: 520.0 }
+    let c = open_tabbed(mut s)
+    for i in 0..3u64 {
+        let r = c.rect(tab_at(i))
+        assert r.w >= 72.0 && r.w < 170.0
+    }
+    let close = c.rect(controls.window_button_id(tabbed_root(), "bar", .Minimize))
+    assert c.rect(controls.window_tab_add_id(tabbed_root(), "bar")).x + 34.0 <= close.x
+}
+
+test "in every theme, dark and light, wide and narrow, the tabs stay inside" {
+    let many: Vec<str> = ["A rather long name of a place", "Beta", "Gamma", "Delta", "Epsilon", "Zeta"]
+    for t in theme.all() {
+        for light in [false, true] {
+            for width in [220.0f32, 300.0, 420.0, 700.0, 1000.0] {
+                for count in [0u64, 2, 6] {
+                    let names: Vec<str> = []
+                    for i in 0..count { names.push(many[i].clone()) }
+                    let s = Tabbed { look: controls.Look.of(t, light), names, width, chosen: 1, title: "BloodExample", right: true }
+                    let c = open_tabbed(mut s)
+                    assert ui.lint_layout(c.w, ui.LayoutLintConfig {}).is_empty()
+                }
+            }
+        }
+    }
+}
