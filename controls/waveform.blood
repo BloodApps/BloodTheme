@@ -706,17 +706,14 @@ priv fn wave_describe_time<Msg>(mut v: ui.View<Msg>, ms: u64, most: u64, words: 
     v.describe(0u8, wave_time(ms, words.decimal))
 }
 
-// The look of a part that takes the mouse and the keyboard. Its edge is the sign that it has the
+// The look of a part that takes the mouse and the keyboard. A wash is the sign that it has the
 // keyboard.
 priv fn wave_reach_style(stage: WaveStage, radius: f32, over: ui.Color) -> ui.Style {
     let clear = ui.Color.clear()
     ui.Style {
         bg: .Some(clear)
         hover_bg: .Some(over)
-        pressed_bg: .Some(over)
-        border_w: 2.0
-        border: .Some(clear)
-        pressed_border: .Some(ink(stage.ink.ring))
+        pressed_bg: .Some(ink(stage.ink.ring).with_alpha(0.2))
         radius
         pad: ui.Insets.zero()
     }

@@ -26,13 +26,11 @@ fn pill<Msg>(mut v: ui.View<Msg>, key: str, label: str, name: str, tone: control
         let style = v.style(ui.Style {
             bg: .Some(if tone == .Main { ink(p.accent) } else if tone == .Soft { ink(p.raised) } else { ui.Color.clear() })
             hover_bg: .Some(if tone == .Main { accent_moved(p, 0.12) } else { ink(p.raised) })
-            pressed_bg: .Some(if tone == .Main { accent_moved(p, 0.24) } else { ink(p.raised) })
+            pressed_bg: .Some(if tone == .Main { accent_moved(p, 0.24) } else { chosen_fill(p) })
             border_w: look.d.line_width.to_f32()
             border: .Some(if tone == .Main { ink(p.accent_text) } else if tone == .Soft { ink(p.line) } else { ui.Color.clear() })
-            pressed_border: .Some(ink(p.text))
             corners: .Capsule
             pad: ui.Insets.zero()
-            focus_for: v.scope_id().child("action")
         })
         v.button_box("action", "", .Fill, .Fill, style, move msg)
         v.describe_label(name)
@@ -58,13 +56,11 @@ fn chat_round<Msg>(mut v: ui.View<Msg>, key: str, name: str, sign: controls.Roun
         let style = v.style(ui.Style {
             bg: .Some(if !able { ink(p.raised) } else if main { ink(p.accent) } else { ui.Color.clear() })
             hover_bg: .Some(if !able { ink(p.raised) } else if main { accent_moved(p, 0.12) } else { ink(p.raised) })
-            pressed_bg: .Some(if !able { ink(p.raised) } else if main { accent_moved(p, 0.24) } else { ink(p.raised) })
+            pressed_bg: .Some(if !able { ink(p.raised) } else if main { accent_moved(p, 0.24) } else { chosen_fill(p) })
             border_w: look.d.line_width.to_f32()
             border: .Some(if able && main { ink(p.accent_text) } else { ui.Color.clear() })
-            pressed_border: .Some(ink(p.text))
             corners: .Circle
             pad: ui.Insets.zero()
-            focus_for: v.scope_id().child("action")
         })
         match move press {
             .Some(msg) => {

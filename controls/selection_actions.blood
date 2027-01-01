@@ -156,7 +156,6 @@ priv fn selection_parts<Msg>(
     let p = look.p
     let gap = look.d.space.xs.to_f32()
     let high = look.d.control_height.to_f32()
-    let line = look.d.line_width.to_f32()
     let small = font(look.text, look.d.text_size.small, 1.3)
     let typed = !bar.draft.trim().is_empty()
     let actions: Vec<str> = []
@@ -187,9 +186,6 @@ priv fn selection_parts<Msg>(
                 bg: .Some(ink(p.panel))
                 hover_bg: .Some(ink(p.panel))
                 pressed_bg: .Some(ink(p.panel))
-                border: .Some(ui.Color.clear())
-                pressed_border: .Some(ink(p.quiet))
-                border_w: line
                 corners: .Capsule
                 pad: ui.Insets.xy(look.d.space.s.to_f32(), 0.0)
             })

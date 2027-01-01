@@ -12,8 +12,7 @@
 /// controls.profile_card(mut v, "person$ix", card, look, width) { button => .Person { ix, button } }
 /// ```
 ///
-/// A button that has the keyboard gets the focus ring of `ui`, in the colour of `ui`'s own theme. So
-/// give `ui` the same mode, dark or light, as the card.
+/// A button that has the keyboard is filled; nothing gets a frame for it.
 namespace controls
 
 /// What a card shows.
@@ -162,13 +161,11 @@ priv fn action_button<Msg>(mut v: ui.View<Msg>, key: str, label: str, name: str,
         let style = v.style(ui.Style {
             bg: .Some(ink(p.panel))
             hover_bg: .Some(ink(p.raised))
-            pressed_bg: .Some(ink(p.raised))
+            pressed_bg: .Some(chosen_fill(p))
             border_w: look.d.line_width.to_f32()
             border: .Some(ink(p.quiet))
-            pressed_border: .Some(ink(p.text))
             radius: std.f32.min(look.d.corners.medium.to_f32(), high / 2.0)
             pad: ui.Insets.zero()
-            focus_for: v.scope_id().child("action")
         })
         v.button_box("action", "", .Fill, .Fill, style, move msg)
         v.describe_label("$label: $name")

@@ -24,8 +24,10 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 - `controls.player_island` has its progress in the middle, to the sides and in height, with more room to the two
   times. A long name gives way to the progress. An island with marks is 4 points higher for that. A small island has
   the same room on all sides of its names.
-- `controls.choice_menu`, `controls.comment_card` and the signs and buttons of `controls.player_island` have no
-  bright frame any more. A lighter ground shows what has the keyboard.
+- Nothing gets a white frame for being chosen, pressed or for having the keyboard: every control fills it
+  instead, and the controls no longer ask for the focus ring of `ui`. This covers buttons, rows, tabs, menus,
+  chips, swatches, switches, knobs, faders, fields and the drawn controls. Only the cursor of `step_sequencer`
+  and `drum_grid` keeps its ring. Panels that open over the window have a quiet line around them.
 - An open `controls.comment_card` has the bin beside the pen, and Delete on a sign of `controls.player_island` sends
   the new `MarkAction.Remove`, so a `match` over `MarkAction` needs that case.
 - `controls.sidebar_nav`: the chosen place is filled, a step lighter than the light under the mouse, and has

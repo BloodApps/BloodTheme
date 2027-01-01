@@ -28,8 +28,7 @@
 /// }
 /// ```
 ///
-/// A button that has the keyboard gets the focus ring of `ui`, in the colour of `ui`'s own theme. So
-/// give `ui` the same mode, dark or light, as the rows.
+/// A button that has the keyboard is filled; nothing gets a frame for it.
 namespace controls
 
 /// What is known about the sound of a row, and so what its button does.
@@ -687,12 +686,9 @@ priv fn select_cell<Msg: std.Clone>(mut v: ui.View<Msg>, m: controls.MediaRow, w
             let style = v.style(ui.Style {
                 bg: .Some(clear)
                 hover_bg: .Some(ink(over))
-                pressed_bg: .Some(ink(over))
-                border_w: look.d.line_width.to_f32()
-                border: .Some(clear)
+                pressed_bg: .Some(chosen_fill(p))
                 radius: look.d.corners.small.to_f32()
                 pad: ui.Insets.zero()
-                focus_for: v.scope_id().child("action")
             })
             v.button_box("action", "", .Fill, .Fill, style, send(.Select))
             v.describe_label("$word: ${called(m)}")
@@ -725,13 +721,9 @@ priv fn keep_button<Msg: std.Clone>(mut v: ui.View<Msg>, m: controls.MediaRow, k
         let style = v.style(ui.Style {
             bg: .Some(clear)
             hover_bg: .Some(ink(over))
-            pressed_bg: .Some(ink(over))
-            border_w: look.d.line_width.to_f32()
-            border: .Some(clear)
-            pressed_border: .Some(ink(p.text))
+            pressed_bg: .Some(chosen_fill(p))
             radius: look.d.corners.small.to_f32()
             pad: ui.Insets.zero()
-            focus_for: v.scope_id().child("action")
         })
         v.button_box("action", "", .Fill, .Fill, style, move msg)
         v.describe_label("$word: ${called(m)}")
@@ -761,13 +753,9 @@ priv fn like_button<Msg: std.Clone>(mut v: ui.View<Msg>, m: controls.MediaRow, l
         let style = v.style(ui.Style {
             bg: .Some(clear)
             hover_bg: .Some(ink(over))
-            pressed_bg: .Some(ink(over))
-            border_w: look.d.line_width.to_f32()
-            border: .Some(clear)
-            pressed_border: .Some(ink(p.text))
+            pressed_bg: .Some(chosen_fill(p))
             radius: look.d.corners.small.to_f32()
             pad: ui.Insets.zero()
-            focus_for: v.scope_id().child("action")
         })
         v.button_box("action", "", .Fill, .Fill, style, move msg)
         v.describe_label("$word: ${called(m)}")
@@ -791,13 +779,9 @@ priv fn comments_button<Msg: std.Clone>(mut v: ui.View<Msg>, m: controls.MediaRo
         let style = v.style(ui.Style {
             bg: .Some(clear)
             hover_bg: .Some(ink(over))
-            pressed_bg: .Some(ink(over))
-            border_w: look.d.line_width.to_f32()
-            border: .Some(clear)
-            pressed_border: .Some(ink(p.text))
+            pressed_bg: .Some(chosen_fill(p))
             radius: look.d.corners.small.to_f32()
             pad: ui.Insets.zero()
-            focus_for: v.scope_id().child("action")
         })
         v.button_box("action", "", .Fill, .Fill, style, move msg)
         v.describe_label(if count == 0 { "${words.comments}: ${called(m)}" } else { "${words.comments}: ${called(m)}, $count" })
@@ -823,13 +807,11 @@ priv fn fold_button<Msg: std.Clone>(mut v: ui.View<Msg>, m: controls.MediaRow, f
         let style = v.style(ui.Style {
             bg: .Some(clear)
             hover_bg: .Some(ink(over))
-            pressed_bg: .Some(ink(over))
+            pressed_bg: .Some(chosen_fill(p))
             border_w: look.d.line_width.to_f32()
             border: .Some(ink(p.line))
-            pressed_border: .Some(ink(p.text))
             radius: look.d.corners.small.to_f32()
             pad: ui.Insets.zero()
-            focus_for: v.scope_id().child("action")
         })
         v.button_box("action", "", .Fill, .Fill, style, move msg)
         v.describe_label("$word: ${called(m)}")
@@ -937,18 +919,15 @@ priv fn round_button<Msg: std.Clone>(
         let rim = if on { p.accent_text } else { edge }
         let fill = if shown || ring { clear } else { ink(if on { p.accent } else { p.panel }) }
         let over = if shown { ui.Color.from_rgb(0x000000, 0.18) } else if on { accent_moved(p, 0.12) } else { ink(p.raised) }
-        let down = if shown { ui.Color.from_rgb(0x000000, 0.32) } else if on { accent_moved(p, 0.24) } else { ink(p.raised) }
+        let down = if shown { ui.Color.from_rgb(0x000000, 0.32) } else if on { accent_moved(p, 0.24) } else { chosen_fill(p) }
         let style = v.style(ui.Style {
             bg: .Some(fill)
             hover_bg: .Some(if ring { clear } else { over })
-            pressed_bg: .Some(if ring { clear } else { down })
+            pressed_bg: .Some(if ring { focus_wash(p) } else { down })
             border_w: look.d.line_width.to_f32()
             border: .Some(if ring || (shown && !on) { clear } else { ink(rim) })
-            pressed_border: .Some(if ring { clear } else { ink(p.text) })
             radius
             pad: ui.Insets.zero()
-            // The focus ring of `ui` goes around the button.
-            focus_for: v.scope_id().child("action")
         })
         v.button_box("action", "", .Fill, .Fill, style, move msg)
         v.describe_label(name)
@@ -1014,13 +993,11 @@ priv fn held_format<Msg: std.Clone>(mut v: ui.View<Msg>, m: controls.MediaRow, w
         let style = v.style(ui.Style {
             bg: .Some(clear)
             hover_bg: .Some(ink(over))
-            pressed_bg: .Some(ink(over))
+            pressed_bg: .Some(chosen_fill(p))
             border_w: look.d.line_width.to_f32()
             border: .Some(ink(p.quiet))
-            pressed_border: .Some(ink(p.text))
             radius: look.d.corners.small.to_f32()
             pad: ui.Insets.zero()
-            focus_for: v.scope_id().child("action")
         })
         v.button_box("action", "", .Fill, .Fill, style, move msg)
         v.describe_label("${words.format}: ${called(m)}, ${m.format}")
@@ -1046,13 +1023,11 @@ priv fn format_button<Msg: std.Clone>(mut v: ui.View<Msg>, m: controls.MediaRow,
         let style = v.style(ui.Style {
             bg: .Some(clear)
             hover_bg: .Some(ink(over))
-            pressed_bg: .Some(ink(over))
+            pressed_bg: .Some(chosen_fill(p))
             border_w: look.d.line_width.to_f32()
             border: .Some(ink(p.quiet))
-            pressed_border: .Some(ink(p.text))
             radius: look.d.corners.small.to_f32()
             pad: ui.Insets.zero()
-            focus_for: v.scope_id().child("action")
         })
         v.button_box("action", "", .Fill, .Fill, style, move msg)
         v.describe_label("${words.choose_format}: ${called(m)}, ${m.format}")
@@ -1091,13 +1066,9 @@ priv fn mark_button<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, sign: control
         let style = v.style(ui.Style {
             bg: .Some(clear)
             hover_bg: .Some(ink(over))
-            pressed_bg: .Some(ink(over))
-            border_w: look.d.line_width.to_f32()
-            border: .Some(clear)
-            pressed_border: .Some(ink(p.text))
+            pressed_bg: .Some(chosen_fill(p))
             radius: std.f32.min(look.d.corners.medium.to_f32(), high / 2.0)
             pad: ui.Insets.zero()
-            focus_for: v.scope_id().child("action")
         })
         v.button_box("action", "", .Fill, .Fill, style, move msg)
         v.describe_label(name)

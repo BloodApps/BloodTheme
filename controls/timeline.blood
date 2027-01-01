@@ -284,7 +284,6 @@ pub fn timeline<Msg: std.Clone>(
                     timeline_field(mut v, t, words, look, places, lines, body)
                 }
                 timeline_curves(mut v, t, words, look, places, lines, head_wide + 1.0, send)
-                timeline_ring(mut v, head_wide + 1.0, field, body)
                 if t.playhead is .Some(at) && at >= places.from && at <= places.from + places.span {
                     let needle = v.style(ui.Style { bg: .Some(ink(timeline_needle(look.p))) })
                     v.col("playhead", timeline_put(head_wide + 1.0 + timeline_x(places, at) - 1.0, 0.0)) { mut v =>
@@ -447,26 +446,14 @@ priv fn timeline_ruler<Msg: std.Clone>(
     }
 }
 
-// The look of a part that takes the mouse and the keyboard. Its edge is the sign that it has the keyboard.
+// The look of a part that takes the mouse and the keyboard. Its wash is the sign that it has the keyboard.
 fn timeline_reach_style(p: theme.Palette) -> ui.Style {
     let clear = ui.Color.clear()
     ui.Style {
         bg: .Some(clear)
         hover_bg: .Some(clear)
-        pressed_bg: .Some(clear)
-        border_w: 2.0
-        border: .Some(clear)
-        pressed_border: .Some(ink(p.text))
+        pressed_bg: .Some(focus_wash(p))
         pad: ui.Insets.zero()
-    }
-}
-
-// Where the keyboard's ring goes while the rows have it: round the time, over everything that is drawn there.
-priv fn timeline_ring<Msg>(mut v: ui.View<Msg>, before: f32, wide: f32, high: f32) {
-    let ring = v.style(ui.Style { focus_for: v.scope_id().child("reach") })
-    v.col("ring", timeline_put(before + 3.0, 3.0)) { mut v =>
-        v.rect("edge", ui.Box { w: .Fixed(std.f32.max(wide - 6.0, 1.0)), h: .Fixed(std.f32.max(high - 6.0, 1.0)), style: ring })
-        v.decorative()
     }
 }
 
@@ -485,13 +472,9 @@ priv fn timeline_button<Msg>(
         bg: .Some(fill)
         hover_bg: .Some(over)
         pressed_bg: .Some(over)
-        border_w: 2.0
-        border: .Some(ui.Color.clear())
-        pressed_border: .Some(ink(look.p.text))
         radius: std.f32.min(look.d.corners.small.to_f32(), 6.0)
         pad: ui.Insets.zero()
         transition: movement_fade(.Switch, look)
-        focus_for: v.scope_id().child("action")
     })
     v.button_box("action", "", .Fill, .Fill, style, move msg)
     v.describe_label(label)

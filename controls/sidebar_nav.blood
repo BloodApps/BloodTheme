@@ -291,13 +291,9 @@ priv fn nav_button_style<Msg>(mut v: ui.View<Msg>, look: controls.Look, chosen: 
         // The chosen place is filled, also while the light follows the mouse elsewhere.
         bg: .Some(if chosen { mix(p.side, p.side_text, 0.06) } else { ui.Color.clear() })
         hover_bg: .Some(mix(p.side, p.side_text, 0.06))
-        pressed_bg: .Some(mix(p.side, p.side_text, 0.1))
-        border_w: look.d.line_width.to_f32()
-        border: .Some(ui.Color.clear())
-        pressed_border: .Some(ink(p.side_text))
+        pressed_bg: .Some(mix(p.side, p.side_text, 0.2))
         radius: std.f32.min(look.d.corners.small.to_f32(), high / 2.0)
         pad: ui.Insets.zero()
-        focus_for: v.scope_id().child("action")
     })
 }
 
@@ -341,14 +337,9 @@ priv fn nav_line<Msg>(mut v: ui.View<Msg>, key: str, item: controls.NavItem, cho
             bg: .Some(fill)
             // The light under the line shows the mouse.
             hover_bg: .Some(fill)
-            pressed_bg: .Some(mix(p.side, p.side_text, 0.14))
-            border_w: look.d.line_width.to_f32()
-            // Only the keyboard draws a frame.
-            border: .Some(ui.Color.clear())
-            pressed_border: .Some(ink(p.side_text))
+            pressed_bg: .Some(mix(p.side, p.side_text, 0.2))
             radius: std.f32.min(look.d.corners.small.to_f32(), high / 2.0)
             pad: ui.Insets.zero()
-            focus_for: v.scope_id().child("action")
         })
         v.button_box("action", "", .Fill, .Fill, style, move msg)
         v.describe_label(if item.count.is_empty() { item.label.clone() } else { "${item.label}, ${item.count}" })

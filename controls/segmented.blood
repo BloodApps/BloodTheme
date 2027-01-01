@@ -53,12 +53,10 @@ pub fn segmented<Msg>(mut v: ui.View<Msg>, key: str, labels: Vec<str>, chosen: u
                     let label = labels[ix].clone()
                     let style = v.style(ui.Style {
                         bg: .Some(ui.Color.clear())
-                        pressed_border: .Some(ink(p.text))
-                        border: .Some(ui.Color.clear())
-                        border_w: look.d.line_width.to_f32()
+                        // Also the sign that it has the keyboard.
+                        pressed_bg: .Some(focus_wash(p))
                         radius
                         pad: ui.Insets.zero()
-                        focus_for: v.scope_id().child("action")
                     })
                     v.button_box("action", "", .Fill, .Fill, style, send(ix))
                     v.describe_label(label)

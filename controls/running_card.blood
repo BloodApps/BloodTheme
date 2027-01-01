@@ -165,14 +165,12 @@ priv fn run_button<Msg>(
         let style = v.style(ui.Style {
             bg: .Some(ink(p.panel))
             hover_bg: .Some(ink(p.raised))
-            pressed_bg: .Some(ink(p.raised))
+            pressed_bg: .Some(chosen_fill(p))
             border_w: look.d.line_width.to_f32()
             border: .Some(ink(if stop { p.bad } else { p.quiet }))
-            pressed_border: .Some(ink(p.text))
             corners: .Capsule
             transition: movement_fade(.Switch, look)
             pad: ui.Insets.zero()
-            focus_for: v.scope_id().child("action")
         })
         v.button_box("action", "", .Fill, .Fill, style, move msg)
         v.describe_label(label)

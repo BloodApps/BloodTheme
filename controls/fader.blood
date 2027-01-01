@@ -80,17 +80,6 @@ pub fn fader<Msg: std.Clone>(
             draw_line(mut v, f.vertical, look, wide, high)
         }
         draw_handle(mut v, f.vertical, look, wide, high, handle_at(value, long, f.vertical) - HANDLE_LONG / 2.0)
-        // The sign that the fader has the keyboard. It is a box of its own, because the part that takes
-        // the input is cut off below.
-        let ring = v.style(ui.Style {
-            bg: .Some(clear)
-            border_w: 2.0
-            border: .Some(clear)
-            pressed_border: .Some(ink(look.p.text))
-            radius: std.f32.min(look.d.corners.small.to_f32(), across / 2.0)
-            focus_for: v.scope_id().child("cut").child("action")
-        })
-        v.rect("ring", ui.Box { w: .Fill, h: .Fill, style: ring })
         let cut = v.style(ui.Style { clip_children: true })
         v.col("cut", ui.Box { w: .Fixed(wide), h: .Fixed(high), style: cut }) { mut v =>
             // A drag needs the value at the press, to keep the handle where the pointer took hold of it.
@@ -101,7 +90,8 @@ pub fn fader<Msg: std.Clone>(
             let style = v.style(ui.Style {
                 bg: .Some(clear)
                 hover_bg: .Some(clear)
-                pressed_bg: .Some(clear)
+                // Also the sign that it has the keyboard. What is longer than the fader is cut off.
+                pressed_bg: .Some(focus_wash(look.p))
                 pad: ui.Insets.zero()
             })
             // Pressing it with the keyboard or a screen reader changes nothing.

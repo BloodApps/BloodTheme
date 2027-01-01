@@ -6,8 +6,8 @@
 ///
 /// To change single values of a theme, copy the rest: `theme.Design { control_height: 56, ..t.design }`. Some accents, such as the orange of Rescue, are too pale
 /// to stand alone on light surfaces. So in every theme, draw an edge in `accent_text` around
-/// switches that are on, progress bars, focus rings and the frame of a selected item. On the
-/// side bar, draw that edge in `side_text` instead: there `accent_text` can be invisible.
+/// switches that are on and progress bars. On the side bar, draw that edge in `side_text` instead:
+/// there `accent_text` can be invisible. What is chosen or has the keyboard is filled, not framed.
 namespace theme
 
 /// A shadow straight below a part, in black. All zero means no shadow.

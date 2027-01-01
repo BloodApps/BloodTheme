@@ -221,7 +221,12 @@ test "the keyboard reaches the field, every menu and every switch, and shows whe
     for id in wanted {
         c.key(mut s, .Tab)
         assert c.w.focused() == id
-        assert c.w.slab.shown.focus_anchor != ui.NO_NODE
+        // No ring and no frame: the field has its caret, the others are filled.
+        assert c.w.slab.shown.focus_anchor == ui.NO_NODE
+        let node = c.w.slab.v.decl.find(id).unwrap_or(ui.NO_NODE).to_u64()
+        let style = c.w.slab.v.decl.styles[c.w.slab.v.decl.style[node].to_u64()]
+        assert style.pressed_border is .None
+        if id != find() { assert style.pressed_bg.unwrap_or(ui.Color.clear()).a > 0.0 }
     }
 }
 

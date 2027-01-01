@@ -81,7 +81,7 @@ priv const SIGN_EDGE: f32 = 8.0
 priv const SIGN_PICTURE: f32 = 56.0
 priv const SIGN_BROWSER: f32 = 44.0
 priv const SIGN_APP: f32 = 36.0
-// Room around the part that scrolls and around the buttons, for the focus ring.
+// Room around the part that scrolls and around the buttons, where a button shows the keyboard.
 priv const SIGN_RING: f32 = 6.0
 // How many lines of the address show before it scrolls. The half line shows that there is more.
 priv const SIGN_ADDRESS_LINES: f32 = 3.5
@@ -199,7 +199,7 @@ pub fn sign_in_modal<Msg>(
             let panel = v.style(ui.Style {
                 overlay: true
                 bg: .Some(ink(p.panel))
-                border: .Some(ink(p.quiet))
+                border: .Some(ink(p.line))
                 border_w: line
                 radius: look.d.corners.large.to_f32()
                 shadow_blur: 24.0, shadow_dy: 10.0, shadow_alpha: 0.3
@@ -303,13 +303,11 @@ priv fn sign_button<Msg>(mut v: ui.View<Msg>, key: str, label: str, look: contro
         let style = v.style(ui.Style {
             bg: .Some(ink(if main { p.accent } else { p.panel }))
             hover_bg: .Some(if main { accent_moved(p, 0.12) } else { ink(p.raised) })
-            pressed_bg: .Some(if main { accent_moved(p, 0.24) } else { ink(p.raised) })
+            pressed_bg: .Some(if main { accent_moved(p, 0.24) } else { chosen_fill(p) })
             border_w: look.d.line_width.to_f32()
             border: .Some(ink(if main { p.accent_text } else { p.quiet }))
-            pressed_border: .Some(ink(p.text))
             radius: std.f32.min(look.d.corners.medium.to_f32(), high / 2.0)
             pad: ui.Insets.zero()
-            focus_for: v.scope_id().child("action")
         })
         v.button_box("action", "", .Fill, .Fill, style, move msg)
         v.describe_label(label)

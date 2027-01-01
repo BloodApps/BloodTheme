@@ -142,15 +142,11 @@ priv fn tune_segment<Msg>(
     let text = font(look.strong, look.d.text_size.small, 1.3)
     v.stack("option$ix", ui.Box { w: .Fixed(wide), h: .Fixed(high) }) { mut v =>
         let style = v.style(ui.Style {
-            bg: .Some(if on { ink(p.panel) } else { ui.Color.clear() })
-            hover_bg: .Some(ink(p.panel))
-            pressed_bg: .Some(ink(p.panel))
-            border: .Some(if on { ink(p.quiet) } else { ui.Color.clear() })
-            pressed_border: .Some(ink(p.text))
-            border_w: look.d.line_width.to_f32()
+            bg: .Some(if on { selected_fill(p) } else { ui.Color.clear() })
+            hover_bg: .Some(if on { selected_fill(p) } else { ink(p.panel) })
+            pressed_bg: .Some(chosen_fill(p))
             radius: std.f32.min(look.d.corners.small.to_f32(), high / 2.0)
             pad: ui.Insets.zero()
-            focus_for: v.scope_id().child("action")
         })
         v.button_box("action", "", .Fill, .Fill, style, send(.Set { setting, value: ix }))
         v.describe_label("$label: $option")

@@ -97,7 +97,7 @@ pub fn tag_menu<Msg>(
                 overlay: true
                 blocks_input: true
                 bg: .Some(ink(p.panel))
-                border: .Some(ink(p.quiet))
+                border: .Some(ink(p.line))
                 border_w: line
                 radius: look.d.corners.medium.to_f32()
                 shadow_blur: 14.0, shadow_dy: 6.0, shadow_alpha: 0.24
@@ -120,10 +120,9 @@ pub fn tag_menu<Msg>(
                                     let style = v.style(ui.Style {
                                         bg: .Some(fill)
                                         hover_bg: .Some(if on { fill } else { ink(p.raised) })
-                                        pressed_bg: .Some(ink(p.raised))
+                                        pressed_bg: .Some(chosen_fill(p))
                                         border_w: line
                                         border: .Some(ink(if on { p.accent_text } else { p.line }))
-                                        pressed_border: .Some(ink(p.text))
                                         radius: look.d.corners.small.to_f32()
                                         pad: ui.Insets.zero()
                                     })

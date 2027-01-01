@@ -200,7 +200,7 @@ pub fn window_menu<Msg>(
             let panel = v.style(ui.Style {
                 overlay: true
                 bg: .Some(ink(p.panel))
-                border: .Some(ink(p.quiet))
+                border: .Some(ink(p.line))
                 border_w: rule
                 radius: look.d.corners.medium.to_f32()
                 shadow_blur: 14.0, shadow_dy: 6.0, shadow_alpha: 0.24
@@ -280,9 +280,6 @@ priv fn menu_search<Msg>(
             bg: .Some(ui.Color.clear())
             hover_bg: .Some(ui.Color.clear())
             pressed_bg: .Some(ui.Color.clear())
-            border: .Some(ui.Color.clear())
-            pressed_border: .Some(ui.Color.clear())
-            border_w: look.d.line_width.to_f32()
             pad: ui.Insets.zero()
         })
         v.field("field", words.search, query.clone(), ui.FieldSpec { w: .Fixed(room), h: .Fixed(step - 8.0), font: .Some(body), style: field }, |move text| send(.Text { text }))
@@ -344,14 +341,10 @@ priv fn menu_fill<Msg>(mut v: ui.View<Msg>, marked: bool, look: controls.Look) -
     let p = look.p
     let clear = ui.Color.clear()
     v.style(ui.Style {
-        bg: .Some(if marked { ink(p.raised) } else { clear })
+        bg: .Some(if marked { chosen_fill(p) } else { clear })
         hover_bg: .Some(ink(p.raised))
-        pressed_bg: .Some(ink(p.raised))
-        border_w: look.d.line_width.to_f32()
-        border: .Some(clear)
-        pressed_border: .Some(ink(p.text))
+        pressed_bg: .Some(chosen_fill(p))
         radius: std.f32.min(look.d.corners.small.to_f32(), look.d.control_height.to_f32() / 2.0)
         pad: ui.Insets.zero()
-        focus_for: v.scope_id().child("action")
     })
 }

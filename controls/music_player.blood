@@ -404,11 +404,8 @@ priv fn opening_line<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, text: str, f
         let style = v.style(ui.Style {
             bg: .Some(clear)
             hover_bg: .Some(ink(look.p.raised))
-            pressed_bg: .Some(ink(look.p.line))
-            border_w: look.d.line_width.to_f32()
-            border: .Some(clear)
             // Also the sign that it has the keyboard.
-            pressed_border: .Some(ink(look.p.text))
+            pressed_bg: .Some(chosen_fill(look.p))
             radius: std.f32.min(look.d.corners.small.to_f32(), f.size_pt / 2.0)
             pad: ui.Insets.zero()
         })
@@ -445,8 +442,6 @@ priv fn play_button<Msg: std.Clone>(mut v: ui.View<Msg>, state: controls.Playbac
             pressed_bg: .Some(accent_moved(p, 0.24))
             border_w: look.d.line_width.to_f32()
             border: .Some(ink(edge ?? p.accent_text))
-            // Also the sign that it has the keyboard.
-            pressed_border: .Some(ink(if edge is .Some(_) { p.on_accent } else { p.text }))
             radius: std.f32.min(look.d.corners.round.to_f32(), high / 2.0)
             pad: ui.Insets.zero()
         })
@@ -540,11 +535,8 @@ priv fn seek<Msg: std.Clone>(
     let style = v.style(ui.Style {
         bg: .Some(clear)
         hover_bg: .Some(clear)
-        pressed_bg: .Some(clear)
-        border_w: 2.0
-        border: .Some(clear)
         // Also the sign that it has the keyboard.
-        pressed_border: .Some(ink(look.p.text))
+        pressed_bg: .Some(focus_wash(look.p))
         radius: std.f32.min(look.d.corners.round.to_f32(), TRACK_AREA / 2.0)
         pad: ui.Insets.zero()
     })

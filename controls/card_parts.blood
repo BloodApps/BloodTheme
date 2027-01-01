@@ -101,12 +101,12 @@ fn card_button_as<Msg>(
     let shown = std.f32.min(std.f32.ceil(v.measure_text(label, text)) + 1.0, room)
     let clear = ui.Color.clear()
     let (fill, over, down, edge, words): (ui.Color, ui.Color, ui.Color, ui.Color, u32) = match kind {
-        .Secondary => (ink(p.panel), ink(p.raised), ink(p.raised), ink(p.quiet), p.text),
+        .Secondary => (ink(p.panel), ink(p.raised), chosen_fill(p), ink(p.quiet), p.text),
         .Accent => (ink(p.accent), accent_moved(p, 0.12), accent_moved(p, 0.24), ink(p.accent_text), p.on_accent),
         // `ok` is readable on `bg` in every theme, so `bg` is readable on `ok`.
         .Success => (ink(p.ok), mix(p.ok, p.text, 0.2), mix(p.ok, p.text, 0.4), ink(p.ok), p.bg),
         .Ghost => (ink(p.raised), mix(p.raised, p.text, 0.08), mix(p.raised, p.text, 0.16), clear, p.text),
-        .Quiet => (clear, ink(p.raised), ink(p.raised), clear, p.text),
+        .Quiet => (clear, ink(p.raised), chosen_fill(p), clear, p.text),
     }
     v.stack(key, ui.Box { w: .Fixed(wide), h: .Fixed(high) }) { mut v =>
         if enabled {
@@ -116,11 +116,9 @@ fn card_button_as<Msg>(
                 pressed_bg: .Some(down)
                 border_w: look.d.line_width.to_f32()
                 border: .Some(edge)
-                pressed_border: .Some(ink(p.text))
                 corners: .Capsule
                 transition: movement_fade(.Switch, look)
                 pad: ui.Insets.zero()
-                focus_for: v.scope_id().child("action")
             })
             v.button_box("action", "", .Fill, .Fill, style, move msg)
             v.describe_label(label)
@@ -156,14 +154,12 @@ fn card_choice<Msg>(mut v: ui.View<Msg>, key: str, label: str, chosen: bool, loo
         let style = v.style(ui.Style {
             bg: .Some(if chosen { ink(p.raised) } else { ui.Color.clear() })
             hover_bg: .Some(ink(p.raised))
-            pressed_bg: .Some(ink(p.raised))
+            pressed_bg: .Some(chosen_fill(p))
             border_w: look.d.line_width.to_f32()
             border: .Some(if chosen { ink(p.accent_text) } else { ui.Color.clear() })
-            pressed_border: .Some(ink(p.text))
             radius: std.f32.min(look.d.corners.small.to_f32(), high / 2.0)
             pad: ui.Insets.zero()
             transition: movement_fade(.Switch, look)
-            focus_for: v.scope_id().child("action")
         })
         v.button_box("action", "", .Fill, .Fill, style, move msg)
         v.describe_label(label)
@@ -188,7 +184,7 @@ fn card_line<Msg>(mut v: ui.View<Msg>, key: str, label: str, look: controls.Look
     flat_button(mut v, key, label.clone(), .Line { text: label.clone(), wide: shown, marked: false }, look, width, look.d.control_height.to_f32(), move msg)
 }
 
-// A tab: the chosen one is filled and underlined by its border.
+// A tab: the chosen one is filled.
 fn card_tab<Msg>(mut v: ui.View<Msg>, key: str, label: str, chosen: bool, look: controls.Look, width: f32, move msg: Msg) {
     let p = look.p
     let high = look.d.control_height.to_f32()
@@ -197,16 +193,12 @@ fn card_tab<Msg>(mut v: ui.View<Msg>, key: str, label: str, chosen: bool, look: 
     let shown = std.f32.min(std.f32.ceil(v.measure_text(label, text)) + 1.0, room)
     v.stack(key, ui.Box { w: .Fixed(width), h: .Fixed(high) }) { mut v =>
         let style = v.style(ui.Style {
-            bg: .Some(if chosen { ink(p.raised) } else { ui.Color.clear() })
-            hover_bg: .Some(ink(p.raised))
-            pressed_bg: .Some(ink(p.raised))
-            border_w: look.d.line_width.to_f32()
-            border: .Some(if chosen { ink(p.quiet) } else { ui.Color.clear() })
-            pressed_border: .Some(ink(p.text))
+            bg: .Some(if chosen { selected_fill(p) } else { ui.Color.clear() })
+            hover_bg: .Some(if chosen { selected_fill(p) } else { ink(p.raised) })
+            pressed_bg: .Some(chosen_fill(p))
             radius: std.f32.min(look.d.corners.small.to_f32(), high / 2.0)
             pad: ui.Insets.zero()
             transition: movement_fade(.Switch, look)
-            focus_for: v.scope_id().child("action")
         })
         v.button_box("action", "", .Fill, .Fill, style, move msg)
         v.describe_label(label)

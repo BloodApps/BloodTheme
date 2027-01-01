@@ -123,14 +123,10 @@ pub fn task_rows<Msg>(
                         let style = v.style(ui.Style {
                             bg: .Some(ui.Color.clear())
                             hover_bg: .Some(ink(p.raised))
-                            pressed_bg: .Some(ink(p.raised))
-                            border_w: line
-                            border: .Some(ui.Color.clear())
-                            pressed_border: .Some(ink(p.text))
+                            pressed_bg: .Some(chosen_fill(p))
                             radius
                             pad: ui.Insets.zero()
                             transition: movement_fade(.Switch, look)
-                            focus_for: v.scope_id().child("action")
                         })
                         v.button_box("action", "", .Fill, .Fill, style, send(.Open { task: i }))
                         v.describe_label("${tasks[i].title}, $said, $detail")
