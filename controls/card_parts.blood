@@ -26,6 +26,12 @@ fn card_style<Msg>(mut v: ui.View<Msg>, look: controls.Look) -> ui.StyleId {
     })
 }
 
+// A line across, `width` points wide.
+fn hairline<Msg>(mut v: ui.View<Msg>, key: str, look: controls.Look, width: f32) {
+    let style = v.style(ui.Style { bg: .Some(ink(look.p.line)) })
+    v.col(key, ui.Box { w: .Fixed(width), h: .Fixed(look.d.line_width.to_f32()), style }) { mut v => v.decorative() }
+}
+
 // Text that wraps within `width`.
 fn card_text<Msg>(mut v: ui.View<Msg>, key: str, text: str, f: ui.Font, colour: u32, width: f32) {
     v.text_box(key, text, .Fixed(width), .Hug, v.style(ui.Style { font: f, color: .Some(ink(colour)) }))

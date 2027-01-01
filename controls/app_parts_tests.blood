@@ -1,0 +1,210 @@
+/// The card, its rows, the button and the account line as an app uses them, without a window.
+namespace controls
+
+@derive(Copy, Eq, Show)
+priv enum PartsMsg { Add, Later, Nav { action: controls.NavAction } }
+
+priv struct Parts {
+    look: controls.Look = controls.Look.of(theme.find("vein"), false)
+    wide: f32 = 520.0
+    rows: Vec<controls.ListRow> = []
+    label: str = "Add account"
+    got: Vec<PartsMsg> = []
+}
+
+priv fn draw_parts(s: Parts, mut v: ui.View<PartsMsg>) {
+    v.col("page", ui.Box { w: .Fixed(s.wide), h: .Hug, gap: 8.0 }) { mut v =>
+        controls.caption(mut v, "caption", "Connected", s.look)
+        if s.rows.is_empty() {
+            controls.empty_card(mut v, "list", "Nothing is connected yet. Add an account to see it in this list.", s.look, s.wide)
+        } else {
+            // A body that takes locals of the caller, as an app writes it.
+            let inside = controls.card_inside(s.wide, s.look)
+            controls.card(mut v, "list", s.look, s.wide) { mut v =>
+                for i in 0..s.rows.len() { controls.list_row(mut v, i, s.rows[i].clone(), s.look, inside) }
+            }
+        }
+        controls.button(mut v, "add", s.label, true, s.look, s.wide, .Add)
+        controls.button(mut v, "later", "Later", false, s.look, s.wide, .Later)
+    }
+}
+
+priv fn on_parts(mut s: Parts, move msg: PartsMsg, move cmds: ui.Cmds<PartsMsg>) -> ui.Cmds<PartsMsg> {
+    s.got.push(msg)
+    move cmds
+}
+
+priv struct PartsShown {
+    w: ui.Scene<PartsMsg>
+    sh: ui.FakeShell
+}
+
+priv fn open_parts(s: Parts) -> PartsShown {
+    let c = PartsShown { w: ui.Scene.open<PartsMsg>(256, s.wide, 600.0), sh: ui.FakeShell {} }
+    c.turn(s)
+    c
+}
+
+priv fn PartsShown.turn(mut c: PartsShown, s: Parts) {
+    for _i in 0..3u64 {
+        c.w.invalidate()
+        let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, draw_parts)
+    }
+}
+
+priv fn PartsShown.key(mut c: PartsShown, mut s: Parts, move key: ui.KeyIn) {
+    c.w.input_with(mut s, .Key { key }, draw_parts, on_parts)
+    c.turn(s)
+}
+
+priv fn PartsShown.tells(c: PartsShown, text: str) -> bool {
+    std.text.from_utf8_lossy(c.w.a11y.curr.name_bytes()).contains(text)
+}
+
+priv fn parts_rows() -> Vec<controls.ListRow> {
+    [
+        controls.ListRow { sign: .Key, name: "Example account", sub: "Added in May", state: "Ready", tone: .Ok },
+        controls.ListRow { sign: .Drop, name: "An example model with a name far too long for one line of a narrow list", sub: "A second line that is just as long and does not fit either", state: "Not signed in" },
+        controls.ListRow { sign: .Plug, name: "Example connector" },
+    ]
+}
+
+priv fn parts_page() -> ui.Id { ui.Id.root().child("page") }
+
+test "a screen reader gets the caption, every row, its state and the buttons" {
+    let s = Parts { rows: parts_rows(), wide: 300.0 }
+    let c = open_parts(s)
+    for text in ["Connected", "Example account", "Added in May", "Ready", "An example model with a name far too long for one line of a narrow list", "Not signed in", "Example connector", "Add account", "Later"] {
+        assert c.tells(text)
+    }
+    s.rows = []
+    c.turn(s)
+    assert c.tells("Nothing is connected yet.") && !c.tells("Example account")
+}
+
+test "Tab reaches the two buttons and Enter and Space press them" {
+    let s = Parts { rows: parts_rows() }
+    let c = open_parts(s)
+    c.key(mut s, .Tab)
+    assert c.w.focused() == controls.button_id(parts_page(), "add")
+    assert c.w.a11y.speak(c.w.focused()) == "Add account, button"
+    c.key(mut s, .Enter)
+    c.key(mut s, .Tab)
+    assert c.w.focused() == controls.button_id(parts_page(), "later")
+    c.key(mut s, .Space)
+    assert s.got == [.Add, .Later]
+}
+
+test "card, rows and buttons stay inside, in every theme, wide and narrow" {
+    for t in theme.all() {
+        for light in [false, true] {
+            for wide in [260.0f32, 520.0f32] {
+                for empty in [false, true] {
+                    let s = Parts { look: controls.Look.of(t, light), wide, label: "A button with far more words on it than a narrow window has room for" }
+                    if !empty { s.rows = parts_rows() }
+                    let c = open_parts(s)
+                    let found = ui.lint_layout(c.w, ui.LayoutLintConfig {})
+                    assert found.is_empty()
+                    let .Some(r) = c.w.rect_of(controls.button_id(parts_page(), "add")) else { assert false; return }
+                    assert r.x >= 0.0 && r.x + r.w <= wide
+                }
+            }
+        }
+    }
+}
+
+priv struct Side {
+    look: controls.Look = controls.Look.of(theme.find("vein"), false)
+    name: str = ""
+    words: controls.NavWords = controls.NavWords { fold: "", account: "Robin Example", account_kind: "Account" }
+    folded: bool = false
+    high: f32 = 600.0
+    got: Vec<PartsMsg> = []
+}
+
+priv fn side_places() -> Vec<controls.NavGroup> {
+    [controls.NavGroup { items: [
+        controls.NavItem { label: "Overview", icon: .Some(.Home) },
+        controls.NavItem { label: "Accounts", icon: .Some(.Key) },
+        controls.NavItem { label: "Models", icon: .Some(.Drop) },
+        controls.NavItem { label: "Apps", icon: .Some(.Apps) },
+        controls.NavItem { label: "Connectors", icon: .Some(.Plug) },
+        controls.NavItem { label: "Settings", icon: .Some(.Gear) },
+    ] }]
+}
+
+priv fn draw_side(s: Side, mut v: ui.View<PartsMsg>) {
+    controls.sidebar_nav(mut v, "nav", s.name, side_places(), 1, s.folded, s.words.clone(), s.look, s.high) { move action => .Nav { action } }
+}
+
+priv fn on_side(mut s: Side, move msg: PartsMsg, move cmds: ui.Cmds<PartsMsg>) -> ui.Cmds<PartsMsg> {
+    s.got.push(msg)
+    move cmds
+}
+
+priv fn open_side(s: Side) -> PartsShown {
+    let c = PartsShown { w: ui.Scene.open<PartsMsg>(256, 300.0, s.high), sh: ui.FakeShell {} }
+    c.turn_side(s)
+    c
+}
+
+priv fn PartsShown.turn_side(mut c: PartsShown, s: Side) {
+    for _i in 0..3u64 {
+        c.w.invalidate()
+        let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, draw_side)
+    }
+}
+
+priv fn side_part(key: str) -> ui.Id { ui.Id.root().child("nav").child(key) }
+
+test "the account line stands at the foot, folded as its letter alone, and is not there unasked" {
+    let s = Side {}
+    let c = open_side(s)
+    let .Some(r) = c.w.rect_of(side_part("account")) else { assert false; return }
+    assert r.y + r.h <= s.high && r.y + r.h > s.high - 20.0
+    assert c.tells("Robin Example") && c.tells("Account")
+    s.folded = true
+    c.turn_side(s)
+    assert c.w.rect_of(side_part("account")) is .Some(_)
+    assert c.tells("Account, Robin Example")
+    s.words = controls.NavWords {}
+    c.turn_side(s)
+    assert c.w.rect_of(side_part("account")) is .None
+}
+
+test "without a name and a word to fold, the places start at the top" {
+    let s = Side {}
+    let c = open_side(s)
+    assert c.w.rect_of(side_part("head")) is .None
+    assert c.w.rect_of(controls.nav_fold_id(ui.Id.root(), "nav")) is .None
+    let .Some(first) = c.w.rect_of(controls.nav_item_id(ui.Id.root(), "nav", 0)) else { assert false; return }
+    assert first.y < 20.0
+    // With the words it has on its own, the head stays.
+    s.name = "BloodExample"
+    s.words = controls.NavWords {}
+    c.turn_side(s)
+    assert c.w.rect_of(controls.nav_fold_id(ui.Id.root(), "nav")) is .Some(_)
+}
+
+test "six signed places with an account line are reached by Tab and stay inside, in every theme" {
+    for t in theme.all() {
+        for light in [false, true] {
+            for folded in [false, true] {
+                for high in [600.0f32, 240.0f32] {
+                    let s = Side { look: controls.Look.of(t, light), folded, high }
+                    s.words.account = "A very long example name that does not fit on one line"
+                    let c = open_side(s)
+                    let found = ui.lint_layout(c.w, ui.LayoutLintConfig {})
+                    assert found.is_empty()
+                }
+            }
+        }
+    }
+    let s = Side {}
+    let c = open_side(s)
+    for item in 0..6u64 {
+        c.w.input_with(mut s, .Key { key: .Tab }, draw_side, on_side)
+        c.turn_side(s)
+        assert c.w.focused() == controls.nav_item_id(ui.Id.root(), "nav", item)
+    }
+}

@@ -27,6 +27,8 @@ pub enum Tone {
 
 priv const CHIP_HIGH: f32 = 20.0
 priv const STATUS_HIGH: f32 = 24.0
+priv const STATUS_PAD: f32 = 10.0
+priv const STATUS_GAP: f32 = 6.0
 priv const PILL_DOT: f32 = 6.0
 priv const MONOGRAM: f32 = 16.0
 
@@ -59,10 +61,16 @@ pub fn value_pill<Msg>(mut v: ui.View<Msg>, key: str, text: str, tone: controls.
     }
 }
 
+// How wide a `status_pill` is when its text is not cut.
+fn status_pill_wide<Msg>(mut v: ui.View<Msg>, text: str, dot: bool, look: controls.Look) -> f32 {
+    let words = std.f32.ceil(v.measure_text(text, font(look.strong, look.d.text_size.small, 1.3))) + 1.0
+    words + STATUS_PAD * 2.0 + if dot { PILL_DOT + STATUS_GAP } else { 0.0 }
+}
+
 /// A state, such as "Applied", with a dot in front if `dot` is set.
 pub fn status_pill<Msg>(mut v: ui.View<Msg>, key: str, text: str, tone: controls.Tone, dot: bool, look: controls.Look, most: f32) {
     let style = pill_style(mut v, look, tone, STATUS_HIGH)
-    let (pad, gap): (f32, f32) = (10.0, 6.0)
+    let (pad, gap): (f32, f32) = (STATUS_PAD, STATUS_GAP)
     let colour = tone_ink(look.p, tone)
     let room = std.f32.max(most - pad * 2.0 - if dot { PILL_DOT + gap } else { 0.0 }, 1.0)
     v.row(key, ui.Box { w: .Hug, h: .Fixed(STATUS_HIGH), gap, align: .Center, pad: ui.Insets { left: pad, top: 0.0, right: pad, bottom: 0.0 }, style }) { mut v =>
@@ -106,7 +114,7 @@ pub fn entity_chip<Msg>(mut v: ui.View<Msg>, key: str, name: str, mark: Option<u
 }
 
 // Bytes of the first character of a text that is not empty.
-priv fn first_len(text: str) -> u64 {
+fn first_len(text: str) -> u64 {
     for i in 1..text.len() {
         if text.floor_char_boundary(i) == i { return i }
     }

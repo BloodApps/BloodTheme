@@ -133,3 +133,16 @@ test('the colours come from the theme Vein, light and dark', () => {
   assert.match(css, /prefers-color-scheme: dark/);
   assert.match(css, /:root\[data-mode="dark"\] \{\n  --bg:/);
 });
+
+test('the page of BloodTheme gets the same menu, footer and transition', () => {
+  const out = mkdtempSync(join(temp, 'show-'));
+  execFileSync(process.execPath, [join(web, 'showcase.mjs'), out]);
+  const html = readFileSync(join(out, 'index.html'), 'utf8');
+  assert.doesNotMatch(html, /__CONNECT__|<!-- (menu|footer|skip) -->/);
+  assert.match(html, /aria-current="page"[^>]*>.*BloodTheme/);
+  assert.match(html, /class="site-foot"[\s\S]*data-de="Datenschutz"/);
+  assert.match(html, /href="https:\/\/github\.com\/BloodApps\/BloodTheme"/);
+  assert.doesNotMatch(html, /title="Pause animations"/);
+  assert.match(html, /src="blood\.js" type="module"/);
+  assert.match(html, /connect-src https:\/\/bloodapps\.org https:\/\/bloodcode\.bloodapps\.org /);
+});

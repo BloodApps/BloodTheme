@@ -1,0 +1,17 @@
+/// A button with a word on it.
+///
+/// ```blood
+/// controls.button(mut v, "add", "Add account", true, look, width, .Add)
+/// controls.button(mut v, "later", "Later", false, look, width, .Later)
+/// ```
+namespace controls
+
+/// The `ui` id of the button `key`.
+pub fn button_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("action") }
+
+/// A pill button as wide as `label` needs, at most `most` points, and `control_height` high. A label
+/// that does not fit is cut, and a screen reader still gets all of it. `primary` fills it with the
+/// accent, for the main choice; else it has the panel colour and an edge.
+pub fn button<Msg>(mut v: ui.View<Msg>, key: str, label: str, primary: bool, look: controls.Look, most: f32, move msg: Msg) {
+    card_button_as(mut v, key, label, look, if primary { .Accent } else { .Secondary }, .Regular, true, most, move msg)
+}
