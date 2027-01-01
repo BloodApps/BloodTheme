@@ -11,10 +11,12 @@ namespace controls
 priv const RING_STROKE: f32 = 2.0
 
 /// A ring `size` points across, filled clockwise from the top. `progress` goes from 0 to 1 and is
-/// held to that. `middle` may be empty. `name` is what a screen reader says, together with the value.
+/// held to that, and the ring
+/// glides to a new value. `middle` may be empty. `name` is what a screen reader says, together with the value.
 pub fn progress_ring<Msg>(mut v: ui.View<Msg>, key: str, progress: f32, tone: controls.Tone, middle: str, name: str, look: controls.Look, size: f32) {
     let done = if progress > 0.0 { std.f32.min(progress, 1.0) } else { 0.0 }
     v.stack(key, ui.Box { w: .Fixed(size), h: .Fixed(size) }) { mut v =>
+        let seen = movement_number(mut v, "part", done, .Room, look)
         let rest = ink(look.p.line)
         let colour = ink(if tone == .Neutral { look.p.quiet } else { tone_ink(look.p, tone) })
         v.canvas("ring", ui.Size { w: size, h: size }) { mut c, _t =>
@@ -22,7 +24,7 @@ pub fn progress_ring<Msg>(mut v: ui.View<Msg>, key: str, progress: f32, tone: co
             let radius = (size - RING_STROKE) / 2.0
             let top = 0.0 - std.f32.PI / 2.0
             c.arc(centre, radius, 0.0, std.f32.PI * 2.0, ui.canvas.StrokeStyle { width: RING_STROKE, ink: rest })
-            if done > 0.0 { c.arc(centre, radius, top, top + std.f32.PI * 2.0 * done, ui.canvas.StrokeStyle { width: RING_STROKE, ink: colour }) }
+            if seen > 0.0 { c.arc(centre, radius, top, top + std.f32.PI * 2.0 * seen, ui.canvas.StrokeStyle { width: RING_STROKE, ink: colour }) }
         }
         v.describe_label(name)
         v.describe_range(done, 0.0, 1.0)

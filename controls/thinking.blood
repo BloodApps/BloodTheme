@@ -79,7 +79,7 @@ pub fn thinking<Msg>(
         flat_button(mut v, "head", name, head, look, std.f32.min(wide + (THINKING_SIGN + gap) * 2.0 + gap, width), high, move toggle)
         if open {
             let inner = std.f32.max(width - THINKING_SIGN * 2.0 - gap * 2.0 - 1.0, 1.0)
-            v.row("trace", ui.Box { w: .Fixed(width), h: .Hug, gap, pad: ui.Insets { left: THINKING_SIGN / 2.0, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+            v.row("trace", ui.Box { w: .Fixed(width), h: .Hug, gap, pad: ui.Insets { left: THINKING_SIGN / 2.0, top: 0.0, right: 0.0, bottom: 0.0 }, style: v.style(movement_enter(.Open, 0.0, look)) }) { mut v =>
                 // The line that ties the steps to the line above them.
                 let rule = v.style(ui.Style { bg: .Some(ink(p.line)) })
                 v.col("line", ui.Box { w: .Fixed(1.0), h: .Fill, style: rule }) { mut _v => }

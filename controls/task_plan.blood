@@ -128,7 +128,7 @@ pub fn task_plan<Msg>(
                     .Done => words.done.clone(),
                     .Failed => words.failed.clone(),
                 }
-                v.row("step$i", ui.Box { w: .Fixed(inner), h: .Hug, gap }) { mut v =>
+                v.row("step$i", ui.Box { w: .Fixed(inner), h: .Hug, gap, style: v.style(movement_enter(.Open, 0.0, look)) }) { mut v =>
                     task_mark(mut v, "sign", state, 16.0, "", plan.state == .Proposed, waits, look)
                     let room = std.f32.max(inner - 16.0 - gap, 1.0)
                     card_text(mut v, "label", plan.steps[i].label, body, if state == .Waiting && plan.state != .Proposed && !waits { p.quiet } else { p.text }, room)

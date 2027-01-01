@@ -98,7 +98,13 @@ v.style(ui.Style { bg: .Some(colour), transition: controls.movement_curve(.Switc
 v.style(ui.Style { bg: .Some(colour), transition: controls.movement_fade(.Switch, look) })
 ```
 
-For `v.spring` take `controls.movement_token(kind, look)`. `.None` means at once: do not call `v.spring` then.
+Something the app draws itself, such as how far a bar is filled, gets its number from `controls.movement_number(mut v, name, target, kind, look)`. For `v.spring` take `controls.movement_token(kind, look)`. `.None` means at once: do not call `v.spring` then.
+
+One line at the top of `draw` lets the whole window fade when the user changes the theme or switches to light:
+
+```blood
+let look = controls.fading_look(mut v, controls.Look.of(theme.find(s.theme), s.light))
+```
 
 | | |
 |---|---|
@@ -106,9 +112,9 @@ For `v.spring` take `controls.movement_token(kind, look)`. `.None` means at once
 | Carry along | `v.shared(tag)` with the same tag on both pictures. The second one grows out of the first when it appears in the draw that leaves the first one out |
 | Hover and press | `ui` paints `hover_bg` and `pressed_bg` at once, without a transition |
 | `Style.transition` | has one spring for coming and leaving. Use `presence` where leaving has to be faster |
-| `Style.fade_exit` | fades in place and does not travel |
+| `Style.fade_exit` | fades in place and does not travel. What a `canvas` draws, such as a sign, is gone at once |
 
-The controls of this repository do not all follow this page yet: [#30](https://github.com/BloodApps/BloodTheme/issues/30).
+The controls of this repository do all this by themselves. The player bar is different on purpose: it shows the place in the song as it is and does not glide there.
 
 ## On a website
 
