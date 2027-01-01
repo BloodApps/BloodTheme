@@ -404,6 +404,7 @@ The moving signs move by themselves and stand still with `Look.less_motion`.
 | `controls.option_tiles` | one choice from a grid of tiles with a title and two short lines, which wraps by the width it gets; a tile that does not fit says why (`controls.Tile.unfit`) |
 | `controls.colour_swatches` | one colour from a row of round samples, each with a name for screen readers; the ring marks the chosen one |
 | `controls.order_list` | rows whose order the user sets, such as the songs of a record: a handle to drag or to move with Up and Down, number, title, a second text, a length and a button that takes the row out |
+| `controls.star_rating` | five stars that rate something, such as a version of a song; a press on the last given star takes the rating away |
 | `controls.progress_ring` | a small ring with a short text in it |
 | `controls.progress_bar` | a bar that shows how far something is, or that something runs without a known end |
 | `controls.knob` | a rotary knob for a value in a range, with its name and value in text |
