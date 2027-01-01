@@ -11,6 +11,8 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Added
 
+- `controls.rising_hearts`: hearts that leap up from a place, in different directions, and fade, for the moment
+  somebody loves something. [How things move](docs/motion.md#the-one-celebration) says when.
 - `controls.comment_card`: a comment at a place of a song, as a card that points to it. It pops up word by word, can
   be opened to read, and grows into the card that writes, loves, saves and removes it. `controls.comment_behind`
   takes the presses beside it. `controls.Icon` has the new `.Edit`, `.Save` and `.Close`.

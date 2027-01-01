@@ -234,7 +234,7 @@ priv fn path(mut c: ui.canvas.Ctx, z: f32, points: Vec<(f32, f32)>, pen: ui.canv
 
 // The outline of a heart, from its tip and back to it. Seen from the middle no part of it hides
 // another, so the triangles from there fill it.
-priv const HEART_LINE: [(f32, f32); 15] = [(8.0, 14.0), (2.8, 9.0), (1.6, 7.0), (1.5, 5.0), (2.8, 3.2), (4.6, 2.5), (6.6, 3.1), (8.0, 4.8), (9.4, 3.1), (11.4, 2.5), (13.2, 3.2), (14.5, 5.0), (14.4, 7.0), (13.2, 9.0), (8.0, 14.0)]
+const HEART_LINE: [(f32, f32); 15] = [(8.0, 14.0), (2.8, 9.0), (1.6, 7.0), (1.5, 5.0), (2.8, 3.2), (4.6, 2.5), (6.6, 3.1), (8.0, 4.8), (9.4, 3.1), (11.4, 2.5), (13.2, 3.2), (14.5, 5.0), (14.4, 7.0), (13.2, 9.0), (8.0, 14.0)]
 
 priv fn heart(mut c: ui.canvas.Ctx, z: f32, full: bool, colour: ui.Color, pen: ui.canvas.StrokeStyle) {
     let points: Vec<(f32, f32)> = []

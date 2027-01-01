@@ -52,6 +52,17 @@ In themes with no distance, things from an edge only fade.
 - **Movement never carries the message alone.** A word, a sign or a colour says the same.
 - **Less motion** means that everything changes at once, and loops show a still picture.
 
+## The one celebration
+
+`controls.rising_hearts` is the only movement that explains nothing: hearts leap up from a place, spread, and fade within two seconds. It is for what somebody loves themselves, when they love it and when that part plays.
+
+- At most nine hearts at once. While a part plays on, a single one follows about every 600 ms.
+- They lie over everything, never take a press, and come from the place that is loved.
+- Words, a sign or a colour say the same, because a screen reader does not hear of them.
+- The user can switch them off. With less motion there are none.
+
+Words that come one after the other belong to `controls.comment_card` alone: 65 ms apart, each in 260 ms. The user can have the card fade in as a whole instead.
+
 ## What never moves
 
 - typing, selecting, the text cursor and the frame around the element with the keyboard
