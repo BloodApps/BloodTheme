@@ -8,6 +8,10 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 - `controls.order_list`: a list whose order the user sets by dragging a handle or with Up and Down, with a button
   that takes a row out; `controls.order_move` moves the item in the list of the app.
+- `controls.media_row` can show the versions of a song, all off unless a row asks: a button that folds
+  them open (`fold`, `.Fold`), rows that are indented under their song (`child`), a badge with letters
+  (`mark`), a button for the version to keep (`keep`, `.Keep`), a sound that plays elsewhere
+  (`.Elsewhere`) and a download button in the column of the format (`fetch`).
 - `controls.colour_swatches`: a row of round colour samples to choose one colour from, by mouse or
   keyboard, with a name per colour for screen readers.
 - The websites share one menu (`web/menu.js`) that every page loads when it is shown, so that a change to it or a new
@@ -15,6 +19,8 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Changed
 
+- **Breaking:** a `match` over these needs new cases: `controls.RowSound` (`.Elsewhere`) and
+  `controls.RowAction` (`.Fold` and `.Keep`).
 - BloodTheme now needs Blood 0.0.30, and its `ui` is the one of that release. An app sets `toolchain`
   to 0.0.30 when it takes this commit, and follows the `UPGRADE.md` of the releases from 0.0.27 on.
 - Linux: windows follow fractional scaling on Wayland.

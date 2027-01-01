@@ -166,11 +166,12 @@ Every row needs a key of its own that stays with its song. Two rows with the sam
 
 | Part | What it does |
 |---|---|
-| `controls.MediaRow` | what a row shows. `sound` is `.Ready`, `.Playing`, `.Paused`, `.Missing`, `.Loading`, `.Failed` or `.Unavailable` |
-| `controls.RowAction` | what the user wants: `.Play`, `.Pause`, `.Download`, `.Open` (the link), `.Delete` (the bin), and `.Format` to choose the format. `.Wait` is a press on a running download: there is nothing to do |
+| `controls.MediaRow` | what a row shows. `sound` is `.Ready`, `.Playing`, `.Paused`, `.Missing`, `.Loading`, `.Failed`, `.Unavailable` or `.Elsewhere` |
+| `controls.RowMark`, `controls.RowFold` | the badge before a title, and the button that folds versions open |
+| `controls.RowAction` | what the user wants: `.Play`, `.Pause`, `.Download`, `.Open` (the link, or a sound that plays elsewhere), `.Delete` (the bin), `.Format` to choose the format, `.Fold` and `.Keep` for versions. `.Wait` is a press on a running download: there is nothing to do |
 | `controls.RowWords` | the words of the rows and the column heads, in English unless you set them |
 | `controls.media_head` | the names of the columns |
-| `controls.media_sound_id`, `controls.media_format_id`, `controls.media_link_id`, `controls.media_delete_id` | the `ui` ids of the buttons of a row, for an app that moves the keyboard itself and to place a menu |
+| `controls.media_sound_id`, `controls.media_format_id`, `controls.media_link_id`, `controls.media_delete_id`, `controls.media_fold_id`, `controls.media_keep_id`, `controls.media_fetch_id` | the `ui` ids of the buttons of a row, for an app that moves the keyboard itself and to place a menu |
 | `controls.MEDIA_ROW_HEIGHT`, `controls.MEDIA_ROW_WIDE`, `controls.MEDIA_ROW_MIN_WIDTH` | a row is 56 points high and at least 320 wide. Below 860 it shows only the sign of the source and leaves out the size |
 | `controls.MEDIA_ROW_NARROW` | below 520 points, as on a phone, a row has no column heads: the name stands over the source and the second text of the row, then come the length (or the format button) and the link |
 
@@ -179,6 +180,21 @@ Set `RowWords.delete`, such as to `.Some("Delete")`, for a bin at the end of eve
 With `choose_format` the format is a button, for a song that can be had in more than one format. It sends `.Format`, and the app shows the choice with `choice_menu` below. With `warn` the second line shows a problem while the sound itself is fine, such as another format that did not arrive.
 
 The download button is there only while the sound is missing, or to try again after a download failed. A screen reader hears what each button does with the title, the name of the source also where only its sign shows, the length and size by name, and how far a download is. A button with the keyboard gets the focus ring of `ui`, so give `ui` the same mode, dark or light, as the rows. Put the rows into a list of `ui` to scroll them.
+
+#### Versions of a song
+
+A song with more than one version is a row with `fold`. While it is open, the app puts one row with `child` under it for each version. All of this is off unless a row asks for it.
+
+```blood
+let song = controls.MediaRow { sound: .Ready, title: s.title.clone(), fold: .Some(controls.RowFold { count: 2, open: true }) }
+let second = controls.MediaRow { sound: .Elsewhere, title: s.title.clone(), child: true, mark: .Some(controls.RowMark { text: "B", kind: 1 }), keep: .Some(false), fetch: true }
+```
+
+- `mark` is a badge with one or two letters before the title. `kind` picks one of four looks: filled with the accent, filled with the colour of text, an edge in the accent, a quiet edge. The letters tell the badges apart also without colour.
+- `fold` shows the number of versions and sends `.Fold`. `keep` is a box that is ticked for the version to keep and sends `.Keep`. The app keeps what is open and what is kept.
+- `.Elsewhere` is a sound that plays somewhere else, such as on a website: its button sends `.Open`. With `fetch` and an empty `format`, a download button stands in the column of the format and sends `.Download`, and `.Wait` while the sound is `.Loading`. Leave `fetch` on when the download is done and fill `format`: the format keeps the keyboard there. Without `fetch` only a format that can be chosen does.
+- A screen reader hears the letters of the mark with the title on every button of the row.
+- A row of a song with versions, or of a version, makes room where its title would get too little, such as with the large controls of X-ray. A narrow one goes without the length, then without the place of a link it does not have, then without its indent and gaps. A wider one goes without the source, then a format that is no button, then the length, then its indent. A row with both `fold` and `keep` is not made for the narrowest widths.
 
 ### Filter bar
 
