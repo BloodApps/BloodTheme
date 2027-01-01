@@ -1,0 +1,125 @@
+/// Small inline labels: a code token, a named person or thing, a value and a state.
+///
+/// They only draw. Each is as wide as its text needs, at most `most` points, and longer text is cut.
+///
+/// ```blood
+/// controls.status_pill(mut v, "state", "Applied", .Ok, true, look, width)
+/// ```
+// Behaviour and design after the components Chip, EntityChip, ValuePill and StatusPill in Beautiful UI
+// (https://www.beautifului.dev/), MIT License, Copyright (c) 2026 Shane Levine.
+// Written anew in Blood; see beautiful_ui_LICENSE-MIT.txt.
+namespace controls
+
+/// What a pill says with its colour. The text has to say it too, as not everyone sees the colour.
+@derive(Copy, Eq, Show)
+pub enum Tone {
+    /// Nothing in particular.
+    Neutral,
+    /// Good or done.
+    Ok,
+    /// Needs care.
+    Warn,
+    /// Failed or removed.
+    Bad,
+    /// Linked to the app or chosen.
+    Accent,
+}
+
+priv const CHIP_HIGH: f32 = 20.0
+priv const STATUS_HIGH: f32 = 24.0
+priv const PILL_DOT: f32 = 6.0
+priv const MONOGRAM: f32 = 16.0
+
+// How much of a tone's colour lies over the panel behind its text.
+priv const TINT: f32 = 0.1
+
+fn tone_ink(p: theme.Palette, tone: controls.Tone) -> u32 {
+    match tone { .Neutral => p.text, .Ok => p.ok, .Warn => p.warn, .Bad => p.bad, .Accent => p.accent_text }
+}
+
+fn tone_fill(p: theme.Palette, tone: controls.Tone) -> ui.Color {
+    if tone == .Neutral { ink(p.raised) } else { mix(p.panel, tone_ink(p, tone), TINT) }
+}
+
+/// A token in the code font, for code values such as `updated_at`.
+pub fn token_chip<Msg>(mut v: ui.View<Msg>, key: str, text: str, tone: controls.Tone, look: controls.Look, most: f32) {
+    let style = v.style(ui.Style { bg: .Some(tone_fill(look.p, tone)), radius: look.d.corners.small.to_f32() })
+    let pad: f32 = 6.0
+    v.row(key, ui.Box { w: .Hug, h: .Fixed(CHIP_HIGH), align: .Center, pad: ui.Insets { left: pad, top: 0.0, right: pad, bottom: 0.0 }, style }) { mut v =>
+        write_cut(mut v, "text", text, font(look.code, look.d.text_size.small, 1.3), tone_ink(look.p, tone), std.f32.max(most - pad * 2.0, 1.0))
+    }
+}
+
+/// A plain value inside a text, such as a date or a count, set off as a pill.
+pub fn value_pill<Msg>(mut v: ui.View<Msg>, key: str, text: str, tone: controls.Tone, look: controls.Look, most: f32) {
+    let style = pill_style(mut v, look, tone, CHIP_HIGH)
+    let pad: f32 = 8.0
+    v.row(key, ui.Box { w: .Hug, h: .Fixed(CHIP_HIGH), align: .Center, pad: ui.Insets { left: pad, top: 0.0, right: pad, bottom: 0.0 }, style }) { mut v =>
+        write_cut(mut v, "text", text, font(look.strong, look.d.text_size.small, 1.3), tone_ink(look.p, tone), std.f32.max(most - pad * 2.0, 1.0))
+    }
+}
+
+/// A state, such as "Applied", with a dot in front if `dot` is set.
+pub fn status_pill<Msg>(mut v: ui.View<Msg>, key: str, text: str, tone: controls.Tone, dot: bool, look: controls.Look, most: f32) {
+    let style = pill_style(mut v, look, tone, STATUS_HIGH)
+    let (pad, gap): (f32, f32) = (10.0, 6.0)
+    let colour = tone_ink(look.p, tone)
+    let room = std.f32.max(most - pad * 2.0 - if dot { PILL_DOT + gap } else { 0.0 }, 1.0)
+    v.row(key, ui.Box { w: .Hug, h: .Fixed(STATUS_HIGH), gap, align: .Center, pad: ui.Insets { left: pad, top: 0.0, right: pad, bottom: 0.0 }, style }) { mut v =>
+        if dot {
+            let mark = ink(if tone == .Neutral { look.p.quiet } else { colour })
+            v.canvas("dot", ui.Size { w: PILL_DOT, h: PILL_DOT }) { mut c, _t =>
+                c.arc(ui.canvas.Pt.new(3.0, 3.0), 1.5, 0.0, std.f32.PI * 2.0, ui.canvas.StrokeStyle { width: 3.0, ink: mark })
+            }
+            v.decorative()
+        }
+        write_cut(mut v, "text", text, font(look.strong, look.d.text_size.small, 1.3), colour, room)
+    }
+}
+
+/// The name of a person, supplier or record inside a text, behind a disc with its first letter.
+/// `mark` is the colour of the disc (`0xRRGGBB`), or the accent.
+pub fn entity_chip<Msg>(mut v: ui.View<Msg>, key: str, name: str, mark: Option<u32>, look: controls.Look, most: f32) {
+    let p = look.p
+    let style = v.style(ui.Style {
+        bg: .Some(ink(p.panel))
+        border: .Some(ink(p.line))
+        border_w: look.d.line_width.to_f32()
+        radius: std.f32.min(look.d.corners.round.to_f32(), STATUS_HIGH / 2.0)
+    })
+    let (left, right, gap): (f32, f32, f32) = (4.0, 8.0, 4.0)
+    let fill = match mark { .Some(c) => c, .None => p.accent }
+    let letter_ink: u32 = match mark {
+        .Some(c) => if contrast(c, 0xffffff) >= contrast(c, 0x000000) { 0xffffff } else { 0x000000 },
+        .None => p.on_accent,
+    }
+    let letter = "${name[0..name.floor_char_boundary(if name.is_empty() { 0 } else { first_len(name) })]}"
+    let room = std.f32.max(most - left - right - gap - MONOGRAM, 1.0)
+    v.row(key, ui.Box { w: .Hug, h: .Fixed(STATUS_HIGH), gap, align: .Center, pad: ui.Insets { left, top: 0.0, right, bottom: 0.0 }, style }) { mut v =>
+        let disc = v.style(ui.Style { bg: .Some(ink(fill)), corners: .Capsule })
+        v.row("mark", ui.Box { w: .Fixed(MONOGRAM), h: .Fixed(MONOGRAM), align: .Center, justify: .Center, style: disc }) { mut v =>
+            v.decorative()
+            v.text("letter", letter, v.style(ui.Style { font: font(look.strong, 9, 1.3), color: .Some(ink(letter_ink)) }))
+        }
+        write_cut(mut v, "name", name, font(look.strong, look.d.text_size.small, 1.3), p.text, room)
+    }
+}
+
+// Bytes of the first character of a text that is not empty.
+priv fn first_len(text: str) -> u64 {
+    for i in 1..text.len() {
+        if text.floor_char_boundary(i) == i { return i }
+    }
+    text.len()
+}
+
+priv fn pill_style<Msg>(mut v: ui.View<Msg>, look: controls.Look, tone: controls.Tone, high: f32) -> ui.StyleId {
+    let p = look.p
+    let edge = if tone == .Neutral { ink(p.line) } else { mix(p.panel, tone_ink(p, tone), 0.3) }
+    v.style(ui.Style {
+        bg: .Some(tone_fill(p, tone))
+        border: .Some(edge)
+        border_w: look.d.line_width.to_f32()
+        radius: std.f32.min(look.d.corners.round.to_f32(), high / 2.0)
+    })
+}
