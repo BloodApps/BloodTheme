@@ -1,5 +1,6 @@
-/// A window into what an assistant is doing: its name, whether it works, the last things it did and
-/// buttons to take over or stop.
+/// A window into what an assistant is doing: its name, whether it works, a picture of its screen or
+/// the last things it did, and buttons to take over or stop. A picture can be pressed to open it; the
+/// app draws the large view.
 ///
 /// It only draws and says what the user wants.
 ///
@@ -20,11 +21,20 @@ pub struct AgentScreen {
     /// What happened, the newest last.
     pub log: Vec<str> = [],
     pub working: bool = false,
+    /// A picture of the screen, loaded by the app. `ui.ImageId.none()`: there is none.
+    pub picture: ui.ImageId = ui.ImageId.none(),
+    /// The screen is not there yet: a spinner stands in its place, also when there is a picture.
+    pub connecting: bool = false,
 }
 
 /// What the user wants.
 @derive(Copy, Eq, Show)
-pub enum ScreenAction { TakeOver, Stop }
+pub enum ScreenAction {
+    TakeOver,
+    Stop,
+    /// The picture was pressed: show it large.
+    Open,
+}
 
 /// The words, for an app in another language.
 pub struct ScreenWords {
@@ -32,10 +42,76 @@ pub struct ScreenWords {
     pub stop: str = "Stop"
     pub working: str = "Working"
     pub waiting: str = "Waiting"
+    pub open: str = "Open"
+    pub connecting: str = "Connecting to the screen"
 }
 
 /// The `ui` id of a button of the card `key`: "take_over" or "stop".
 pub fn screen_button_id(scope: ui.Id, key: str, name: str) -> ui.Id { scope.child(key).child("buttons").child(name).child("action") }
+
+/// The `ui` id of the picture of the card `key`, which opens it.
+pub fn screen_picture_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("screen").child("action") }
+
+// Height over width of a screen picture.
+priv const SCREEN_SHAPE: f32 = 0.626
+priv const SCREEN_SPINNER: f32 = 26.0
+
+// The picture, dimmed with an "Open" pill while the mouse is on it. All of it can be pressed, so it
+// works without a mouse too.
+priv fn screen_picture<Msg>(mut v: ui.View<Msg>, picture: ui.ImageId, words: controls.ScreenWords, look: controls.Look, width: f32, move msg: Msg) {
+    let p = look.p
+    let high = std.f32.ceil(width * SCREEN_SHAPE)
+    let radius = look.d.corners.medium.to_f32()
+    v.stack("screen", ui.Box { w: .Fixed(width), h: .Fixed(high) }) { mut v =>
+        v.image_styled("picture", ui.Size { w: width, h: high }, picture, v.style(ui.Style { radius }))
+        v.decorative()
+        let style = v.style(ui.Style {
+            bg: .Some(ui.Color.clear())
+            hover_bg: .Some(ui.Color.from_rgb(0x000000, 0.18))
+            pressed_bg: .Some(ui.Color.from_rgb(0x000000, 0.28))
+            border_w: look.d.line_width.to_f32()
+            border: .Some(ink(p.line))
+            pressed_border: .Some(ink(p.text))
+            radius
+            pad: ui.Insets.zero()
+        })
+        v.button_box("action", "", .Fill, .Fill, style, move msg)
+        v.describe_label(words.open)
+        let hidden = v.style(ui.Style { opacity: 0.0, hover_opacity: .Some(1.0), inherit_hover: true })
+        v.row("over", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, style: hidden }) { mut v =>
+            v.decorative()
+            let label = font(look.strong, look.d.text_size.small, 1.3)
+            let wide = std.f32.ceil(v.measure_text(words.open, label)) + look.d.space.m.to_f32() * 2.0
+            let pill = v.style(ui.Style { bg: .Some(ink(p.accent)), corners: .Capsule })
+            v.row("pill", ui.Box { w: .Fixed(wide), h: .Fixed(28.0), align: .Center, justify: .Center, style: pill }) { mut v =>
+                v.text("text", words.open.clone(), v.style(ui.Style { font: label, color: .Some(ink(p.on_accent)) }))
+            }
+        }
+    }
+}
+
+// A turning ring and a line of text, in a box of the shape of the screen.
+priv fn screen_connecting<Msg>(mut v: ui.View<Msg>, words: controls.ScreenWords, look: controls.Look, width: f32) {
+    let p = look.p
+    let still = look.less_motion
+    let ground = v.style(ui.Style { bg: .Some(ink(p.bg)), border: .Some(ink(p.line)), border_w: look.d.line_width.to_f32(), radius: look.d.corners.medium.to_f32() })
+    let small = font(look.text, look.d.text_size.small, 1.3)
+    let room = std.f32.max(width - look.d.space.m.to_f32() * 2.0, 1.0)
+    v.col("connecting", ui.Box { w: .Fixed(width), h: .Fixed(std.f32.ceil(width * SCREEN_SHAPE)), gap: look.d.space.s.to_f32(), align: .Center, justify: .Center, style: ground }) { mut v =>
+        let track = ink(p.line)
+        let arc = ink(p.accent_text)
+        v.canvas("spinner", ui.Size { w: SCREEN_SPINNER, h: SCREEN_SPINNER }) { mut c, _t =>
+            let middle = ui.canvas.Pt.new(SCREEN_SPINNER / 2.0, SCREEN_SPINNER / 2.0)
+            let turn = std.f32.PI * 2.0
+            let drift: ui.canvas.Drift = if still { .Still } else { .Spin { rad_per_s: turn / 1.1 } }
+            c.arc(middle, 12.0, 0.0, turn, ui.canvas.StrokeStyle { width: 2.0, ink: track })
+            c.arc(middle, 12.0, 0.0, turn * 0.28, ui.canvas.StrokeStyle { width: 2.0, ink: arc, drift })
+        }
+        v.decorative()
+        let wide = std.f32.min(std.f32.ceil(v.measure_text(words.connecting, small)) + 1.0, room)
+        write_cut(mut v, "text", words.connecting, small, p.quiet, wide)
+    }
+}
 
 /// The card, `width` points wide.
 pub fn agent_screen<Msg>(
@@ -64,11 +140,20 @@ pub fn agent_screen<Msg>(
                 card_text(mut v, "state", state, small, p.quiet, room)
             }
         }
-        let frame = v.style(ui.Style { bg: .Some(ink(p.bg)), border: .Some(ink(p.line)), border_w: look.d.line_width.to_f32(), radius: look.d.corners.small.to_f32() })
-        let text = std.f32.max(inner - gap * 2.0, 1.0)
-        v.col("window", ui.Box { w: .Fixed(inner), h: .Hug, pad: ui.Insets.all(gap), style: frame }) { mut v =>
-            for i in 0..screen.log.len() { card_text(mut v, "log$i", screen.log[i], code, p.quiet, text) }
-            if !screen.doing.is_empty() { card_text(mut v, "doing", screen.doing, code, p.text, text) }
+        let pictured = !screen.picture.is_none()
+        if screen.connecting {
+            screen_connecting(mut v, words, look, inner)
+        } else if pictured {
+            screen_picture(mut v, screen.picture, words, look, inner, send(.Open))
+        }
+        // The window of what it did. Beside a picture it only shows when there is something in it.
+        if !(pictured || screen.connecting) || !screen.log.is_empty() || !screen.doing.is_empty() {
+            let frame = v.style(ui.Style { bg: .Some(ink(p.bg)), border: .Some(ink(p.line)), border_w: look.d.line_width.to_f32(), radius: look.d.corners.small.to_f32() })
+            let text = std.f32.max(inner - gap * 2.0, 1.0)
+            v.col("window", ui.Box { w: .Fixed(inner), h: .Hug, pad: ui.Insets.all(gap), style: frame }) { mut v =>
+                for i in 0..screen.log.len() { card_text(mut v, "log$i", screen.log[i], code, p.quiet, text) }
+                if !screen.doing.is_empty() { card_text(mut v, "doing", screen.doing, code, p.text, text) }
+            }
         }
         if card_fits(mut v, [words.stop.clone(), words.take_over.clone()], look, inner) {
             v.row("buttons", ui.Box { w: .Fixed(inner), gap, justify: .End }) { mut v =>
