@@ -35,6 +35,8 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Changed
 
+- `controls.sidebar_nav`: while it folds and opens, every sign keeps its place, the words fade and the edge slides. Folded, the
+  groups stay apart. Find its button that folds with `controls.nav_fold_id`, because that id is a new one.
 - The bar of `controls.running_card` and `controls.progress_ring` glide to a new value. What `controls.thinking`,
   `controls.tool_chips`, `controls.task_plan` and the sources of `controls.streaming_text` unfold fades in.
 - `controls.choice_menu`, the menus of `controls.filter_bar` and `controls.sign_in_modal` come and go: a menu travels out of its

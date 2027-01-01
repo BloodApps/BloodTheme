@@ -321,3 +321,56 @@ test "all colours fade to those of a new theme, and a theme without movement cha
     w.invalidate()
     assert changing_at(mut w, mut s, "colour", 61).w == (theme.find("xray").dark.bg & 0xff).to_f32()
 }
+
+priv struct Folding {
+    look: controls.Look
+    folded: bool = false
+}
+
+priv fn draw_folding(s: Folding, mut v: ui.View<bool>) {
+    v.row("root", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        let songs: Vec<controls.NavItem> = [controls.NavItem { label: "Songs", icon: .Some(.Note), count: "12" }, controls.NavItem { label: "Keys", icon: .Some(.Keys) }]
+        let more: Vec<controls.NavItem> = [controls.NavItem { label: "Settings", icon: .Some(.Gear) }]
+        let groups: Vec<controls.NavGroup> = [controls.NavGroup { label: "Library", items: move songs }, controls.NavGroup { label: "App", items: move more }]
+        let words = controls.NavWords { search: "Search", account: "Robin", account_kind: "Account" }
+        controls.sidebar_nav(mut v, "nav", "Example", groups, 0, s.folded, words, s.look, 400.0) { move _action => false }
+    }
+}
+
+priv fn on_folding(mut s: Folding, move msg: bool, move cmds: ui.Cmds<bool>) -> ui.Cmds<bool> {
+    s.folded = msg
+    move cmds
+}
+
+test "while the side bar folds and opens, its edge slides and no sign moves" {
+    for t in theme.all() {
+        let w = ui.Scene.open<bool>(256, 600.0, 400.0)
+        let s = Folding { look: controls.Look.of(t, false) }
+        let nav = ui.Id.root().child("root").child("nav")
+        let lines = nav.child("list").child("all").child("lines")
+        let signs = [nav.child("search").child("face").child("sign"), lines.child("item0").child("face").child("sign"), lines.child("item2").child("face").child("sign"), nav.child("account").child("disc")]
+        let rest: Vec<ui.Rect> = []
+        let now: u64 = 0
+        let between: u64 = 0
+        for turn in 0..3u64 {
+            if turn > 0 { ui.dispatch_with(mut w, mut s, turn == 1, draw_folding, on_folding) }
+            for _i in 0..120u64 {
+                now += 1
+                w.input_with(mut s, .Tick { now_ns: now * TICK }, draw_folding, on_folding)
+                let sh = ui.FakeShell {}
+                let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_folding)
+                for i in 0..signs.len() {
+                    let .Some(r) = w.rect_of(signs[i]) else { assert false; return }
+                    if rest.len() <= i { rest.push(r) }
+                    assert (r.x - rest[i].x).abs() < 0.01 && (r.y - rest[i].y).abs() < 0.01
+                }
+                let .Some(edge) = w.rect_of(nav) else { assert false; return }
+                if edge.w > 60.0 && edge.w < 216.0 { between += 1 }
+            }
+            let .Some(edge) = w.rect_of(nav) else { assert false; return }
+            assert edge.w == if turn == 1 { controls.NAV_FOLDED_WIDTH } else { controls.NAV_WIDTH }
+            assert !w.wants_frame_now()
+        }
+        assert (between > 4) == (t.design.motion.move_ms > 0)
+    }
+}
