@@ -14,8 +14,8 @@ cd "$1"
 # The packages of this repository that go to the app. Their version is the commit of this checkout.
 packages_here="theme controls signin"
 # The Blood release that `ui` belongs to, and its commit. Change both together.
-version=0.0.26
-commit=5e39bf1df33b6f948a10ad29dc8060682bf0233d
+version=0.0.30
+commit=c28f09053cb2fdabfd3bd6ee6aa8222ad3614309
 wgpu=29.0.1.1
 wgpu_sha256=95a4d90c071005a98d03eab348beaa6b07e16eb00d1dcdb9f8348f75eb97ec5a
 
