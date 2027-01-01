@@ -8,7 +8,7 @@
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { connect, escape, footer, logo, menu, skip } from './shell.mjs';
+import { MENU, connect, escape, footer, logo, menu, skip } from './shell.mjs';
 import { SITES } from './sites.js';
 import { veinCss } from './theme.mjs';
 
@@ -90,12 +90,13 @@ export function check(app, folder) {
 const items = (entries) => entries.map((entry) => `<li>${escape(entry)}</li>`).join('\n');
 
 function head({ lang, title, description, app, address, extra = '' }) {
+  const menuHost = new URL(MENU).origin;
   return `<!doctype html>
 <html lang="${lang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self' data:; connect-src ${connect()}; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self' ${menuHost}; font-src 'self'; img-src 'self' ${menuHost} data:; connect-src ${connect()}; base-uri 'none'; form-action 'none'">
 <title>${escape(title)}</title>
 <meta name="description" content="${escape(description)}">
 <meta name="theme-color" content="#f6f7f8" media="(prefers-color-scheme: light)">
@@ -117,6 +118,7 @@ ${LANGUAGES.map((other) => `<link rel="alternate" hreflang="${other}" href="${ad
 <script src="/bloody/bloody-web.js" defer></script>
 <script src="/blood-logos.js" defer></script>
 <script src="/blood.js" type="module"></script>
+<script src="${MENU}" type="module" async></script>
 </head>`;
 }
 

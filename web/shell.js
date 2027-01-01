@@ -1,13 +1,8 @@
-// What the menu does with a script: the list of apps on small screens, light and dark, and stopping all movement.
-// Nothing is stored in the browser.
+// What the buttons below the menu do: light and dark, and stopping all movement. Nothing is stored in the browser; the
+// menu itself, and what it remembers, is in menu.js.
 "use strict";
 {
   const root = document.documentElement;
-
-  const apps = document.querySelector(".apps-toggle");
-  apps?.addEventListener("click", () => {
-    apps.setAttribute("aria-expanded", String(apps.closest(".side").classList.toggle("open")));
-  });
 
   // Who stops Bloody (bloody/bloody-web.js marks the button) also stops the blood between the pages and the logos.
   const pause = document.querySelector("[data-bloody-pause]");
