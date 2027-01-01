@@ -686,12 +686,9 @@ priv fn select_cell<Msg: std.Clone>(mut v: ui.View<Msg>, m: controls.MediaRow, w
             let style = v.style(ui.Style {
                 bg: .Some(clear)
                 hover_bg: .Some(ink(over))
-                pressed_bg: .Some(ink(over))
-                border_w: look.d.line_width.to_f32()
-                border: .Some(clear)
+                pressed_bg: .Some(chosen_fill(p))
                 radius: look.d.corners.small.to_f32()
                 pad: ui.Insets.zero()
-                focus_for: v.scope_id().child("action")
             })
             v.button_box("action", "", .Fill, .Fill, style, send(.Select))
             v.describe_label("$word: ${called(m)}")
