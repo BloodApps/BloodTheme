@@ -196,6 +196,14 @@
         <div class="segmented n3" role="group" aria-label="Number of steps" data-de-label="Anzahl der Schritte" id="stepcount"><i class="thumb" aria-hidden="true"></i><button type="button" aria-pressed="true">16</button><button type="button" aria-pressed="false">32</button><button type="button" aria-pressed="false">64</button></div>
         <div id="steps"></div>
       </div>
+      <div class="card pad wide">
+        <div class="row between"><h3 data-de="Notenraster">Piano roll</h3><div class="segmented n2 rolltool" role="group" aria-label="Tool" data-de-label="Werkzeug"><i class="thumb" aria-hidden="true"></i><button type="button" aria-pressed="true" data-de="Zeichnen">Draw</button><button type="button" aria-pressed="false" data-de="Wählen">Select</button></div></div>
+        <div class="roll" id="roll"><canvas tabindex="0" role="application" aria-label="Piano roll"></canvas></div>
+        <small data-de="Anschlagstärke">Strength</small>
+        <div class="roll strength" id="rollstrip"><canvas tabindex="0" role="slider" aria-label="Strength" aria-valuemin="0" aria-valuemax="100"></canvas></div>
+        <small id="rollsay" aria-live="polite"></small>
+        <small data-de="Drücken zeichnet eine Note, Ziehen verschiebt oder streckt sie, Doppelklick entfernt. Umschalt wählt mehrere, die Pfeiltasten und Enter gehen auch.">Press to draw a note, pull to move or stretch it, double-click to remove. Shift selects several, and the arrow keys and Enter work too.</small>
+      </div>
     </div>
   </section>
   <section>

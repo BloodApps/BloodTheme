@@ -1,0 +1,923 @@
+/// The piano roll: what its actions do to the notes, and the control as it is used, without a window.
+namespace controls
+
+/// Sixteen rows from pitch 48 down to 33, four bars of 160 ticks, a grid of 10.
+priv fn roll_song() -> controls.PianoRoll {
+    let keys: Vec<controls.RollKey> = []
+    for i in 0..16u32 {
+        let pitch = 48 - i
+        keys.push(controls.RollKey { pitch, name: "P$pitch", marked: pitch % 12 == 9 })
+    }
+    controls.PianoRoll { keys, length: 640, snap: 10, beat: 40, bar: 160 }
+}
+
+priv fn roll_note(pitch: u32, start: u64, length: u64) -> controls.Note { controls.Note { pitch, start, length } }
+
+/// The song with a note on row 3 at 20, one on row 5 at 80 and one on row 5 at 200.
+priv fn roll_three() -> controls.PianoRoll {
+    let r = roll_song()
+    r.notes = [roll_note(45, 20, 30), roll_note(43, 80, 40), roll_note(43, 200, 10)]
+    r
+}
+
+priv fn roll_spot(tick: u64, key: u64) -> controls.RollSpot { controls.RollSpot { tick, key, grip: 5 } }
+
+priv fn roll_press(mut r: controls.PianoRoll, tick: u64, key: u64) {
+    r.apply(.Press { at: roll_spot(tick, key), shift: false, clicks: 1 })
+}
+
+priv fn roll_shift_press(mut r: controls.PianoRoll, tick: u64, key: u64) {
+    r.apply(.Press { at: roll_spot(tick, key), shift: true, clicks: 1 })
+}
+
+priv fn roll_drag_to(mut r: controls.PianoRoll, tick: u64, key: u64) { r.apply(.Drag { at: roll_spot(tick, key) }) }
+
+priv fn roll_selected(r: controls.PianoRoll) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for i in 0..r.notes.len() { if r.notes[i].selected { out.push(i) } }
+    out
+}
+
+priv fn roll_is(n: controls.Note, pitch: u32, start: u64, length: u64) -> bool {
+    n.pitch == pitch && n.start == start && n.length == length
+}
+
+test "a press on empty ground draws a note on the grid, and selects only it" {
+    let r = roll_three()
+    r.notes[0].selected = true
+    roll_press(mut r, 137, 2)
+    assert r.notes.len() == 4
+    assert roll_is(r.notes[3], 46, 130, 10)
+    assert r.notes[3].strength == 0.8
+    let picked = roll_selected(r)
+    assert picked.len() == 1 && picked[0] == 3
+}
+
+test "drawing and pulling to the right makes the new note longer" {
+    let r = roll_song()
+    r.new_length = 40
+    roll_press(mut r, 102, 0)
+    assert roll_is(r.notes[0], 48, 100, 40)
+    // A shake inside the first cell changes nothing.
+    roll_drag_to(mut r, 108, 0)
+    assert r.notes[0].length == 40
+    roll_drag_to(mut r, 163, 4)
+    assert roll_is(r.notes[0], 48, 100, 70)
+    roll_drag_to(mut r, 104, 0)
+    assert r.notes[0].length == 10
+    roll_drag_to(mut r, 131, 0)
+    r.apply(.Release)
+    assert r.drag is .None
+    assert r.new_length == 40
+}
+
+test "a note never runs past the end of the roll" {
+    let r = roll_song()
+    r.new_length = 100
+    roll_press(mut r, 615, 0)
+    assert roll_is(r.notes[0], 48, 610, 30)
+}
+
+test "a press on a note selects it, and Shift keeps the others" {
+    let r = roll_three()
+    roll_press(mut r, 25, 3)
+    let one = roll_selected(r)
+    assert one.len() == 1 && one[0] == 0
+    r.apply(.Release)
+    roll_shift_press(mut r, 85, 5)
+    assert roll_selected(r).len() == 2
+    r.apply(.Release)
+    roll_shift_press(mut r, 85, 5)
+    let left = roll_selected(r)
+    assert left.len() == 1 && left[0] == 0
+    // A note that was dropped is not dragged.
+    assert r.drag is .None
+    assert r.notes.len() == 3
+}
+
+test "letting go of a selected note without moving it selects only that one" {
+    let r = roll_three()
+    r.notes[0].selected = true
+    r.notes[1].selected = true
+    roll_press(mut r, 85, 5)
+    assert roll_selected(r).len() == 2
+    r.apply(.Release)
+    let one = roll_selected(r)
+    assert one.len() == 1 && one[0] == 1
+}
+
+test "the selected notes are moved together, by whole steps and rows" {
+    let r = roll_three()
+    r.notes[0].selected = true
+    r.notes[1].selected = true
+    roll_press(mut r, 88, 5)
+    // Less than half a step and on the same row: nothing yet.
+    roll_drag_to(mut r, 92, 5)
+    assert roll_is(r.notes[1], 43, 80, 40)
+    roll_drag_to(mut r, 111, 7)
+    assert roll_is(r.notes[0], 43, 40, 30)
+    assert roll_is(r.notes[1], 41, 100, 40)
+    assert roll_is(r.notes[2], 43, 200, 10)
+}
+
+test "moved notes stop together at the edges, and follow again when the mouse comes back" {
+    let r = roll_three()
+    r.notes[0].selected = true
+    r.notes[1].selected = true
+    roll_press(mut r, 88, 5)
+    roll_drag_to(mut r, 0, 0)
+    assert roll_is(r.notes[0], 48, 0, 30)
+    assert roll_is(r.notes[1], 46, 60, 40)
+    roll_drag_to(mut r, 639, 15)
+    // The second note ends at 640, and its row is the last one.
+    assert r.notes[1].start == 600 && r.notes[1].pitch == 33
+    assert r.notes[0].start == 540 && r.notes[0].pitch == 35
+    roll_drag_to(mut r, 88, 5)
+    assert roll_is(r.notes[0], 45, 20, 30)
+    assert roll_is(r.notes[1], 43, 80, 40)
+}
+
+test "the end of a note stretches the selected notes, and new notes take that length" {
+    let r = roll_three()
+    r.notes[0].selected = true
+    r.notes[1].selected = true
+    // 117 is in the last 5 ticks of the note from 80 to 120.
+    roll_press(mut r, 117, 5)
+    roll_drag_to(mut r, 141, 2)
+    assert r.notes[1].length == 60
+    assert r.notes[0].length == 50
+    assert r.notes[1].pitch == 43
+    roll_drag_to(mut r, 0, 5)
+    assert r.notes[1].length == 10
+    assert r.notes[0].length == 10
+    r.apply(.Release)
+    assert r.new_length == 10
+}
+
+test "a short note can still be moved: its grip takes at most its right half" {
+    let r = roll_three()
+    roll_press(mut r, 202, 5)
+    assert r.drag is .Some(.Move { note, .. }) && note == 2
+    r.apply(.Release)
+    roll_press(mut r, 207, 5)
+    assert r.drag is .Some(.Stretch { note, .. }) && note == 2
+}
+
+test "a second click on a note removes it, and so does the right button, pulled over more" {
+    let r = roll_three()
+    r.apply(.Press { at: roll_spot(25, 3), shift: false, clicks: 2 })
+    assert r.notes.len() == 2
+    assert r.drag is .None
+    r.apply(.Erase { at: roll_spot(90, 5) })
+    assert r.notes.len() == 1
+    roll_drag_to(mut r, 150, 5)
+    assert r.notes.len() == 1
+    roll_drag_to(mut r, 205, 5)
+    assert r.notes.is_empty()
+    r.apply(.Release)
+}
+
+test "with the select tool a frame selects what it touches" {
+    let r = roll_three()
+    r.tool = .Select
+    roll_press(mut r, 0, 2)
+    assert r.notes.len() == 3 && roll_selected(r).is_empty()
+    roll_drag_to(mut r, 100, 6)
+    assert roll_selected(r).len() == 2
+    roll_drag_to(mut r, 30, 3)
+    let one = roll_selected(r)
+    assert one.len() == 1 && one[0] == 0
+    r.apply(.Release)
+    // With Shift the frame adds to what was selected.
+    roll_shift_press(mut r, 190, 4)
+    roll_drag_to(mut r, 220, 6)
+    r.apply(.Release)
+    let both = roll_selected(r)
+    assert both.len() == 2 && both[0] == 0 && both[1] == 2
+    // A press on empty ground without Shift drops the selection.
+    roll_press(mut r, 500, 0)
+    assert roll_selected(r).is_empty()
+}
+
+test "pulling over the strip draws the strength of each note it passes" {
+    let r = roll_three()
+    r.apply(.StrengthPress { tick: 22, reach: 4, level: 0.25 })
+    assert r.notes[0].strength == 0.25 && r.notes[1].strength == 0.8
+    // A fast move does not skip a bar in between.
+    r.apply(.StrengthDrag { tick: 210, reach: 4, level: 1.5 })
+    assert r.notes[1].strength == 1.0 && r.notes[2].strength == 1.0 && r.notes[0].strength == 0.25
+    r.apply(.Release)
+    assert r.drag is .None
+    assert roll_selected(r).is_empty()
+}
+
+test "taken at a selected note, the strip changes only selected notes" {
+    let r = roll_three()
+    r.notes[0].selected = true
+    r.notes[2].selected = true
+    r.apply(.StrengthPress { tick: 20, reach: 4, level: 0.5 })
+    r.apply(.StrengthDrag { tick: 300, reach: 4, level: 0.3 })
+    assert r.notes[0].strength == 0.5
+    assert r.notes[1].strength == 0.8
+    assert r.notes[2].strength == 0.3
+}
+
+test "the arrows move the cursor by the grid, and the view follows it" {
+    let r = roll_song()
+    r.view_length = 160
+    r.apply(.Cursor { keys: 0, steps: 1, shown: 8 })
+    assert r.cursor.shown && r.cursor.tick == 10 && r.cursor.key == 0
+    r.apply(.Cursor { keys: 9, steps: 16, shown: 8 })
+    assert r.cursor.key == 9 && r.top == 2
+    assert r.cursor.tick == 170 && r.view_from == 20
+    r.apply(.Cursor { keys: -100, steps: -1000, shown: 8 })
+    assert r.cursor.key == 0 && r.top == 0 && r.cursor.tick == 0 && r.view_from == 0
+    r.apply(.Cursor { keys: 100, steps: 1000, shown: 8 })
+    assert r.cursor.key == 15 && r.top == 8 && r.cursor.tick == 630 && r.view_from == 480
+}
+
+test "Enter adds a note at the cursor or selects the one there, Shift with it keeps the others" {
+    let r = roll_three()
+    r.apply(.Cursor { keys: 3, steps: 3, shown: 16 })
+    r.apply(.Add)
+    let one = roll_selected(r)
+    assert r.notes.len() == 3 && one.len() == 1 && one[0] == 0
+    r.apply(.Cursor { keys: 2, steps: 5, shown: 16 })
+    r.apply(.Toggle)
+    assert roll_selected(r).len() == 2
+    r.apply(.Toggle)
+    assert roll_selected(r).len() == 1
+    r.apply(.Cursor { keys: 0, steps: 10, shown: 16 })
+    r.apply(.Add)
+    assert r.notes.len() == 4 && roll_is(r.notes[3], 43, 180, 10)
+    let picked = roll_selected(r)
+    assert picked.len() == 1 && picked[0] == 3
+}
+
+test "the keys move, stretch, soften and remove the selected notes, or the one at the cursor" {
+    let r = roll_three()
+    r.apply(.Cursor { keys: 5, steps: 9, shown: 16 })
+    // Nothing is selected: the note at the cursor.
+    r.apply(.Move { keys: 1, steps: 2, shown: 16 })
+    assert roll_is(r.notes[1], 42, 100, 40)
+    assert r.cursor.key == 6 && r.cursor.tick == 110
+    r.apply(.Stretch { steps: -2 })
+    assert r.notes[1].length == 20
+    r.apply(.Strength { percent: -30 })
+    assert std.f32.abs(r.notes[1].strength - 0.5) < 0.001
+    r.apply(.Strength { percent: 100 })
+    assert r.notes[1].strength == 1.0
+    r.apply(.SelectAll)
+    assert roll_selected(r).len() == 3
+    r.apply(.Move { keys: 0, steps: -100, shown: 16 })
+    assert r.notes[0].start == 0 && r.notes[1].start == 80 && r.notes[2].start == 180
+    r.apply(.Deselect)
+    assert roll_selected(r).is_empty()
+    r.apply(.SelectAll)
+    r.apply(.Remove)
+    assert r.notes.is_empty()
+}
+
+test "notes without a row are left alone" {
+    let r = roll_three()
+    r.notes.push(roll_note(100, 20, 30))
+    r.apply(.SelectAll)
+    let picked = roll_selected(r)
+    assert picked.len() == 3
+    r.notes[3].selected = true
+    r.apply(.Move { keys: 1, steps: 1, shown: 16 })
+    assert roll_is(r.notes[3], 100, 20, 30)
+    r.apply(.Remove)
+    assert r.notes.len() == 1 && r.notes[0].pitch == 100
+}
+
+test "stepping through the notes goes by their time" {
+    let r = roll_three()
+    r.notes = [roll_note(43, 200, 10), roll_note(45, 20, 30), roll_note(43, 80, 40), roll_note(40, 80, 10)]
+    r.apply(.Walk { forward: true, shown: 16 })
+    assert r.cursor.tick == 20 && r.cursor.key == 3
+    r.apply(.Walk { forward: true, shown: 16 })
+    assert r.cursor.tick == 80 && r.cursor.key == 5
+    r.apply(.Walk { forward: true, shown: 16 })
+    assert r.cursor.tick == 80 && r.cursor.key == 8
+    r.apply(.Walk { forward: true, shown: 16 })
+    r.apply(.Walk { forward: true, shown: 16 })
+    assert r.cursor.tick == 200 && r.cursor.key == 5
+    r.apply(.Walk { forward: false, shown: 16 })
+    assert r.cursor.tick == 80 && r.cursor.key == 8
+}
+
+test "parts of a wheel turn add up, and the view stays inside the roll" {
+    let r = roll_song()
+    r.view_length = 160
+    r.apply(.Wheel { keys: 0.4, ticks: 0.0, shown: 8 })
+    assert r.top == 0
+    r.apply(.Wheel { keys: 0.4, ticks: 0.0, shown: 8 })
+    r.apply(.Wheel { keys: 0.4, ticks: 7.5, shown: 8 })
+    assert r.top == 1 && r.view_from == 7
+    r.apply(.Wheel { keys: 100.0, ticks: 5000.0, shown: 8 })
+    assert r.top == 8 && r.view_from == 480
+    r.apply(.Wheel { keys: -100.0, ticks: -5000.0, shown: 8 })
+    assert r.top == 0 && r.view_from == 0
+}
+
+test "an action about a note that is gone does nothing" {
+    let r = roll_three()
+    roll_press(mut r, 202, 5)
+    r.notes = []
+    roll_drag_to(mut r, 300, 5)
+    r.apply(.Release)
+    assert r.notes.is_empty()
+    let empty = controls.PianoRoll {}
+    empty.apply(.Press { at: roll_spot(0, 0), shift: false, clicks: 1 })
+    empty.apply(.Add)
+    empty.apply(.Cursor { keys: 1, steps: 1, shown: 8 })
+    assert empty.notes.is_empty()
+}
+
+@derive(Copy)
+priv enum RollMsg { Do { action: controls.RollAction } }
+
+/// An app with one piano roll: it hands every action to the roll, as a real one would.
+priv struct RollDesk {
+    roll: controls.PianoRoll
+    look: controls.Look = controls.Look.of(theme.find("vein"), false)
+    words: controls.RollWords = controls.RollWords {}
+    got: Vec<controls.RollAction> = []
+    wide: f32 = 702.0
+    high: f32 = 520.0
+}
+
+priv fn roll_draw(s: RollDesk, mut v: ui.View<RollMsg>) {
+    controls.piano_roll(mut v, "roll", s.roll, s.words, s.look, s.wide, s.high) { action => .Do { action } }
+}
+
+priv fn roll_on(mut s: RollDesk, move msg: RollMsg, move cmds: ui.Cmds<RollMsg>) -> ui.Cmds<RollMsg> {
+    match move msg {
+        .Do { action } => {
+            s.got.push(action)
+            s.roll.apply(action)
+        }
+    }
+    move cmds
+}
+
+priv struct RollScreen {
+    w: ui.Scene<RollMsg>
+    sh: ui.FakeShell
+}
+
+priv fn roll_show(s: RollDesk) -> RollScreen {
+    let c = RollScreen { w: ui.Scene.open<RollMsg>(4096, s.wide, s.high + 20.0), sh: ui.FakeShell {} }
+    c.turn(s)
+    c
+}
+
+priv fn RollScreen.turn(mut c: RollScreen, s: RollDesk) {
+    for _i in 0..3u64 {
+        c.w.invalidate()
+        let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, roll_draw)
+    }
+}
+
+priv fn RollScreen.send(mut c: RollScreen, mut s: RollDesk, move ev: ui.Input) {
+    c.w.input_with(mut s, ev, roll_draw, roll_on)
+    c.turn(s)
+}
+
+priv fn RollScreen.key(mut c: RollScreen, mut s: RollDesk, move key: ui.KeyIn) { c.send(mut s, .Key { key }) }
+
+priv fn RollScreen.held(mut c: RollScreen, mut s: RollDesk, move key: ui.KeyIn, move mods: ui.Mods) { c.send(mut s, .Key { key, mods }) }
+
+priv fn RollScreen.said(c: RollScreen) -> str { c.w.a11y.speak(c.w.focused()) }
+
+/// Presses Tab until the part whose name starts with `name` has the keyboard, and gives its place.
+priv fn RollScreen.reach(mut c: RollScreen, mut s: RollDesk, name: str) -> ui.Rect {
+    for _i in 0..10u64 {
+        c.key(mut s, .Tab)
+        if c.said().starts_with(name) { break }
+    }
+    assert c.said().starts_with(name)
+    let .Some(r) = c.w.rect_of(c.w.focused()) else { assert false; return ui.Rect.zero() }
+    r
+}
+
+/// The song on a grid 640 points wide: a point is a tick, a row is 24 points.
+priv fn roll_desk() -> RollDesk {
+    let s = RollDesk { roll: roll_three() }
+    // The card has a line of one point around it, and the names take 52.
+    s.wide = 640.0 + 52.0 + 2.0 * s.look.d.line_width.to_f32()
+    s
+}
+
+/// The grid on the screen.
+priv fn RollScreen.grid(mut c: RollScreen, mut s: RollDesk) -> ui.Rect {
+    let name = s.words.roll.clone()
+    let r = c.reach(mut s, name)
+    assert std.f32.abs(r.w - 640.0) < 0.01
+    s.got.clear()
+    r
+}
+
+priv fn roll_row_high(s: RollDesk) -> f32 { s.look.d.control_height.to_f32() - 12.0 }
+
+// The middle of a tick and a row on the screen.
+priv fn roll_at(s: RollDesk, grid: ui.Rect, tick: f32, key: u64) -> (f32, f32) {
+    (grid.x + tick, grid.y + (key.to_f32() + 0.5) * roll_row_high(s))
+}
+
+priv fn RollScreen.click(mut c: RollScreen, mut s: RollDesk, x: f32, y: f32) {
+    c.send(mut s, .Move { x, y })
+    c.send(mut s, .Down { x, y })
+    c.send(mut s, .Up { x, y })
+}
+
+/// Presses at one place, moves to another in a few steps and lets go.
+priv fn RollScreen.drag(mut c: RollScreen, mut s: RollDesk, from: (f32, f32), to: (f32, f32)) {
+    c.send(mut s, .Move { x: from.0, y: from.1 })
+    c.send(mut s, .Down { x: from.0, y: from.1 })
+    for i in 1..=4u64 {
+        let part = i.to_f32() / 4.0
+        c.send(mut s, .Move { x: from.0 + (to.0 - from.0) * part, y: from.1 + (to.1 - from.1) * part })
+    }
+    c.send(mut s, .Up { x: to.0, y: to.1 })
+}
+
+test "on screen a press draws a note and pulling makes it longer" {
+    let s = roll_desk()
+    let c = roll_show(s)
+    let grid = c.grid(mut s)
+    c.drag(mut s, roll_at(s, grid, 305.0, 2), roll_at(s, grid, 368.0, 2))
+    assert s.roll.notes.len() == 4
+    assert roll_is(s.roll.notes[3], 46, 300, 70)
+    assert s.roll.drag is .None
+    // The mouse that only passes over the grid changes nothing.
+    s.got.clear()
+    let (x, y) = roll_at(s, grid, 100.0, 9)
+    c.send(mut s, .Move { x, y })
+    assert s.got.is_empty()
+}
+
+test "on screen a note is moved to another row and time, and stretched at its end" {
+    let s = roll_desk()
+    let c = roll_show(s)
+    let grid = c.grid(mut s)
+    c.drag(mut s, roll_at(s, grid, 90.0, 5), roll_at(s, grid, 131.0, 7))
+    assert roll_is(s.roll.notes[1], 41, 120, 40)
+    c.drag(mut s, roll_at(s, grid, 156.0, 7), roll_at(s, grid, 196.0, 7))
+    assert roll_is(s.roll.notes[1], 41, 120, 80)
+}
+
+test "on screen a double click removes a note" {
+    let s = roll_desk()
+    let c = roll_show(s)
+    let grid = c.grid(mut s)
+    let (x, y) = roll_at(s, grid, 30.0, 3)
+    c.click(mut s, x, y)
+    c.click(mut s, x, y)
+    assert s.roll.notes.len() == 2
+}
+
+test "on screen the strip sets the strength of a note" {
+    let s = roll_desk()
+    let c = roll_show(s)
+    let strip = c.reach(mut s, "Strength")
+    assert std.f32.abs(strip.w - 640.0) < 0.01 && std.f32.abs(strip.h - 64.0) < 0.01
+    // The bar of the note at 80 stands 4 points right of it. Half way up is half as strong.
+    c.click(mut s, strip.x + 84.0, strip.y + 32.0)
+    assert std.f32.abs(s.roll.notes[1].strength - 0.5) < 0.001
+    assert s.roll.notes[0].strength == 0.8
+    assert s.roll.drag is .None
+    c.drag(mut s, (strip.x + 24.0, strip.y + 4.0), (strip.x + 204.0, strip.y + 60.0))
+    assert s.roll.notes[0].strength == 1.0 && s.roll.notes[2].strength == 0.0
+}
+
+test "on screen the wheel scrolls the rows, and passes where there is nowhere to go" {
+    let s = roll_desk()
+    s.high = controls.PIANO_ROLL_MIN_HEIGHT
+    let c = roll_show(s)
+    let grid = c.grid(mut s)
+    let (x, y) = (grid.x + 100.0, grid.y + 10.0)
+    c.send(mut s, .Move { x, y })
+    c.send(mut s, .Wheel { x, y, dx: 0.0, dy: 24.0 })
+    assert s.roll.top == 2
+    s.got.clear()
+    c.send(mut s, .Wheel { x, y, dx: 24.0, dy: 0.0 })
+    assert s.got.is_empty()
+}
+
+test "with the keyboard a note is added, moved, stretched, selected and removed" {
+    let s = roll_desk()
+    let c = roll_show(s)
+    let _ = c.grid(mut s)
+    c.key(mut s, .Down)
+    c.key(mut s, .Right)
+    c.key(mut s, .Enter)
+    assert s.roll.notes.len() == 4
+    assert roll_is(s.roll.notes[3], 47, 10, 10)
+    c.held(mut s, .Right, ui.Mods { opt: true })
+    c.held(mut s, .Down, ui.Mods { opt: true })
+    assert roll_is(s.roll.notes[3], 46, 20, 10)
+    c.held(mut s, .Right, ui.Mods { shift: true })
+    assert s.roll.notes[3].length == 20
+    c.held(mut s, .Char { ch: 97 }, ui.Mods { ctrl: true })
+    assert roll_selected(s.roll).len() == 4
+    c.key(mut s, .Escape)
+    assert roll_selected(s.roll).is_empty()
+    c.held(mut s, .Enter, ui.Mods { shift: true })
+    assert roll_selected(s.roll).len() == 1
+    c.key(mut s, .Delete)
+    assert s.roll.notes.len() == 3
+    // Space stays with the app.
+    s.got.clear()
+    c.key(mut s, .Space)
+    assert s.got.is_empty()
+}
+
+test "with the keyboard the strip goes from note to note and sets strengths" {
+    let s = roll_desk()
+    let c = roll_show(s)
+    let _ = c.reach(mut s, "Strength")
+    c.key(mut s, .Right)
+    assert c.said() == "Strength, button, P45, 1.1.3, 80 %"
+    c.key(mut s, .Right)
+    c.key(mut s, .Down)
+    assert std.f32.abs(s.roll.notes[1].strength - 0.75) < 0.001
+    c.key(mut s, .Home)
+    assert s.roll.notes[1].strength == 0.0
+    c.key(mut s, .End)
+    assert s.roll.notes[1].strength == 1.0
+    c.key(mut s, .Left)
+    assert c.said() == "Strength, button, P45, 1.1.3, 80 %"
+}
+
+test "a screen reader hears the row, the time and the note at the cursor, in the words of the app" {
+    let s = roll_desk()
+    let c = roll_show(s)
+    let _ = c.grid(mut s)
+    assert c.said() == "Piano roll, group, P48, 1.1.1, empty"
+    for _i in 0..3u64 { c.key(mut s, .Down) }
+    for _i in 0..2u64 { c.key(mut s, .Right) }
+    assert c.said() == "Piano roll, group, P45, 1.1.3, length 3, 80 %"
+    c.key(mut s, .Enter)
+    assert c.said() == "Piano roll, group, P45, 1.1.3, length 3, 80 %, selected"
+    s.words = controls.RollWords { roll: "Notenraster", empty: "leer", selected: "markiert", length: "Dauer" }
+    c.key(mut s, .Right)
+    c.key(mut s, .Right)
+    c.key(mut s, .Right)
+    assert c.said() == "Notenraster, group, P45, 1.2.2, leer, 1 markiert"
+}
+
+test "times count bars, beats and steps from 1" {
+    let r = roll_song()
+    assert roll_time(r, 0) == "1.1.1"
+    assert roll_time(r, 210) == "2.2.2"
+    r.bar = 0
+    assert roll_time(r, 210) == "6.2"
+    r.beat = 0
+    assert roll_time(r, 210) == "22"
+}
+
+test "only the notes in sight are drawn, however many there are" {
+    let r = roll_song()
+    r.length = 1_000_000
+    for i in 0..100_000u64 { r.notes.push(roll_note(48 - (i % 16).to_u32(), i * 10, 10)) }
+    r.view_from = 500_000
+    r.view_length = 640
+    let places = roll_places(r, 640.0, 24.0, 8)
+    let marks = roll_marks(r, places)
+    assert marks.len() == 32
+    for mark in marks {
+        assert mark.at.x >= 0.0 && mark.at.right() <= 640.0
+        assert mark.at.y >= 0.0 && mark.at.bottom() <= 192.0
+    }
+    assert roll_bars(r, places, 64.0).len() == 64
+}
+
+test "a note that reaches out of sight is cut at the edge, and selected notes are drawn last" {
+    let r = roll_song()
+    r.notes = [roll_note(48, 0, 200), roll_note(47, 100, 10)]
+    r.notes[0].selected = true
+    r.view_from = 50
+    r.view_length = 100
+    let marks = roll_marks(r, roll_places(r, 100.0, 24.0, 16))
+    assert marks.len() == 2
+    assert marks[0].note == 1
+    assert marks[1].note == 0 && marks[1].selected && !marks[1].ends
+    assert marks[1].at.x == 0.0 && marks[1].at.w == 100.0
+}
+
+test "a roll without rows or length says so and has nothing to reach" {
+    let s = RollDesk { roll: controls.PianoRoll {} }
+    let c = roll_show(s)
+    assert std.text.from_utf8_lossy(c.w.a11y.curr.name_bytes()).contains("No notes.")
+    c.key(mut s, .Tab)
+    assert c.w.rect_of(c.w.focused()) is .None
+}
+
+test "the piano roll keeps everything inside its card, at every size" {
+    let widths: [f32; 5] = [controls.PIANO_ROLL_MIN_WIDTH, 420.0, 900.0, 1440.0, 2500.0]
+    let heights: [f32; 3] = [controls.PIANO_ROLL_MIN_HEIGHT, 520.0, 900.0]
+    for t in theme.all() {
+        for wide in widths {
+            for high in heights {
+                let s = roll_desk()
+                s.look = controls.Look.of(t, false)
+                s.wide = wide
+                s.high = high
+                s.roll.notes[0].selected = true
+                s.roll.cursor = controls.RollCursor { key: 3, tick: 20, shown: true }
+                let c = roll_show(s)
+                let found = ui.lint_layout(c.w, ui.LayoutLintConfig {})
+                let report = ""
+                for f in found { report.push("${t.id} $wide $high ${f.rule.slug()}: ${f.detail}; ") }
+                assert report == ""
+            }
+        }
+    }
+}
+
+test "in every theme the notes of the piano roll and the selection can be seen" {
+    for t in theme.all() {
+        for light in [false, true] {
+            let p = controls.Look.of(t, light).p
+            let c = roll_ink(p, .None)
+            assert contrast(c.note, p.panel) >= 3.0
+            assert contrast(c.note, c.marked) >= 3.0
+            assert contrast(c.picked, p.panel) >= 3.0
+            assert contrast(c.picked, c.marked) >= 3.0
+            assert contrast(c.band, p.panel) >= 3.0
+            assert contrast(c.name, p.panel) >= 4.5
+            assert contrast(c.marked_name, c.marked) >= 4.5
+        }
+    }
+}
+
+test "the notes take the colour the app gives" {
+    let p = theme.find("vein").dark
+    assert roll_ink(p, .Some(0x44aa88)).note == 0x44aa88
+    assert roll_ink(p, .None).note == p.accent_text
+}
+
+// In some themes the notes have almost the colour of the text, so a ring alone would not show.
+test "a selected note has a gap between its ring and its colour" {
+    let shades = roll_ink(theme.find("rescue").light, .None)
+    let mark = controls.RollMark { note: 0, at: ui.Rect.new(10.0, 20.0, 40.0, 20.0), selected: false, ends: true }
+    assert roll_layers(mark, shades).len() == 1
+    let picked = roll_layers(controls.RollMark { selected: true, ..mark }, shades)
+    assert picked.len() == 3
+    assert picked[0].colour == shades.picked && picked[0].at.w == 40.0
+    assert picked[1].colour == shades.gap && picked[1].at.w < picked[0].at.w
+    assert picked[2].colour == shades.note && picked[2].at.w < picked[1].at.w && picked[2].at.w > 0.0
+    for t in theme.all() {
+        for light in [false, true] {
+            let c = roll_ink(controls.Look.of(t, light).p, .None)
+            assert contrast(c.gap, c.picked) >= 3.0
+            assert contrast(c.gap, c.note) >= 3.0
+        }
+    }
+}
+
+test "on the strip the keys change the note that is said, and the selection only if it belongs to it" {
+    let r = roll_three()
+    r.notes[0].selected = true
+    r.notes[2].selected = true
+    // The note at the cursor is not one of the selected ones.
+    r.cursor = controls.RollCursor { key: 5, tick: 80, shown: true }
+    r.apply(.Strength { percent: -30 })
+    assert std.f32.abs(r.notes[1].strength - 0.5) < 0.001
+    assert r.notes[0].strength == 0.8 && r.notes[2].strength == 0.8
+    // It is one of them: all of them.
+    r.cursor = controls.RollCursor { key: 3, tick: 20, shown: true }
+    r.apply(.Strength { percent: -30 })
+    assert std.f32.abs(r.notes[0].strength - 0.5) < 0.001 && std.f32.abs(r.notes[2].strength - 0.5) < 0.001
+}
+
+test "a key after the app took rows or time away stays on the grid" {
+    let r = roll_three()
+    r.apply(.Cursor { keys: 15, steps: 63, shown: 16 })
+    r.keys = [controls.RollKey { pitch: 48, name: "C3" }]
+    r.length = 320
+    r.apply(.Add)
+    assert r.notes.len() == 4 && roll_is(r.notes[3], 48, 310, 10)
+    // The same while a note is being drawn.
+    let r = roll_song()
+    roll_press(mut r, 602, 0)
+    r.length = 320
+    roll_drag_to(mut r, 100, 0)
+    r.apply(.Release)
+    assert r.drag is .None
+}
+
+test "a press on the end of a note that is not pulled leaves its length" {
+    let r = roll_three()
+    roll_press(mut r, 117, 5)
+    roll_drag_to(mut r, 119, 5)
+    r.apply(.Release)
+    assert r.notes[1].length == 40 && r.new_length == 0
+    // Like any press on a note, it selects only that one when the mouse stays.
+    r.notes[0].selected = true
+    r.notes[1].selected = true
+    roll_press(mut r, 117, 5)
+    r.apply(.Release)
+    let one = roll_selected(r)
+    assert one.len() == 1 && one[0] == 1
+}
+
+test "the end of a note follows the pull, not the place it was taken at" {
+    let r = roll_three()
+    roll_press(mut r, 115, 5)
+    // Taken 5 ticks before the end: at 124 the mouse is 9 further, so the end goes from 120 to 130.
+    roll_drag_to(mut r, 124, 5)
+    assert r.notes[1].length == 50
+}
+
+test "stretched notes get their lengths back when the mouse comes back" {
+    let r = roll_three()
+    r.notes[0].selected = true
+    r.notes[1].selected = true
+    roll_press(mut r, 117, 5)
+    roll_drag_to(mut r, 0, 5)
+    assert r.notes[0].length == 10 && r.notes[1].length == 10
+    roll_drag_to(mut r, 117, 5)
+    assert r.notes[0].length == 30 && r.notes[1].length == 40
+}
+
+test "a very short note does not take the presses of the note next to it" {
+    let r = roll_song()
+    r.notes = [roll_note(45, 10, 10), roll_note(45, 0, 10)]
+    r.apply(.Press { at: controls.RollSpot { tick: 12, key: 3, grip: 20 }, shift: false, clicks: 1 })
+    let one = roll_selected(r)
+    assert one.len() == 1 && one[0] == 0
+    r.apply(.Release)
+    r.apply(.Erase { at: controls.RollSpot { tick: 12, key: 3, grip: 20 } })
+    assert r.notes.len() == 1 && r.notes[0].start == 0
+    // Beside it, it can still be taken.
+    r.apply(.Release)
+    r.apply(.Erase { at: controls.RollSpot { tick: 14, key: 3, grip: 20 } })
+    assert r.notes.is_empty()
+}
+
+test "of two notes on top of each other the selected one is taken" {
+    let r = roll_song()
+    r.notes = [roll_note(45, 20, 30), roll_note(45, 20, 30)]
+    r.notes[0].selected = true
+    roll_press(mut r, 30, 3)
+    assert r.drag is .Some(.Move { note, .. }) && note == 0
+}
+
+test "notes moved to the end of the roll stay on the grid" {
+    let r = roll_three()
+    r.length = 645
+    roll_press(mut r, 88, 5)
+    roll_drag_to(mut r, 644, 5)
+    assert r.notes[1].start == 600
+    r.apply(.Release)
+    // A note whose length is no whole number of steps.
+    let r = roll_song()
+    r.notes = [roll_note(45, 20, 15)]
+    roll_press(mut r, 22, 3)
+    roll_drag_to(mut r, 639, 3)
+    assert r.notes[0].start == 620
+    r.apply(.Release)
+    // The keys move whole steps, too.
+    let r = roll_three()
+    r.length = 645
+    r.apply(.SelectAll)
+    r.apply(.Move { keys: 0, steps: 1000, shown: 16 })
+    assert r.notes[2].start == 630 && r.notes[0].start == 450
+}
+
+test "a note off the grid keeps its time when it only changes its row" {
+    let r = roll_song()
+    r.notes = [roll_note(45, 103, 30)]
+    roll_press(mut r, 108, 3)
+    roll_drag_to(mut r, 111, 5)
+    assert roll_is(r.notes[0], 43, 103, 30)
+    roll_drag_to(mut r, 128, 5)
+    assert roll_is(r.notes[0], 43, 120, 30)
+}
+
+test "a note that is stepped to is the one that is changed, also under a long one" {
+    let r = roll_song()
+    r.notes = [roll_note(43, 0, 200), roll_note(43, 50, 10), roll_note(43, 50, 10)]
+    r.apply(.Walk { forward: true, shown: 16 })
+    r.apply(.Walk { forward: true, shown: 16 })
+    r.apply(.Strength { percent: -30 })
+    assert r.notes[0].strength == 0.8
+    assert std.f32.abs(r.notes[1].strength - 0.5) < 0.001 && r.notes[2].strength == 0.8
+    // The second of two notes at the same place is reached, too, and the way back.
+    r.apply(.Walk { forward: true, shown: 16 })
+    r.apply(.Strength { percent: -40 })
+    assert std.f32.abs(r.notes[2].strength - 0.4) < 0.001
+    r.apply(.Walk { forward: false, shown: 16 })
+    r.apply(.Toggle)
+    assert r.notes[1].selected && !r.notes[2].selected && !r.notes[0].selected
+}
+
+test "with everything in sight no more is drawn than can be told apart" {
+    let r = roll_song()
+    r.length = 1_000_000
+    for i in 0..100_000u64 { r.notes.push(roll_note(48 - (i % 16).to_u32(), i * 10, 10)) }
+    let places = roll_places(r, 640.0, 24.0, 16)
+    let marks = roll_marks(r, places).len()
+    assert marks > 16 * 600 && marks <= 16 * 641
+    let bars = roll_bars(r, places, 64.0).len()
+    assert bars > 600 && bars <= 641
+    r.apply(.SelectAll)
+    assert roll_marks(r, places).len() <= 16 * 641
+    assert roll_bars(r, places, 64.0).len() <= 641
+}
+
+test "of bars on top of each other the highest is drawn" {
+    let r = roll_song()
+    r.length = 100_000
+    r.notes = [roll_note(45, 0, 10), roll_note(43, 1, 10)]
+    r.notes[0].strength = 0.2
+    let bars = roll_bars(r, roll_places(r, 640.0, 24.0, 16), 64.0)
+    assert bars.len() == 1 && bars[0].note == 1
+}
+
+// What the last frame painted with this colour.
+priv fn RollScreen.painted(c: RollScreen, colour: u32) -> u64 {
+    let n: u64 = 0
+    for p in c.w.slab.v.decl.paints { if p.mark.fill == ink(colour) { n += 1 } }
+    n
+}
+
+priv fn RollScreen.framed(c: RollScreen, colour: u32) -> u64 {
+    let n: u64 = 0
+    for p in c.w.slab.v.decl.paints { if p.mark.border_w > 0.0 && p.mark.border_color == ink(colour) { n += 1 } }
+    n
+}
+
+test "on screen the notes are painted, and the frame while it is pulled" {
+    let s = roll_desk()
+    s.roll.tool = .Select
+    // A colour of its own, which nothing else has.
+    s.roll.colour = .Some(0x22aa77)
+    let c = roll_show(s)
+    let grid = c.grid(mut s)
+    // Three notes on the grid and three bars on the strip.
+    assert c.painted(0x22aa77) == 6
+    let band = roll_ink(s.look.p, s.roll.colour).band
+    assert c.framed(band) == 0
+    let from = roll_at(s, grid, 300.0, 1)
+    let (x, y) = roll_at(s, grid, 400.0, 8)
+    c.send(mut s, .Move { x: from.0, y: from.1 })
+    c.send(mut s, .Down { x: from.0, y: from.1 })
+    c.send(mut s, .Move { x, y })
+    assert c.framed(band) == 1
+    c.send(mut s, .Up { x, y })
+    assert c.framed(band) == 0
+}
+
+test "on screen a cancelled press ends the drag" {
+    let s = roll_desk()
+    let c = roll_show(s)
+    let grid = c.grid(mut s)
+    let (x, y) = roll_at(s, grid, 305.0, 2)
+    c.send(mut s, .Move { x, y })
+    c.send(mut s, .Down { x, y })
+    assert s.roll.drag is .Some(_)
+    c.send(mut s, .Cancel)
+    assert s.roll.drag is .None
+}
+
+priv fn roll_event(move kind: ui.InputKind, x: f32, y: f32, shift: bool) -> ui.InputEvent {
+    ui.InputEvent { kind, x, y, rect: ui.Rect.zero(), mods: ui.Mods { shift }, time_ns: 0 }
+}
+
+test "the right button removes, and the wheel with Shift goes along the time" {
+    let r = roll_three()
+    r.view_length = 160
+    let places = roll_places(r, 640.0, 24.0, 8)
+    let right = roll_mouse(places, false, roll_event(.Down { button: .Right, clicks: 1 }, 100.0, 5.0 * 24.0 + 12.0, false))
+    assert right is .Some(.Erase { at }) && at.tick == 25 && at.key == 5
+    let left = roll_mouse(places, false, roll_event(.Down { button: .Left, clicks: 2 }, 100.0, 12.0, true))
+    assert left is .Some(.Press { shift, clicks, .. }) && shift && clicks == 2
+    let along = roll_mouse(places, false, roll_event(.Wheel { dx: 0.0, dy: 64.0, precise: false }, 0.0, 0.0, true))
+    assert along is .Some(.Wheel { keys, ticks, .. }) && keys == 0.0 && ticks == 16.0
+    assert roll_mouse(places, false, roll_event(.Move, 0.0, 0.0, false)) is .None
+    assert roll_mouse(places, true, roll_event(.Cancel, 0.0, 0.0, false)) is .Some(.Release)
+}
+
+test "an end pulled out and back gives a length off the grid back" {
+    let r = roll_song()
+    r.notes = [roll_note(45, 20, 33), roll_note(43, 20, 5)]
+    r.notes[0].selected = true
+    r.notes[1].selected = true
+    roll_press(mut r, 50, 3)
+    roll_drag_to(mut r, 90, 3)
+    assert r.notes[0].length == 70
+    roll_drag_to(mut r, 51, 3)
+    assert r.notes[0].length == 33 && r.notes[1].length == 5
+}
+
+test "a cursor past a roll that got shorter lands on the grid" {
+    let r = roll_song()
+    r.apply(.Cursor { keys: 0, steps: 63, shown: 16 })
+    r.length = 320
+    r.apply(.Cursor { keys: 0, steps: -1, shown: 16 })
+    assert r.cursor.tick == 300
+}

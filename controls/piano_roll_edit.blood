@@ -1,0 +1,655 @@
+/// The notes of a piano roll and everything that changes them. `controls.piano_roll` draws them.
+namespace controls
+
+/// One note.
+@derive(Copy, Eq, Show)
+pub struct Note {
+    /// Which pitch, as the app counts them, for example the MIDI note number.
+    pub pitch: u32
+    /// Where it starts, in ticks from the start of the roll.
+    pub start: u64
+    /// How long it is, in ticks.
+    pub length: u64
+    /// How strongly it is played, from 0 to 1.
+    pub strength: f32 = 0.8
+    /// Whether the next edit changes it. The control sets it, and the app may, too.
+    pub selected: bool = false
+}
+
+/// One row of the roll.
+@derive(Eq, Show)
+pub struct RollKey {
+    /// The pitch of the notes in this row.
+    pub pitch: u32
+    /// Its name, as it is shown and said, such as "C2".
+    pub name: str
+    /// Whether the row stands out, for example the root of the key.
+    pub marked: bool = false
+}
+
+/// What a press on empty ground does: draw a note, or pull a frame around notes to select them.
+@derive(Copy, Eq, Show)
+pub enum RollTool { Draw, Select }
+
+/// A place on the grid.
+@derive(Copy, Eq, Show)
+pub struct RollSpot {
+    /// The time there, in ticks from the start of the roll.
+    pub tick: u64
+    /// The row, as a place in `keys`.
+    pub key: u64
+    /// How many ticks at the end of a note take it to stretch it, not to move it.
+    pub grip: u64 = 0
+}
+
+/// Where the keyboard is on the grid.
+@derive(Copy, Eq, Show)
+pub struct RollCursor {
+    /// The row, as a place in `keys`.
+    pub key: u64 = 0
+    /// The time, in ticks.
+    pub tick: u64 = 0
+    /// Whether it is drawn: after a key was used, until the mouse is.
+    pub shown: bool = false
+    // The note that was stepped to, which tells it from others at the same place.
+    walked: Option<u64> = .None
+}
+
+/// What the mouse is doing while it is held. Set and read by `apply`.
+@derive(Eq, Show)
+pub enum RollDrag {
+    /// A new note is being drawn.
+    Draw { note: u64, cell: u64, moved: bool },
+    /// The selected notes are being moved, taken by `note`, which started at `start`. With `alone`, letting
+    /// go without a move selects only that note.
+    Move { note: u64, tick: u64, key: u64, start: u64, moved: bool, alone: bool },
+    /// The selected notes are being stretched by the grip of `note`, which ended at `end` and was taken at
+    /// `tick`. `lengths` are the selected notes and how long they were then. `alone` is as for `Move`.
+    Stretch { note: u64, tick: u64, end: u64, moved: bool, alone: bool, lengths: Vec<(u64, u64)> },
+    /// A frame around notes. `kept` are the notes that were selected before it.
+    Band { from: controls.RollSpot, to: controls.RollSpot, kept: Vec<u64> },
+    /// The strength of the notes under the mouse is being drawn, from `tick` on.
+    Strength { tick: u64, only_selected: bool },
+    /// Notes under the mouse are being removed.
+    Erase
+}
+
+/// Notes on a grid of pitches and time, and what the user sees of them.
+///
+/// The app keeps it, gives it every action of `controls.piano_roll` and reads the notes from it.
+/// Notes on a pitch that has no row in `keys` are not shown, and nothing the user does changes them.
+pub struct PianoRoll {
+    pub notes: Vec<controls.Note> = []
+    /// The rows, from the top one down.
+    pub keys: Vec<controls.RollKey> = []
+    /// How long the roll is, in ticks. A tick is whatever the app counts time in.
+    pub length: u64 = 0
+    /// Ticks from one line of the grid to the next, which notes snap to. 0 is a single tick.
+    pub snap: u64 = 1
+    /// Ticks of one beat, for its stronger line and for how times are named. 0 for none.
+    pub beat: u64 = 0
+    /// Ticks of one bar, for its stronger line and for how times are named, which name bars only where
+    /// there are beats, too. 0 for none.
+    pub bar: u64 = 0
+    /// Where what is shown starts, in ticks.
+    pub view_from: u64 = 0
+    /// How many ticks are shown. 0 shows all of them.
+    pub view_length: u64 = 0
+    /// The first row shown, as a place in `keys`.
+    pub top: u64 = 0
+    /// What a press on empty ground does.
+    pub tool: controls.RollTool = .Draw
+    /// How long a new note is. 0 is one step of the grid. Stretching a note sets it.
+    pub new_length: u64 = 0
+    /// How strongly a new note is played.
+    pub new_strength: f32 = 0.8
+    /// The colour of the notes as `0xRRGGBB`, such as that of a track. `None` is the accent of the theme.
+    pub colour: Option<u32> = .None
+    /// Where the keyboard is.
+    pub cursor: controls.RollCursor = controls.RollCursor {}
+    /// What the held mouse is doing. `.None` while it is not.
+    pub drag: Option<controls.RollDrag> = .None
+    // The part of a row and of a tick that the wheel has turned but not yet moved.
+    wheel_keys: f32 = 0.0
+    wheel_ticks: f32 = 0.0
+}
+
+/// What the user wants. Give it to [`PianoRoll.apply`].
+@derive(Copy, Eq, Show)
+pub enum RollAction {
+    /// The mouse was pressed on the grid.
+    Press { at: controls.RollSpot, shift: bool, clicks: u32 },
+    /// It moved while held.
+    Drag { at: controls.RollSpot },
+    /// It was let go, on the grid or on the strip.
+    Release,
+    /// The right button was pressed on the grid: remove what is there.
+    Erase { at: controls.RollSpot },
+    /// The mouse was pressed on the strip of strengths. `reach` is how close a bar counts, `level` is 0 to 1.
+    StrengthPress { tick: u64, reach: u64, level: f32 },
+    /// It moved while held.
+    StrengthDrag { tick: u64, reach: u64, level: f32 },
+    /// The wheel turned by so many rows and ticks, which may be parts of one. `shown` is how many rows fit.
+    Wheel { keys: f32, ticks: f32, shown: u64 },
+    /// Move the cursor by rows and steps of the grid.
+    Cursor { keys: i64, steps: i64, shown: u64 },
+    /// Add a note at the cursor, or select the one that is there.
+    Add,
+    /// Select or drop the note at the cursor and keep the others.
+    Toggle,
+    /// Move the selected notes, or the one at the cursor, by rows and steps.
+    Move { keys: i64, steps: i64, shown: u64 },
+    /// Make them longer or shorter by steps.
+    Stretch { steps: i64 },
+    /// Remove the selected notes, or the one at the cursor.
+    Remove,
+    /// Select every note that has a row.
+    SelectAll,
+    /// Select none.
+    Deselect,
+    /// Play them harder or softer by so many hundredths.
+    Strength { percent: i64 },
+    /// Move the cursor to the next or the previous note in time.
+    Walk { forward: bool, shown: u64 },
+}
+
+/// Takes over what the user did.
+pub fn PianoRoll.apply(mut r: controls.PianoRoll, action: controls.RollAction) {
+    if r.keys.is_empty() || r.length == 0 {
+        r.drag = .None
+        return
+    }
+    // The app may have taken rows or time away since the cursor was placed.
+    r.cursor.key = std.num.min(r.cursor.key, r.keys.len() - 1)
+    if r.cursor.tick >= r.length { r.cursor.tick = roll_last_cell(r) }
+    match action {
+        .Press { at, shift, clicks } => roll_pressed(mut r, roll_inside(r, at), shift, clicks),
+        .Drag { at } => roll_dragged(mut r, roll_inside(r, at)),
+        .Release => roll_released(mut r),
+        .Erase { at } => {
+            r.drag = .Some(.Erase)
+            roll_erase(mut r, roll_inside(r, at))
+        }
+        .StrengthPress { tick, reach, level } => {
+            let only_selected = false
+            for n in r.notes {
+                if n.selected && roll_apart(n.start, tick) <= reach && roll_row(r.keys, n.pitch) is .Some(_) { only_selected = true }
+            }
+            r.drag = .Some(.Strength { tick, only_selected })
+            roll_draw_strength(mut r, tick, tick, reach, level, only_selected)
+        }
+        .StrengthDrag { tick, reach, level } => {
+            if r.drag is .Some(.Strength { tick: last, only_selected }) {
+                r.drag = .Some(.Strength { tick, only_selected })
+                roll_draw_strength(mut r, last, tick, reach, level, only_selected)
+            }
+        }
+        .Wheel { keys, ticks, shown } => roll_wheel(mut r, keys, ticks, shown),
+        .Cursor { keys, steps, shown } => {
+            r.cursor.key = roll_shift(r.cursor.key, keys, r.keys.len() - 1)
+            r.cursor.tick = roll_shift(r.cursor.tick, roll_ticks(r, steps), roll_last_cell(r))
+            r.cursor.shown = true
+            r.cursor.walked = .None
+            roll_follow(mut r, shown)
+        }
+        .Add => {
+            r.cursor.shown = true
+            if roll_under_cursor(r) is .Some(i) {
+                roll_select_only(mut r, i)
+            } else {
+                let _ = roll_add(mut r, r.cursor.key, roll_floor(r, r.cursor.tick))
+            }
+        }
+        .Toggle => {
+            r.cursor.shown = true
+            if roll_under_cursor(r) is .Some(i) { r.notes[i].selected = !r.notes[i].selected }
+        }
+        .Move { keys, steps, shown } => {
+            let picked = roll_targets(r)
+            let (rows, ticks) = roll_move(mut r, picked, keys, roll_ticks(r, steps))
+            r.cursor.key = roll_shift(r.cursor.key, rows, r.keys.len() - 1)
+            r.cursor.tick = roll_shift(r.cursor.tick, ticks, roll_last_cell(r))
+            r.cursor.shown = true
+            roll_follow(mut r, shown)
+        }
+        .Stretch { steps } => {
+            let picked = roll_targets(r)
+            roll_stretch(mut r, picked, roll_ticks(r, steps))
+            if !picked.is_empty() {
+                // A note that got shorter than where the cursor is keeps the cursor.
+                let i = picked[0]
+                let n = r.notes[i]
+                if r.cursor.tick >= n.start + n.length && roll_row(r.keys, n.pitch) is .Some(row) && row == r.cursor.key {
+                    r.cursor.tick = n.start
+                }
+                r.new_length = n.length
+            }
+        }
+        .Remove => {
+            let picked = roll_targets(r)
+            roll_remove(mut r, picked)
+        }
+        .SelectAll => {
+            for i in 0..r.notes.len() { r.notes[i].selected = roll_row(r.keys, r.notes[i].pitch) is .Some(_) }
+        }
+        .Deselect => {
+            for i in 0..r.notes.len() { r.notes[i].selected = false }
+        }
+        .Strength { percent } => {
+            let by = percent.to_f32() / 100.0
+            for i in roll_strength_targets(r) { r.notes[i].strength = ui.clamp01(r.notes[i].strength + by) }
+        }
+        .Walk { forward, shown } => {
+            if roll_next(r, forward) is .Some(i) {
+                let n = r.notes[i]
+                if roll_row(r.keys, n.pitch) is .Some(row) {
+                    r.cursor = controls.RollCursor { key: row, tick: n.start, shown: true, walked: .Some(i) }
+                    roll_follow(mut r, shown)
+                }
+            }
+        }
+    }
+}
+
+/// The row of a pitch, or `None` where it has none. Rows that go down by one pitch each, as the keys of a
+/// piano do, are found at once.
+fn roll_row(keys: Vec<controls.RollKey>, pitch: u32) -> Option<u64> {
+    if keys.is_empty() { return .None }
+    let first = keys[0].pitch
+    if pitch <= first {
+        let at = (first - pitch).to_u64()
+        if at < keys.len() && keys[at].pitch == pitch { return .Some(at) }
+    }
+    for i in 0..keys.len() { if keys[i].pitch == pitch { return .Some(i) } }
+    .None
+}
+
+/// Ticks from one line of the grid to the next.
+fn roll_step(r: controls.PianoRoll) -> u64 { std.num.max(r.snap, 1) }
+
+/// The part of the roll that is shown, as its first tick and how many ticks it is.
+fn roll_view(r: controls.PianoRoll) -> (u64, u64) {
+    let span = if r.view_length == 0 { r.length } else { std.num.min(r.view_length, r.length) }
+    (std.num.min(r.view_from, r.length - span), span)
+}
+
+priv fn roll_floor(r: controls.PianoRoll, tick: u64) -> u64 { tick / roll_step(r) * roll_step(r) }
+
+priv fn roll_round(r: controls.PianoRoll, tick: u64) -> u64 { roll_floor(r, tick + roll_step(r) / 2) }
+
+// Where the last step of the grid starts.
+priv fn roll_last_cell(r: controls.PianoRoll) -> u64 { roll_floor(r, r.length - 1) }
+
+priv fn roll_ticks(r: controls.PianoRoll, steps: i64) -> i64 {
+    // Bounded, so that a long way does not overflow.
+    let most = r.length.to_i64()
+    let step = roll_step(r).to_i64()
+    std.num.max(std.num.min(steps, most), 0 - most) * step
+}
+
+// `at` moved by `by`, which stays in `0..=most`.
+priv fn roll_shift(at: u64, by: i64, most: u64) -> u64 {
+    let to = at.to_i64() + by
+    if to <= 0 { 0 } else { std.num.min(to.to_u64(), most) }
+}
+
+priv fn roll_apart(a: u64, b: u64) -> u64 { if a > b { a - b } else { b - a } }
+
+priv fn roll_inside(r: controls.PianoRoll, at: controls.RollSpot) -> controls.RollSpot {
+    controls.RollSpot { tick: std.num.min(at.tick, r.length - 1), key: std.num.min(at.key, r.keys.len() - 1), grip: at.grip }
+}
+
+// The note at a place. Only where there is none, a note shorter than `at.grip` can be taken that far from
+// its start, so that it never takes what belongs to the note next to it.
+priv fn roll_hit(r: controls.PianoRoll, at: controls.RollSpot) -> Option<u64> {
+    let exact = roll_hit_within(r, at, 0)
+    if exact is .Some(_) { return exact }
+    roll_hit_within(r, at, at.grip)
+}
+
+// The note that covers a place, each counted at least `least` ticks long: a selected one first, as it lies
+// on top, and of two the one drawn later.
+priv fn roll_hit_within(r: controls.PianoRoll, at: controls.RollSpot, least: u64) -> Option<u64> {
+    let pitch = r.keys[at.key].pitch
+    let found: Option<u64> = .None
+    for i in 0..r.notes.len() {
+        let n = r.notes[i]
+        if n.pitch != pitch || at.tick < n.start || at.tick >= n.start + std.num.max(n.length, least) { continue }
+        if found is .Some(before) && r.notes[before].selected && !n.selected { continue }
+        found = .Some(i)
+    }
+    found
+}
+
+// The note the keyboard is on: the one stepped to, else one that starts there, else one that covers it.
+priv fn roll_under_cursor(r: controls.PianoRoll) -> Option<u64> {
+    let key = std.num.min(r.cursor.key, r.keys.len() - 1)
+    let pitch = r.keys[key].pitch
+    let tick = r.cursor.tick
+    if r.cursor.walked is .Some(i) && i < r.notes.len() && r.notes[i].pitch == pitch && r.notes[i].start == tick {
+        return .Some(i)
+    }
+    let found: Option<u64> = .None
+    for i in 0..r.notes.len() {
+        let n = r.notes[i]
+        if n.pitch != pitch || n.start != tick { continue }
+        if found is .Some(before) && r.notes[before].selected && !n.selected { continue }
+        found = .Some(i)
+    }
+    if found is .Some(_) { return found }
+    roll_hit(r, controls.RollSpot { tick, key })
+}
+
+// What an edit changes: the selected notes that have a row, or the one at the cursor.
+priv fn roll_targets(r: controls.PianoRoll) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for i in 0..r.notes.len() {
+        if r.notes[i].selected && roll_row(r.keys, r.notes[i].pitch) is .Some(_) { out.push(i) }
+    }
+    if out.is_empty() {
+        if roll_under_cursor(r) is .Some(i) { out.push(i) }
+    }
+    out
+}
+
+// What a change of strength changes: a note at the cursor that is not selected stands for itself, as its
+// bar does when it is taken with the mouse.
+fn roll_strength_targets(r: controls.PianoRoll) -> Vec<u64> {
+    if roll_under_cursor(r) is .Some(i) && !r.notes[i].selected { return [i] }
+    roll_targets(r)
+}
+
+priv fn roll_select_only(mut r: controls.PianoRoll, only: u64) {
+    for i in 0..r.notes.len() { r.notes[i].selected = i == only }
+}
+
+// A new note at `start` of the row, selected alone. It ends where the roll does at the latest.
+priv fn roll_add(mut r: controls.PianoRoll, key: u64, start: u64) -> u64 {
+    let long = if r.new_length == 0 { roll_step(r) } else { r.new_length }
+    for i in 0..r.notes.len() { r.notes[i].selected = false }
+    r.notes.push(controls.Note {
+        pitch: r.keys[key].pitch,
+        start,
+        length: std.num.min(long, r.length - start),
+        strength: ui.clamp01(r.new_strength),
+        selected: true,
+    })
+    r.notes.len() - 1
+}
+
+priv fn roll_remove(mut r: controls.PianoRoll, gone: Vec<u64>) {
+    if gone.is_empty() { return }
+    // `gone` is in the order of the notes.
+    let left: Vec<controls.Note> = []
+    let next: u64 = 0
+    for i in 0..r.notes.len() {
+        if next < gone.len() && gone[next] == i {
+            next += 1
+            continue
+        }
+        left.push(r.notes[i])
+    }
+    r.notes = left
+    r.cursor.walked = .None
+    // The places of the notes changed, so a drag that names one ends.
+    if !(r.drag is .Some(.Erase)) { r.drag = .None }
+}
+
+priv fn roll_erase(mut r: controls.PianoRoll, at: controls.RollSpot) {
+    if roll_hit(r, at) is .Some(i) { roll_remove(mut r, [i]) }
+}
+
+priv fn roll_pressed(mut r: controls.PianoRoll, at: controls.RollSpot, shift: bool, clicks: u32) {
+    r.drag = .None
+    r.cursor = controls.RollCursor { key: at.key, tick: roll_floor(r, at.tick) }
+    if roll_hit(r, at) is .Some(i) {
+        if clicks == 2 {
+            roll_remove(mut r, [i])
+            return
+        }
+        let n = r.notes[i]
+        if shift && n.selected {
+            r.notes[i].selected = false
+            return
+        }
+        let alone = !shift && n.selected
+        if !shift && !n.selected { roll_select_only(mut r, i) }
+        r.notes[i].selected = true
+        // The grip takes the end of a note, but never more than its right half.
+        let grip = std.num.min(at.grip, n.length / 2)
+        r.drag = .Some(if at.tick + grip >= n.start + n.length {
+            let lengths: Vec<(u64, u64)> = []
+            for j in roll_targets(r) { lengths.push((j, r.notes[j].length)) }
+            .Stretch { note: i, tick: at.tick, end: n.start + n.length, moved: false, alone, lengths }
+        } else {
+            .Move { note: i, tick: at.tick, key: at.key, start: n.start, moved: false, alone }
+        })
+        return
+    }
+    match r.tool {
+        .Draw => {
+            let cell = roll_floor(r, at.tick)
+            let note = roll_add(mut r, at.key, cell)
+            r.drag = .Some(.Draw { note, cell, moved: false })
+        }
+        .Select => {
+            let kept: Vec<u64> = []
+            for i in 0..r.notes.len() {
+                if shift && r.notes[i].selected { kept.push(i) } else { r.notes[i].selected = false }
+            }
+            r.drag = .Some(.Band { from: at, to: at, kept })
+        }
+    }
+}
+
+priv fn roll_dragged(mut r: controls.PianoRoll, at: controls.RollSpot) {
+    let count = r.notes.len()
+    match r.drag {
+        .None => {}
+        .Some(.Draw { note, cell, moved }) => {
+            if note >= count { return }
+            if !moved && roll_floor(r, at.tick) == cell { return }
+            let start = r.notes[note].start
+            // The app made the roll shorter than where the note is.
+            if start >= r.length { return }
+            let end = std.num.min(roll_floor(r, at.tick) + roll_step(r), r.length)
+            r.notes[note].length = if end > start + roll_step(r) { end - start } else { std.num.min(roll_step(r), r.length - start) }
+            r.drag = .Some(.Draw { note, cell, moved: true })
+        }
+        .Some(.Move { note, tick, key, start, moved, alone }) => {
+            if note >= count { return }
+            if !moved && at.key == key && roll_apart(at.tick, tick) * 2 < roll_step(r) { return }
+            r.drag = .Some(.Move { note, tick, key, start, moved: true, alone })
+            let n = r.notes[note]
+            let .Some(row) = roll_row(r.keys, n.pitch) else { return }
+            let picked = roll_targets(r)
+            // Where the taken note would start, on the grid. Only rows change while the mouse has not gone
+            // half a step along, so that a note off the grid keeps its time.
+            let to = if roll_apart(at.tick, tick) * 2 < roll_step(r) {
+                start
+            } else {
+                let wanted = start.to_i64() + at.tick.to_i64() - tick.to_i64()
+                let last = roll_floor(r, n.start + roll_room(r, picked))
+                std.num.min(roll_round(r, if wanted < 0 { 0 } else { wanted.to_u64() }), last)
+            }
+            let _ = roll_move(mut r, picked, at.key.to_i64() - row.to_i64(), to.to_i64() - n.start.to_i64())
+        }
+        .Some(.Stretch { note, tick, end, moved, alone, lengths }) => {
+            if note >= count { return }
+            if !moved && roll_apart(at.tick, tick) * 2 < roll_step(r) { return }
+            let start = r.notes[note].start
+            // The end goes as far as the mouse has, from where it was. Every change starts from the lengths
+            // of then, so that notes which were cut short get theirs back.
+            let wanted = end.to_i64() + at.tick.to_i64() - tick.to_i64()
+            let to = roll_round(r, if wanted < 0 { 0 } else { wanted.to_u64() })
+            let long = if to > start + roll_step(r) { to - start } else { roll_step(r) }
+            let picked: Vec<u64> = []
+            for (i, length) in lengths {
+                if i >= count { continue }
+                r.notes[i].length = length
+                picked.push(i)
+            }
+            // Back where it was taken, every note is as long as it was, also off the grid.
+            let back = roll_apart(at.tick, tick) * 2 < roll_step(r)
+            roll_stretch(mut r, picked, if back { 0 } else { long.to_i64() - (end.to_i64() - start.to_i64()) })
+            r.drag = .Some(.Stretch { note, tick, end, moved: true, alone, lengths: lengths.clone() })
+        }
+        .Some(.Band { from, to: _, kept }) => {
+            let low = std.num.min(from.tick, at.tick)
+            let high = std.num.max(from.tick, at.tick)
+            let upper = std.num.min(from.key, at.key)
+            let lower = std.num.max(from.key, at.key)
+            for i in 0..count {
+                let n = r.notes[i]
+                r.notes[i].selected = roll_row(r.keys, n.pitch) is .Some(row) && row >= upper && row <= lower
+                    && n.start <= high && n.start + n.length > low
+            }
+            for i in kept { if i < count { r.notes[i].selected = true } }
+            r.drag = .Some(.Band { from, to: at, kept: kept.clone() })
+        }
+        .Some(.Erase) => roll_erase(mut r, at),
+        .Some(.Strength { .. }) => {}
+    }
+}
+
+priv fn roll_released(mut r: controls.PianoRoll) {
+    match r.drag {
+        .Some(.Draw { note, .. }) => if note < r.notes.len() { r.new_length = r.notes[note].length },
+        .Some(.Stretch { note, moved, alone, .. }) => if note < r.notes.len() {
+            if moved { r.new_length = r.notes[note].length } else if alone { roll_select_only(mut r, note) }
+        },
+        .Some(.Move { note, moved, alone, .. }) => if alone && !moved && note < r.notes.len() { roll_select_only(mut r, note) },
+        _ => {}
+    }
+    r.drag = .None
+}
+
+// How many ticks the notes `picked` can all go to the right.
+priv fn roll_room(r: controls.PianoRoll, picked: Vec<u64>) -> u64 {
+    let room = r.length
+    for i in picked {
+        let n = r.notes[i]
+        if roll_row(r.keys, n.pitch) is .None { continue }
+        room = std.num.min(room, if r.length > n.start + n.length { r.length - n.start - n.length } else { 0 })
+    }
+    room
+}
+
+// Moves the notes `picked` together, no further than the grid goes, and says by how many rows and ticks.
+priv fn roll_move(mut r: controls.PianoRoll, picked: Vec<u64>, rows: i64, ticks: i64) -> (i64, i64) {
+    if picked.is_empty() { return (0, 0) }
+    let (up, down) = (r.keys.len().to_i64(), r.keys.len().to_i64())
+    let (left, right) = (r.length.to_i64(), roll_room(r, picked).to_i64())
+    for i in picked {
+        let n = r.notes[i]
+        let .Some(row) = roll_row(r.keys, n.pitch) else { continue }
+        up = std.num.min(up, row.to_i64())
+        down = std.num.min(down, r.keys.len().to_i64() - 1 - row.to_i64())
+        left = std.num.min(left, n.start.to_i64())
+    }
+    let dk = std.num.max(std.num.min(rows, down), 0 - up)
+    // A move that an edge cuts short is still one of whole steps.
+    let step = roll_step(r).to_i64()
+    let dt = if ticks > right { right / step * step } else if ticks < 0 - left { 0 - left / step * step } else { ticks }
+    for i in picked {
+        let n = r.notes[i]
+        let .Some(row) = roll_row(r.keys, n.pitch) else { continue }
+        r.notes[i].pitch = r.keys[(row.to_i64() + dk).to_u64()].pitch
+        r.notes[i].start = (n.start.to_i64() + dt).to_u64()
+    }
+    (dk, dt)
+}
+
+// Makes the notes `picked` longer or shorter. None gets shorter than a step, or than it already is, and
+// none runs past the end.
+priv fn roll_stretch(mut r: controls.PianoRoll, picked: Vec<u64>, ticks: i64) {
+    for i in picked {
+        let n = r.notes[i]
+        let least = std.num.min(n.length, roll_step(r))
+        let most = if r.length > n.start { r.length - n.start } else { n.length }
+        let long = n.length.to_i64() + ticks
+        let long = if long <= 0 { 0 } else { long.to_u64() }
+        r.notes[i].length = std.num.max(std.num.min(long, most), least)
+    }
+}
+
+// Gives the bars of the strip the strength `level`: those near `tick`, and those the mouse passed on its
+// way there from `last`.
+priv fn roll_draw_strength(mut r: controls.PianoRoll, last: u64, tick: u64, reach: u64, level: f32, only_selected: bool) {
+    let strength = ui.clamp01(level)
+    for i in 0..r.notes.len() {
+        let n = r.notes[i]
+        if only_selected && !n.selected { continue }
+        let passed = if tick >= last { n.start > last + reach && n.start <= tick } else { n.start < last && n.start + reach < last && n.start >= tick }
+        if !passed && roll_apart(n.start, tick) > reach { continue }
+        if roll_row(r.keys, n.pitch) is .Some(_) { r.notes[i].strength = strength }
+    }
+}
+
+priv fn roll_wheel(mut r: controls.PianoRoll, keys: f32, ticks: f32, shown: u64) {
+    if !std.f32.is_finite(keys) || !std.f32.is_finite(ticks) { return }
+    let most_keys = r.keys.len().to_f32()
+    let most_ticks = r.length.to_f32()
+    let rows = std.f32.clamp(r.wheel_keys + keys, 0.0 - most_keys, most_keys)
+    let along = std.f32.clamp(r.wheel_ticks + ticks, 0.0 - most_ticks, most_ticks)
+    // Only whole rows and ticks move; the rest waits for the next turn.
+    let (whole_rows, whole_ticks) = (rows.to_i64(), along.to_i64())
+    r.wheel_keys = rows - whole_rows.to_f32()
+    r.wheel_ticks = along - whole_ticks.to_f32()
+    let most_top = if r.keys.len() > shown { r.keys.len() - shown } else { 0 }
+    r.top = roll_shift(std.num.min(r.top, most_top), whole_rows, most_top)
+    let (from, span) = roll_view(r)
+    r.view_from = roll_shift(from, whole_ticks, r.length - span)
+}
+
+// Scrolls so that the cursor is shown.
+priv fn roll_follow(mut r: controls.PianoRoll, shown: u64) {
+    let fit = std.num.max(shown, 1)
+    let most_top = if r.keys.len() > fit { r.keys.len() - fit } else { 0 }
+    let top = std.num.min(r.top, most_top)
+    r.top = if r.cursor.key < top {
+        r.cursor.key
+    } else if r.cursor.key >= top + fit {
+        r.cursor.key + 1 - fit
+    } else {
+        top
+    }
+    let (from, span) = roll_view(r)
+    let end = std.num.min(r.cursor.tick + roll_step(r), r.length)
+    r.view_from = if r.cursor.tick < from {
+        r.cursor.tick
+    } else if end > from + span {
+        std.num.min(end - span, r.length - span)
+    } else {
+        from
+    }
+}
+
+// The next note after the cursor, or the one before it, by time and then by row. While the cursor is not
+// shown, a note right at it counts as next.
+priv fn roll_next(r: controls.PianoRoll, forward: bool) -> Option<u64> {
+    let here = (r.cursor.tick, r.cursor.key)
+    // The note that was stepped to, while the cursor is still on it.
+    let current: Option<u64> = .None
+    if r.cursor.walked is .Some(w) && roll_under_cursor(r) is .Some(i) && i == w { current = .Some(w) }
+    let found: Option<(u64, u64, u64)> = .None
+    for i in 0..r.notes.len() {
+        let n = r.notes[i]
+        let .Some(row) = roll_row(r.keys, n.pitch) else { continue }
+        // Of notes at the same place, the one drawn later comes after.
+        let same = n.start == here.0 && row == here.1
+        let later = if current is .Some(w) { i > w } else { !r.cursor.shown }
+        let sooner_here = if current is .Some(w) { i < w } else { false }
+        let after = n.start > here.0 || (n.start == here.0 && row > here.1) || (same && later)
+        let before = n.start < here.0 || (n.start == here.0 && row < here.1) || (same && sooner_here)
+        if !(if forward { after } else { before }) { continue }
+        let better = if found is .Some((tick, at, _)) {
+            let sooner = n.start < tick || (n.start == tick && row < at)
+            if forward { sooner } else { !sooner }
+        } else {
+            true
+        }
+        if better { found = .Some((n.start, row, i)) }
+    }
+    if found is .Some((_, _, i)) { .Some(i) } else { .None }
+}
