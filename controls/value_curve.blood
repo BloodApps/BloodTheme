@@ -49,8 +49,8 @@ pub struct ValueCurve {
     pub max: f32 = 1.0
     /// What a first point added by keyboard gets, and where an empty curve is.
     pub rest: f32 = 0.5
-    /// How far an arrow key moves in time, such as one step of a grid, and what a point added or moved
-    /// with the mouse snaps to. 0 is a hundredth of what is shown, and no snapping.
+    /// How far an arrow key moves in time, such as one step of a grid, and what a press, and a point added
+    /// or moved with the mouse, snaps to. 0 is a hundredth of what is shown, and no snapping.
     pub step: u64 = 0
     /// How far an arrow key moves a value. 0 is a hundredth of the range.
     pub value_step: f32 = 0.0
@@ -110,7 +110,18 @@ const CURVE_MAX_HANDLES: u64 = 200
 priv const CURVE_HOVER: f32 = 0.08
 
 /// Does what `action` asks for. A `point` that is not there changes nothing.
+///
+/// The app's texts do not outlive what they say: `cursor_text` is emptied when the cursor or a point
+/// changes, and a new or moved point has no `text`. Set them again afterwards where you have your own.
 pub fn ValueCurve.apply(mut c: controls.ValueCurve, action: controls.CurveAction) {
+    let stays = match action {
+        .Point { at } => c.cursor == .Some(at),
+        .Move { point, at, value } => point >= c.points.len() || (c.points[point].at == at && c.points[point].value == value),
+        .Remove { point } => point >= c.points.len(),
+        .Add { .. } => false,
+    }
+    if stays { return }
+    c.cursor_text = ""
     match action {
         .Point { at } => c.cursor = .Some(at)
         .Add { at, value } => {
@@ -202,16 +213,47 @@ priv fn curve_within(at: u64, low: u64, high: u64) -> u64 { std.num.max(std.num.
 
 priv fn curve_less(at: u64, by: u64) -> u64 { if at > by { at - by } else { 0 } }
 
-// Where the point at `i` may go: not past its neighbours, and not past the end.
-priv fn curve_room(c: controls.ValueCurve, i: u64) -> (u64, u64) {
+// Where the point at `i`, which is in the view, may go: not past its neighbours and not out of what is
+// shown, where it would lose its handle in the middle of a drag.
+priv fn curve_room(c: controls.ValueCurve, axis: CurveAxis, i: u64) -> (u64, u64) {
     let low = if i == 0 { 0 } else { c.points[i - 1].at }
     let high = if i + 1 < c.points.len() { c.points[i + 1].at } else { c.length }
-    (low, std.num.max(std.num.min(high, c.length), low))
+    let first = std.num.max(low, axis.from)
+    (first, std.num.max(std.num.min(std.num.min(high, c.length), axis.to), first))
+}
+
+// The time of a press at `x`, on the grid, and never outside of what is shown.
+priv fn curve_place(axis: CurveAxis, x: f32, step: u64) -> u64 {
+    curve_within(curve_snap(axis.at(x), step), axis.from, std.num.min(axis.to, axis.length))
+}
+
+// The points of `inside` the line goes through: all of them, or where a canvas cannot take that many,
+// the lowest and the highest of each of some equal stretches of time, so that no peak gets lost.
+priv fn curve_kept(c: controls.ValueCurve, inside: Vec<u64>, from: u64, to: u64) -> Vec<u64> {
+    if inside.len() < CURVE_MAX_STROKES { return inside.clone() }
+    let stretches = (CURVE_MAX_STROKES - 2) / 2
+    let long = std.num.max((to - from) / stretches + 1, 1)
+    let out: Vec<u64> = []
+    let k: u64 = 0
+    while k < inside.len() {
+        let stretch = (c.points[inside[k]].at - from) / long
+        let low = inside[k]
+        let high = inside[k]
+        while k < inside.len() && (c.points[inside[k]].at - from) / long == stretch {
+            let i = inside[k]
+            if c.points[i].value < c.points[low].value { low = i }
+            if c.points[i].value > c.points[high].value { high = i }
+            k += 1
+        }
+        out.push(std.num.min(low, high))
+        if low != high { out.push(std.num.max(low, high)) }
+    }
+    out
 }
 
 /// The corners of the line as it is drawn in a field `wide` by `high` points that shows `from` to `to`:
 /// from the left end to the right one, through the points in between. With more points than a canvas
-/// takes strokes, only some of them.
+/// takes strokes, through the lowest and the highest of each short stretch.
 fn curve_line(c: controls.ValueCurve, from: u64, to: u64, wide: f32, high: f32) -> Vec<(f32, f32)> {
     let out: Vec<(f32, f32)> = []
     let end = std.num.min(to, c.length)
@@ -222,10 +264,7 @@ fn curve_line(c: controls.ValueCurve, from: u64, to: u64, wide: f32, high: f32) 
         if c.points[i].at >= from && c.points[i].at <= end { inside.push(i) }
     }
     out.push((0.0, a.y(c.value_at(from))))
-    let every = std.num.max((inside.len() + CURVE_MAX_STROKES - 2) / (CURVE_MAX_STROKES - 1), 1)
-    for k in 0..inside.len() {
-        if k % every == 0 { out.push((a.x(c.points[inside[k]].at), a.y(c.points[inside[k]].value))) }
-    }
+    for i in curve_kept(c, inside, from, end) { out.push((a.x(c.points[i].at), a.y(c.points[i].value))) }
     out.push((a.x(end), a.y(c.value_at(end))))
     out
 }
@@ -255,6 +294,9 @@ priv struct CurveStage {
 /// time and Up and Down change its value, ten times as far with Shift; Home and End give it the lowest and
 /// the highest value, Enter moves the cursor to it and Delete or Backspace removes it. Space is never
 /// taken, so that it stays with the app, for example to play.
+///
+/// A point is held inside the view while it is moved. When the last point of the list is removed, the part
+/// that had the keyboard is gone; an app that wants the keyboard to stay moves it itself.
 ///
 /// Handles are only drawn for points in the view, and only while there are at most 200 of them there.
 pub fn value_curve<Msg: std.Clone>(
@@ -372,13 +414,12 @@ priv fn curve_area<Msg: std.Clone>(
         v.describe_range(at.to_f32(), 0.0, axis.length.to_f32(), true, true)
         v.describe(0u8, said)
         v.on_drag(|e: ui.DragEvent| -> Option<Msg> {
-            if e.kind is .End { .Some(send(.Point { at: curve_snap(axis.at(e.x - e.rect.x), step) })) } else { .None }
+            if e.kind is .End { .Some(send(.Point { at: curve_place(axis, e.x - e.rect.x, step) })) } else { .None }
         })
         if can_edit {
             v.on_input(|move e: ui.InputEvent| -> ui.Reply<Msg> {
                 if e.kind is .Down { button, clicks } && button is .Left && clicks == 2 {
-                    let place = std.num.min(curve_snap(axis.at(e.x), step), axis.length)
-                    return .Send(send(.Add { at: place, value: axis.value(e.y) }))
+                    return .Send(send(.Add { at: curve_place(axis, e.x, step), value: axis.value(e.y) }))
                 }
                 .Pass
             })
@@ -458,7 +499,7 @@ priv fn curve_points<Msg: std.Clone>(
         let x = axis.x(time)
         let y = axis.y(value)
         if c.can_edit {
-            let (first, last) = curve_room(c, i)
+            let (first, last) = curve_room(c, axis, i)
             let style = curve_reach_style(stage, CURVE_ZONE / 2.0, ui.Color.from_rgb(stage.over, CURVE_HOVER))
             let name = "${words.point} ${i + 1}"
             let said = if c.points[i].text.is_empty() { "$time, ${curve_number(value)}" } else { c.points[i].text.clone() }
