@@ -165,20 +165,56 @@ test "the empty part of a bar with tabs drags, a tab and the button do not" {
     assert s.got == ["drag", "drag", "drag", "drag"]
 }
 
+priv fn arrow(name: str) -> ui.Id { tabbed_root().child("bar").child("row").child("middle").child("tabs").child(name).child("action") }
+
+priv fn eight() -> Vec<str> { ["One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight"] }
+
 test "tabs that no longer fit keep the chosen one, and arrows reach the others" {
-    let s = Tabbed { names: ["One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight"], width: 520.0 }
+    let s = Tabbed { names: eight(), width: 520.0 }
     let c = open_tabbed(mut s)
     assert c.w.rect_of(tab_at(0)) is .Some(_)
     assert c.w.rect_of(tab_at(7)) is .None
-    let tabs = tabbed_root().child("bar").child("row").child("middle").child("tabs")
-    assert c.w.rect_of(tabs.child("earlier").child("action")) is .None
+    assert c.w.a11y.speak(arrow("earlier")).contains("No more tabs")
+    let place = c.rect(arrow("later"))
     for _i in 0..8u64 {
-        let later = tabs.child("later").child("action")
-        if c.w.rect_of(later) is .Some(_) { c.press(mut s, later) }
+        if s.chosen < 7 { c.press(mut s, arrow("later")) }
+        assert c.w.rect_of(tab_at(s.chosen)) is .Some(_)
+        assert c.rect(arrow("later")).x == place.x
     }
     assert c.w.rect_of(tab_at(7)) is .Some(_)
-    assert c.w.rect_of(tab_at(s.chosen)) is .Some(_)
-    assert c.w.rect_of(tabs.child("earlier").child("action")) is .Some(_)
+    assert c.w.a11y.speak(arrow("later")).contains("No more tabs")
+    assert !c.w.a11y.speak(arrow("earlier")).contains("No more tabs")
+}
+
+test "an arrow keeps the keyboard focus at the end of the tabs" {
+    let s = Tabbed { names: eight(), width: 520.0 }
+    let c = open_tabbed(mut s)
+    for (name, last) in [("later", 7u64), ("earlier", 0u64)] {
+        for _i in 0..20u64 {
+            if c.w.focused() != arrow(name) { c.send(mut s, .Key { key: .Tab }) }
+        }
+        assert c.w.focused() == arrow(name)
+        for _i in 0..8u64 {
+            c.send(mut s, .Key { key: .Enter })
+            assert c.w.focused() == arrow(name)
+        }
+        assert c.w.rect_of(tab_at(last)) is .Some(_)
+    }
+}
+
+test "choosing a tab that is seen moves no tab" {
+    for first in 0..8u64 {
+        let s = Tabbed { names: eight(), width: 520.0, chosen: first }
+        let c = open_tabbed(mut s)
+        for at in 0..8u64 {
+            if c.w.rect_of(tab_at(at)) is .None { continue }
+            let before = c.rect(tab_at(at))
+            c.press(mut s, tab_at(at))
+            assert c.rect(tab_at(at)).x == before.x
+            c.press_at(mut s, before.x + before.w / 2.0, before.y + before.h / 2.0)
+            assert s.chosen == at
+        }
+    }
 }
 
 test "tabs shrink before they are hidden" {

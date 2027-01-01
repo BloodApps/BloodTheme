@@ -243,7 +243,7 @@ controls.window_tab_bar(mut v, "bar", bar, tabs, controls.WindowWords {}, contro
 | `controls.window_tab` | one tab alone |
 | `controls.window_tab_id`, `controls.window_tab_add_id` | the `ui` ids of a tab and of the button |
 
-Long names shrink and are cut, and a value that would leave no room for the name is not shown. When the tabs cannot all be 72 points wide, only those around the chosen one are shown, and an arrow on each side with more chooses the next hidden tab.
+Long names shrink and are cut, and a value that would leave no room for the name is not shown. When the tabs cannot all be 72 points wide, they are split into pages: the page with the chosen tab is shown between two arrows that choose into the next one. A `title` is only drawn while the part between the buttons is at least 480 points wide.
 
 To take the system's frame away, call `sh.frame(.Own)` on the `ui.Window` after opening it. Then answer `.Drag` with `sh.frame(.Move)`, `.Minimize` with `sh.frame(.Minimize)`, `.Maximize` with `sh.frame(.ToggleMaximize)`, close your window on `.Close`, and set `maximized` from `sh.frame(.IsMaximized)`. The outer 6 points of the window then resize it.
 

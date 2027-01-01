@@ -41,7 +41,9 @@ pub struct WindowBar {
     pub maximized: bool = false,
     /// The window is the one in front. Behind another, the signs are paler.
     pub active: bool = true,
-    /// The app name at the start, for when the left side area is hidden.
+    /// The app name at the start, for when the left side area is hidden. It is only drawn while the
+    /// part between the buttons is wide enough: a narrow bar leaves it out, and a bar with tabs needs
+    /// at least 480 points there.
     pub title: str = "",
     /// `WINDOW_TAB_BAR_HEIGHT` high instead of `WINDOW_BAR_HEIGHT`, for the bar of another column next
     /// to a bar with tabs. A bar with tabs is always that high.
@@ -151,7 +153,7 @@ pub fn window_bar<Msg>(
 }
 
 // How wide the part between the buttons is.
-fn window_bar_middle(bar: controls.WindowBar, look: controls.Look, width: f32) -> f32 {
+priv fn window_bar_middle(bar: controls.WindowBar, look: controls.Look, width: f32) -> f32 {
     let toggles: f32 = (if bar.left is .Some(_) { WINDOW_TOGGLE_WIDTH } else { 0.0 }) + (if bar.right is .Some(_) { WINDOW_TOGGLE_WIDTH } else { 0.0 })
     let buttons: f32 = if bar.buttons { WINDOW_BUTTON_WIDTH * 3.0 } else { 0.0 }
     let system: f32 = if bar.system { WINDOW_SYSTEM_BUTTONS_WIDTH } else { 0.0 }
@@ -159,7 +161,7 @@ fn window_bar_middle(bar: controls.WindowBar, look: controls.Look, width: f32) -
 }
 
 // What stands before the middle: the room of the system's buttons and the button of the left side.
-fn window_bar_start<Msg>(
+priv fn window_bar_start<Msg>(
     mut v: ui.View<Msg>,
     bar: controls.WindowBar,
     words: controls.WindowWords,
@@ -179,7 +181,7 @@ fn window_bar_start<Msg>(
 }
 
 // What stands after the middle: the button of the right side and the window buttons.
-fn window_bar_end<Msg>(
+priv fn window_bar_end<Msg>(
     mut v: ui.View<Msg>,
     bar: controls.WindowBar,
     words: controls.WindowWords,
@@ -200,7 +202,7 @@ fn window_bar_end<Msg>(
 }
 
 // The line below a bar.
-fn window_bar_edge<Msg>(mut v: ui.View<Msg>, look: controls.Look, width: f32) {
+priv fn window_bar_edge<Msg>(mut v: ui.View<Msg>, look: controls.Look, width: f32) {
     let edge = v.style(ui.Style { bg: .Some(ink(look.p.line)) })
     v.col("edge", ui.Box { w: .Fixed(width), h: .Fixed(look.d.line_width.to_f32()), style: edge }) { mut v => v.decorative() }
 }

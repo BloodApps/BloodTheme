@@ -62,6 +62,10 @@ function language(lang) {
     element.dataset.enPlaceholder ??= element.placeholder;
     element.placeholder = lang === "de" ? element.dataset.dePlaceholder : element.dataset.enPlaceholder;
   }
+  for (const element of document.querySelectorAll("[data-de-label]")) {
+    element.dataset.enLabel ??= element.getAttribute("aria-label");
+    element.setAttribute("aria-label", lang === "de" ? element.dataset.deLabel : element.dataset.enLabel);
+  }
   const play = document.getElementById("play");
   const playing = play.getAttribute("aria-label") === play.dataset.pause;
   play.dataset.play = lang === "de" ? "Abspielen" : "Play";
