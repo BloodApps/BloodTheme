@@ -1,10 +1,11 @@
 /// Changes that an assistant proposes to a table: each changed row can be left out, then the rest is
-/// applied or all of it dropped.
+/// applied or all of it dropped. A row shows its item, its group as a pill and its value: removed
+/// values are struck through on a red tint, added ones stand on a green tint.
 ///
 /// It only draws and says what the user wants. The app keeps which rows are left out.
 ///
 /// ```blood
-/// let rows = [controls.DiffRow { text: "Night Shift", detail: "Draft → Done", mark: .Changed }]
+/// let rows = [controls.DiffRow { text: "Night Shift", group: "Song", detail: "Draft → Done", mark: .Changed }]
 /// controls.diff_table(mut v, "clean", "Proposed tidy-up", rows, controls.DiffWords {}, look, width) { move action => .Diff { action } }
 /// ```
 // Behaviour and design after the component of the same name in Beautiful UI
@@ -16,6 +17,11 @@ namespace controls
 pub struct DiffRow {
     pub text: str,
     pub detail: str = "",
+    /// A category, shown as a pill with a dot in a column of its own. The column only appears
+    /// if a row has one.
+    pub group: str = "",
+    /// The colour of that pill.
+    pub group_tone: controls.Tone = .Neutral,
     pub mark: controls.TableMark = .Same,
     /// The user does not want this change.
     pub left_out: bool = false,
@@ -32,19 +38,85 @@ pub enum DiffAction {
 
 /// The words, for an app in another language.
 pub struct DiffWords {
+    /// The heads of the three columns. With all of them empty there is no head line.
+    pub name: str = ""
+    pub group: str = ""
+    pub detail: str = ""
+    /// Said at the title, while rows can be left out.
+    pub hint: str = "Click changed rows to toggle"
     pub apply: str = "Apply"
     pub discard: str = "Discard"
+    /// The word behind the number in the apply button, for one and for more.
+    pub change: str = "change"
+    pub changes: str = "changes"
+    /// Said behind the number once the changes are applied.
+    pub applied: str = "applied"
     pub added: str = "added"
     pub removed: str = "removed"
     pub changed: str = "changed"
 }
 
 /// The `ui` id of the row `row`.
-pub fn diff_row_id(scope: ui.Id, key: str, row: u64) -> ui.Id { scope.child(key).child("row$row").child("action") }
+pub fn diff_row_id(scope: ui.Id, key: str, row: u64) -> ui.Id { scope.child(key).child("table").child("row$row").child("action") }
 /// The `ui` id of a button of the card `key`: "apply" or "discard".
 pub fn diff_button_id(scope: ui.Id, key: str, name: str) -> ui.Id { scope.child(key).child("buttons").child(name).child("action") }
 
-/// The card, `width` points wide.
+priv const DIFF_TICK: f32 = 18.0
+priv const DIFF_PAD: f32 = 6.0
+
+/// How the box of a row or a record is filled.
+@derive(Copy, Eq, Show)
+enum TickState { Off, On, Mixed }
+
+// A box 18 points wide: empty with an edge, or filled with `fill` and a check or a dash in `mark`.
+fn tick_box<Msg>(mut v: ui.View<Msg>, key: str, state: controls.TickState, fill: u32, mark: u32, look: controls.Look) {
+    let p = look.p
+    let style = v.style(ui.Style {
+        bg: .Some(ink(if state == .Off { p.raised } else { fill }))
+        border: .Some(ink(if state == .Off { p.quiet } else { fill }))
+        border_w: look.d.line_width.to_f32()
+        radius: std.f32.min(look.d.corners.small.to_f32(), 5.0)
+    })
+    v.stack(key, ui.Box { w: .Fixed(DIFF_TICK), h: .Fixed(DIFF_TICK), style }) { mut v =>
+        v.decorative()
+        v.canvas("mark", ui.Size { w: DIFF_TICK, h: DIFF_TICK }) { mut c, _t =>
+            let pen = ui.canvas.StrokeStyle { width: 2.0, ink: ink(mark) }
+            if state == .On { flat_strokes(mut c, [(5.0, 9.0), (8.0, 12.0), (13.0, 6.0)], pen) }
+            if state == .Mixed { flat_strokes(mut c, [(5.0, 9.0), (13.0, 9.0)], pen) }
+        }
+    }
+}
+
+// A line 1 point high between two rows.
+fn row_rule<Msg>(mut v: ui.View<Msg>, key: str, width: f32, look: controls.Look) {
+    let style = v.style(ui.Style { bg: .Some(ink(look.p.line)) })
+    v.rect(key, ui.Box { w: .Fixed(width), h: .Fixed(1.0), style })
+}
+
+// One cell of text, struck through if `struck`.
+priv fn diff_cell<Msg>(mut v: ui.View<Msg>, key: str, text: str, f: ui.Font, colour: u32, struck: bool, width: f32, high: f32) {
+    let room = std.f32.max(width - DIFF_PAD * 2.0, 1.0)
+    v.row(key, ui.Box { w: .Fixed(width), h: .Fixed(high), align: .Center, pad: ui.Insets { left: DIFF_PAD, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+        let wide = std.f32.min(std.f32.ceil(v.measure_text(text, f)) + 1.0, room)
+        v.stack("text", ui.Box { w: .Fixed(wide), h: .Fixed(high) }) { mut v =>
+            v.row("line", ui.Box { w: .Fill, h: .Fill, align: .Center }) { mut v => write_cut(mut v, "text", text, f, colour, wide) }
+            if struck && !text.is_empty() {
+                v.col("strike", ui.Box { w: .Fill, h: .Fill, justify: .Center }) { mut v =>
+                    v.decorative()
+                    row_rule_in(mut v, "rule", wide, colour)
+                }
+            }
+        }
+    }
+}
+
+priv fn row_rule_in<Msg>(mut v: ui.View<Msg>, key: str, width: f32, colour: u32) {
+    let style = v.style(ui.Style { bg: .Some(ink(colour).with_alpha(0.7)) })
+    v.rect(key, ui.Box { w: .Fixed(width), h: .Fixed(1.0), style })
+}
+
+/// The card, `width` points wide. Once the app has done the changes it passes `applied`: the rows
+/// can then no longer be toggled and a pill replaces the buttons.
 pub fn diff_table<Msg>(
     mut v: ui.View<Msg>,
     key: str,
@@ -53,6 +125,7 @@ pub fn diff_table<Msg>(
     words: controls.DiffWords,
     look: controls.Look,
     width: f32,
+    applied: bool = false,
     send: |move controls.DiffAction| -> Msg,
 ) {
     let p = look.p
@@ -61,11 +134,14 @@ pub fn diff_table<Msg>(
     let high = look.d.control_height.to_f32()
     let head = font(look.strong, look.d.text_size.body, 1.3)
     let small = font(look.text, look.d.text_size.small, 1.3)
+    let strong = font(look.strong, look.d.text_size.small, 1.3)
     // What would be applied.
     let added: u64 = 0
     let removed: u64 = 0
     let changed: u64 = 0
+    let grouped = false
     for r in rows {
+        if !r.group.is_empty() { grouped = true }
         if r.left_out { continue }
         match r.mark {
             .Added => added += 1,
@@ -74,63 +150,126 @@ pub fn diff_table<Msg>(
             .Same => {}
         }
     }
-    let summary = "$added ${words.added} · $removed ${words.removed} · $changed ${words.changed}"
+    let total = added + removed + changed
+    let noun = if total == 1 { words.change.clone() } else { words.changes.clone() }
+    // The box stands at the end of the row, behind the three columns.
+    let cells = std.f32.max(inner - DIFF_TICK - DIFF_PAD * 2.0, 1.0)
+    let first = cells * if grouped { 0.34 } else { 0.45 }
+    let middle = if grouped { cells * 0.3 } else { 0.0 }
+    let last = cells - first - middle
     let style = card_style(mut v, look)
     v.col(key, ui.Box { w: .Fixed(width), h: .Hug, gap: look.d.space.xs.to_f32(), pad: ui.Insets.all(look.d.space.m.to_f32() + look.d.line_width.to_f32()), style }) { mut v =>
-        card_text(mut v, "title", title, head, p.text, inner)
-        v.describe_heading()
-        for i in 0..rows.len() {
-            let mark = rows[i].mark
-            let line = if rows[i].detail.is_empty() { rows[i].text.clone() } else { "${rows[i].text} · ${rows[i].detail}" }
-            // The sign in front says it too, not only the colour.
-            let (sign, colour, said): (str, u32, str) = match mark {
-                .Same => ("", p.quiet, ""),
-                .Added => ("+ ", p.ok, words.added.clone()),
-                .Removed => ("- ", p.bad, words.removed.clone()),
-                .Changed => ("~ ", p.accent_text, words.changed.clone()),
-            }
-            let shown = "$sign$line"
-            let room = std.f32.max(inner - high - gap * 2.0, 1.0)
-            let wide = std.f32.min(std.f32.ceil(v.measure_text(shown, small)) + 1.0, room)
-            if mark == .Same {
-                v.row("row$i", ui.Box { w: .Fixed(inner), h: .Fixed(high), gap, align: .Center, pad: ui.Insets { left: high + gap, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
-                    write_cut(mut v, "text", shown, small, p.quiet, wide)
+        let hint = if applied { "" } else { words.hint.clone() }
+        let title_wide = std.f32.ceil(v.measure_text(title, head)) + 1.0
+        let hint_wide = std.f32.ceil(v.measure_text(hint, small)) + 1.0
+        if !hint.is_empty() && title_wide + gap + hint_wide <= inner {
+            v.row("bar", ui.Box { w: .Fixed(inner), h: .Hug, gap, align: .Center }) { mut v =>
+                v.row("title", ui.Box { w: .Fill, h: .Hug }) { mut v =>
+                    write_cut(mut v, "text", title, head, p.text, title_wide)
+                    v.describe_heading()
                 }
-            } else {
-                let taken = !rows[i].left_out
+                write_cut(mut v, "hint", hint, small, p.quiet, hint_wide)
+            }
+        } else {
+            card_text(mut v, "title", title, head, p.text, inner)
+            v.describe_heading()
+            if !hint.is_empty() { card_text(mut v, "hint", hint, small, p.quiet, inner) }
+        }
+        row_rule(mut v, "under_bar", inner, look)
+        v.col("table", ui.Box { w: .Fixed(inner), h: .Hug }) { mut v =>
+            if !(words.name.is_empty() && words.group.is_empty() && words.detail.is_empty()) {
+                v.row("heads", ui.Box { w: .Fixed(inner), h: .Fixed(high) }) { mut v =>
+                    diff_cell(mut v, "name", words.name, strong, p.quiet, false, first, high)
+                    if grouped { diff_cell(mut v, "group", words.group, strong, p.quiet, false, middle, high) }
+                    diff_cell(mut v, "detail", words.detail, strong, p.quiet, false, last, high)
+                }
+                row_rule(mut v, "under_heads", inner, look)
+            }
+            for i in 0..rows.len() {
+                if i > 0 { row_rule(mut v, "rule$i", inner, look) }
+                let mark = rows[i].mark
+                let taken = mark != .Same && !rows[i].left_out
+                // The colour, the tint and the struck value say it; the screen reader hears it.
+                let (colour, said): (u32, str) = match mark {
+                    .Same => (p.text, ""),
+                    .Added => (p.ok, words.added.clone()),
+                    .Removed => (p.bad, words.removed.clone()),
+                    .Changed => (p.accent_text, words.changed.clone()),
+                }
+                let shade = if mark != .Same && rows[i].left_out { p.quiet } else if taken { colour } else { p.text }
+                let struck = taken && mark == .Removed
+                let line = "${rows[i].text} · ${rows[i].group} · ${rows[i].detail}".replace(" ·  · ", " · ")
+                let spoken = if mark == .Same { line } else { "$said: $line" }
+                let tint = if taken { mix(p.panel, colour, 0.1) } else { ui.Color.clear() }
                 v.stack("row$i", ui.Box { w: .Fixed(inner), h: .Fixed(high) }) { mut v =>
-                    let style = v.style(ui.Style {
-                        bg: .Some(ui.Color.clear())
-                        hover_bg: .Some(ink(p.raised))
-                        pressed_bg: .Some(ink(p.raised))
-                        border_w: look.d.line_width.to_f32()
-                        border: .Some(ui.Color.clear())
-                        pressed_border: .Some(ink(p.text))
-                        radius: std.f32.min(look.d.corners.small.to_f32(), high / 2.0)
-                        pad: ui.Insets.zero()
-                        focus_for: v.scope_id().child("action")
-                    })
-                    v.button_box("action", "", .Fill, .Fill, style, send(.Toggle { row: i }))
-                    v.describe_label("$said: $line")
-                    v.describe_switch(taken)
-                    v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, gap, pad: ui.Insets { left: gap, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
-                        v.decorative()
-                        v.col("box", ui.Box { w: .Fixed(high - gap), h: .Hug }) { mut v => flat_sign(mut v, "sign", if taken { .Ticked } else { .Unticked }, ink(if taken { p.accent_text } else { p.quiet })) }
-                        write_cut(mut v, "text", shown, small, if taken { colour } else { p.quiet }, wide)
+                    if mark != .Same && !applied {
+                        let style = v.style(ui.Style {
+                            bg: .Some(tint)
+                            hover_bg: .Some(if taken { mix(p.panel, colour, 0.18) } else { ink(p.raised) })
+                            pressed_bg: .Some(if taken { mix(p.panel, colour, 0.18) } else { ink(p.raised) })
+                            border_w: look.d.line_width.to_f32()
+                            border: .Some(ui.Color.clear())
+                            pressed_border: .Some(ink(p.text))
+                            radius: std.f32.min(look.d.corners.small.to_f32(), high / 2.0)
+                            pad: ui.Insets.zero()
+                            animate: !look.less_motion
+                            focus_for: v.scope_id().child("action")
+                        })
+                        v.button_box("action", "", .Fill, .Fill, style, send(.Toggle { row: i }))
+                        v.describe_label(spoken)
+                        v.describe_switch(taken)
+                    } else {
+                        let style = v.style(ui.Style { bg: .Some(tint), radius: std.f32.min(look.d.corners.small.to_f32(), high / 2.0) })
+                        v.col("tint", ui.Box { w: .Fill, h: .Fill, style }) { mut _v => }
+                    }
+                    v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center }) { mut v =>
+                        // The button already says the whole row.
+                        if mark != .Same && !applied { v.decorative() }
+                        diff_cell(mut v, "name", rows[i].text, strong, shade, false, first, high)
+                        if grouped {
+                            v.row("group", ui.Box { w: .Fixed(middle), h: .Fixed(high), align: .Center, pad: ui.Insets { left: DIFF_PAD, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+                                if !rows[i].group.is_empty() {
+                                    status_pill(mut v, "pill", rows[i].group.clone(), rows[i].group_tone, true, look, std.f32.max(middle - DIFF_PAD, 1.0))
+                                }
+                            }
+                        }
+                        diff_cell(mut v, "detail", rows[i].detail, small, shade, struck, last, high)
+                        if mark != .Same {
+                            v.row("tick", ui.Box { w: .Fixed(DIFF_TICK + DIFF_PAD * 2.0), h: .Fixed(high), align: .Center, justify: .Center }) { mut v =>
+                                tick_box(mut v, "box", if taken { .On } else { .Off }, colour, p.bg, look)
+                            }
+                        }
                     }
                 }
             }
         }
-        card_text(mut v, "summary", summary, small, p.quiet, inner)
-        if card_fits(mut v, [words.discard.clone(), words.apply.clone()], look, inner) {
-            v.row("buttons", ui.Box { w: .Fixed(inner), gap, justify: .End }) { mut v =>
-                card_button(mut v, "discard", words.discard, look, false, inner, send(.Discard))
-                card_button(mut v, "apply", words.apply, look, true, inner, send(.Apply))
-            }
+        row_rule(mut v, "under_table", inner, look)
+        if applied {
+            status_pill(mut v, "applied", "$total $noun ${words.applied}", .Ok, true, look, inner)
         } else {
-            v.col("buttons", ui.Box { w: .Fixed(inner), gap }) { mut v =>
-                card_button(mut v, "apply", words.apply, look, true, inner, send(.Apply))
-                card_button(mut v, "discard", words.discard, look, false, inner, send(.Discard))
+            let summary = "$added ${words.added} · $removed ${words.removed} · $changed ${words.changed}"
+            let apply = "${words.apply} $total $noun"
+            let buttons = card_button_wide(mut v, words.discard, look) + card_button_wide(mut v, apply, look) + gap
+            let summary_wide = std.f32.ceil(v.measure_text(summary, small)) + 1.0
+            if summary_wide + gap + buttons <= inner {
+                v.row("buttons", ui.Box { w: .Fixed(inner), h: .Hug, gap, align: .Center }) { mut v =>
+                    v.row("summary", ui.Box { w: .Fill, h: .Hug }) { mut v => write_cut(mut v, "text", summary, small, p.quiet, summary_wide) }
+                    card_button_as(mut v, "discard", words.discard, look, .Secondary, .Regular, true, inner, send(.Discard))
+                    card_button_as(mut v, "apply", apply, look, .Accent, .Regular, total > 0, inner, send(.Apply))
+                }
+            } else {
+                card_text(mut v, "summary", summary, small, p.quiet, inner)
+                if buttons <= inner {
+                    v.row("buttons", ui.Box { w: .Fixed(inner), gap, justify: .End }) { mut v =>
+                        card_button_as(mut v, "discard", words.discard, look, .Secondary, .Regular, true, inner, send(.Discard))
+                        card_button_as(mut v, "apply", apply, look, .Accent, .Regular, total > 0, inner, send(.Apply))
+                    }
+                } else {
+                    v.col("buttons", ui.Box { w: .Fixed(inner), gap }) { mut v =>
+                        card_button_as(mut v, "apply", apply, look, .Accent, .Regular, total > 0, inner, send(.Apply))
+                        card_button_as(mut v, "discard", words.discard, look, .Secondary, .Regular, true, inner, send(.Discard))
+                    }
+                }
             }
         }
     }
