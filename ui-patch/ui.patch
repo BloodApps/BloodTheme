@@ -47,7 +47,7 @@ index ed6c338..71ce378 100644
  int32_t  blood_ui_launch_prev_pid(uint64_t host) { (void)host; return 0; }
  uint64_t blood_ui_reload_shaders(uint64_t host, const uint8_t *msl_src, uint64_t msl_len) {
 diff --git a/linux/shell_linux.h b/linux/shell_linux.h
-index a200655..a9f47cb 100644
+index a200655..63a47cd 100644
 --- a/linux/shell_linux.h
 +++ b/linux/shell_linux.h
 @@ -178,6 +178,10 @@ typedef struct LinuxShell {
@@ -61,7 +61,7 @@ index a200655..a9f47cb 100644
      UiImeBuf                          ti_preedit_pend;
      int32_t                           ti_preedit_pend_begin;
      int32_t                           ti_preedit_pend_end;
-@@ -195,6 +199,14 @@ typedef struct LinuxShell {
+@@ -195,6 +199,15 @@ typedef struct LinuxShell {
      bool                  pending_exact;      // maximized (xdg-shell requires exact geometry)
      bool                  acked_exact;        // maximized or opposite-anchored layer axis
      double                ptr_x, ptr_y;
@@ -73,10 +73,20 @@ index a200655..a9f47cb 100644
 +    uint64_t              move_ms;                // of the last move request, for a double click
 +    double                move_x, move_y;         // and where it was
 +    uint8_t               frame_swallow;          // buttons whose release belongs to a resize
++    uint32_t              frame_hover;            // the edges whose resize cursor shows, or 0
      bool                  axis_fine;
      int32_t               axis_discrete_y;
  
-@@ -367,11 +379,40 @@ UI_LINUX_INTERNAL uint64_t wayland_set_cursor(LinuxShell *s, uint32_t kind);
+@@ -258,6 +271,8 @@ typedef struct LinuxShell {
+     xcb_font_t        x11_cursor_font;
+     bool              x11_cursor_font_failed;
+     xcb_cursor_t      x11_cursors[UI_CURSOR_RESIZE_NS + 1u];
++    // One for each edge and corner of an own frame, by its FRAME_* bits.
++    xcb_cursor_t      x11_frame_cursors[11];
+     xcb_atom_t        wm_state;
+     xcb_atom_t        net_sticky;
+     uint64_t          x11_withdraw_deadline_ns;
+@@ -367,11 +382,47 @@ UI_LINUX_INTERNAL uint64_t wayland_set_cursor(LinuxShell *s, uint32_t kind);
  UI_LINUX_INTERNAL uint64_t fill_wayland_display(const LinuxShell *s, UiDisplayMetrics *out);
  #if UI_LINUX_HAS_TEXT_INPUT
  UI_LINUX_INTERNAL uint64_t wayland_sync_ime_cursor(LinuxShell *s, UiImeCursor next);
@@ -89,12 +99,19 @@ index a200655..a9f47cb 100644
 +// BloodTheme: the operations of blood_ui_window_frame.
 +enum { FRAME_OWN = 0, FRAME_MOVE = 1, FRAME_MINIMIZE = 2, FRAME_TOGGLE_MAXIMIZE = 3, FRAME_IS_MAXIMIZED = 4 };
 +#define FRAME_EDGE_PT 6.0
++// A corner reaches further along both edges, so that it is not a target of a few points only.
++#define FRAME_CORNER_PT 16.0
 +enum { FRAME_TOP = 1, FRAME_BOTTOM = 2, FRAME_LEFT = 4, FRAME_RIGHT = 8 };
 +// The edges within reach of the point, as xdg_toplevel counts them.
 +static inline uint32_t frame_edges(double x, double y, double w, double h) {
 +    uint32_t e = 0u;
 +    if (y < FRAME_EDGE_PT) e |= FRAME_TOP; else if (y >= h - FRAME_EDGE_PT) e |= FRAME_BOTTOM;
 +    if (x < FRAME_EDGE_PT) e |= FRAME_LEFT; else if (x >= w - FRAME_EDGE_PT) e |= FRAME_RIGHT;
++    if ((e & (FRAME_TOP | FRAME_BOTTOM)) && !(e & (FRAME_LEFT | FRAME_RIGHT))) {
++        if (x < FRAME_CORNER_PT) e |= FRAME_LEFT; else if (x >= w - FRAME_CORNER_PT) e |= FRAME_RIGHT;
++    } else if ((e & (FRAME_LEFT | FRAME_RIGHT)) && !(e & (FRAME_TOP | FRAME_BOTTOM))) {
++        if (y < FRAME_CORNER_PT) e |= FRAME_TOP; else if (y >= h - FRAME_CORNER_PT) e |= FRAME_BOTTOM;
++    }
 +    return e;
 +}
 +// Two move requests close in time and place are a double click on the bar.
@@ -361,10 +378,71 @@ index 0044fe7..414deab 100644
      }
  }
 diff --git a/linux/wayland_linux.c b/linux/wayland_linux.c
-index 64debaa..d785556 100644
+index 64debaa..7c0e1f8 100644
 --- a/linux/wayland_linux.c
 +++ b/linux/wayland_linux.c
-@@ -890,6 +890,18 @@ static void ptr_button(void *d, struct wl_pointer *p, uint32_t ser, uint32_t t,
+@@ -827,7 +827,18 @@ static bool apply_cursor(LinuxShell *s, uint32_t kind) {
+         s->cur_dev = wp_cursor_shape_manager_v1_get_pointer(s->cur_mgr, s->wl_ptr);
+         if (!s->cur_dev) return false;
+     }
+-    wp_cursor_shape_device_v1_set_shape(s->cur_dev, s->ptr_serial, shapes[kind]);
++    // Over an edge of its own frame the window shows what a drag there would do.
++    static const uint32_t edges[] = {
++        [FRAME_TOP]                  = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_N_RESIZE,
++        [FRAME_BOTTOM]               = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_S_RESIZE,
++        [FRAME_LEFT]                 = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_W_RESIZE,
++        [FRAME_RIGHT]                = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_E_RESIZE,
++        [FRAME_TOP | FRAME_LEFT]     = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NW_RESIZE,
++        [FRAME_TOP | FRAME_RIGHT]    = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NE_RESIZE,
++        [FRAME_BOTTOM | FRAME_LEFT]  = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_SW_RESIZE,
++        [FRAME_BOTTOM | FRAME_RIGHT] = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_SE_RESIZE,
++    };
++    wp_cursor_shape_device_v1_set_shape(s->cur_dev, s->ptr_serial, s->frame_hover ? edges[s->frame_hover] : shapes[kind]);
+     if (wl_display_flush(s->wl_dpy) < 0 && errno != EAGAIN) { shell_die(s); return false; }
+     return true;
+ }
+@@ -838,6 +849,16 @@ UI_LINUX_INTERNAL uint64_t wayland_set_cursor(LinuxShell *s, uint32_t kind) {
+     return 1uLL;
+ }
+ 
++// Shows or takes back the resize cursor for where the pointer is. A held button keeps what shows.
++static void frame_pointer(LinuxShell *s) {
++    if (s->ptr_buttons) return;
++    uint32_t edges = s->ptr_inside && s->own_frame && !s->maximized && !s->fullscreen
++        ? frame_edges(s->ptr_x, s->ptr_y, s->w_pt, s->h_pt) : 0u;
++    if (edges == s->frame_hover) return;
++    s->frame_hover = edges;
++    (void)apply_cursor(s, s->cur_kind);
++}
++
+ static void ptr_enter(void *d, struct wl_pointer *p, uint32_t ser, struct wl_surface *sf, wl_fixed_t x, wl_fixed_t y) {
+     (void)p;
+     LinuxShell *s = d;
+@@ -848,6 +869,7 @@ static void ptr_enter(void *d, struct wl_pointer *p, uint32_t ser, struct wl_sur
+     double us = (double)ui_scale_of(s);
+     s->ptr_x = wl_fixed_to_double(x) / us;
+     s->ptr_y = wl_fixed_to_double(y) / us;
++    frame_pointer(s);
+     // Report the entry point so hover and a wheel before motion hit what is under the pointer.
+     push_point(s, EV_MOVE, xkb_mods(s->xkb_st), s->ptr_x, s->ptr_y);
+ }
+@@ -856,6 +878,7 @@ static void ptr_enter(void *d, struct wl_pointer *p, uint32_t ser, struct wl_sur
+ static void pointer_left(LinuxShell *s) {
+     bool dragging = s->ptr_buttons != 0u;
+     s->ptr_inside = false;
++    s->frame_hover = 0u;
+     s->ptr_buttons = 0u;
+     if (!dragging) push_point(s, EV_MOVE, xkb_mods(s->xkb_st), -1.0, -1.0);
+ }
+@@ -871,6 +894,7 @@ static void ptr_motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t x,
+     double us = (double)ui_scale_of(s);
+     s->ptr_x = wl_fixed_to_double(x) / us;
+     s->ptr_y = wl_fixed_to_double(y) / us;
++    frame_pointer(s);
+     push_point(s, EV_MOVE, xkb_mods(s->xkb_st), s->ptr_x, s->ptr_y);
+ }
+ static inline bool wayland_button_code(uint32_t button, uint32_t *out) {
+@@ -890,6 +914,18 @@ static void ptr_button(void *d, struct wl_pointer *p, uint32_t ser, uint32_t t,
      if (wayland_button_code(button, &btn)) {
          bool pressed = state == WL_POINTER_BUTTON_STATE_PRESSED;
          uint8_t bit = (uint8_t)(1u << btn);
@@ -383,7 +461,7 @@ index 64debaa..d785556 100644
          if (pressed) s->ptr_buttons |= bit; else s->ptr_buttons &= (uint8_t)~bit;
          push_point(s, pressed ? EV_DOWN : EV_UP, xkb_mods(s->xkb_st) | (btn << UI_BUTTON_SHIFT), s->ptr_x, s->ptr_y);
      }
-@@ -1220,12 +1232,18 @@ static void surf_configure(void *d, struct xdg_surface *xs, uint32_t ser) {
+@@ -1220,12 +1256,18 @@ static void surf_configure(void *d, struct xdg_surface *xs, uint32_t ser) {
      xdg_surface_ack_configure(xs, ser);
      // Only a change is news: a configure sent before a fullscreen request repeats the old state.
      if (s->acked_full != s->pending_full) s->fullscreen = s->acked_full = s->pending_full;
@@ -402,7 +480,7 @@ index 64debaa..d785556 100644
  }
  static const struct xdg_surface_listener surf_l = { .configure = surf_configure };
  
-@@ -1250,13 +1268,23 @@ static bool ti_copy_str(UiImeBuf *dst, const char *src) {
+@@ -1250,13 +1292,23 @@ static bool ti_copy_str(UiImeBuf *dst, const char *src) {
      return ui_ime_buf_set(dst, (const uint8_t *)src, strlen(src));
  }
  
@@ -427,7 +505,7 @@ index 64debaa..d785556 100644
      ui_linux_ti_clear_pending_locked(s);
      bool had = s->ime_preedit.len > 0u;
      ui_ime_buf_clear(&s->ime_preedit);
-@@ -1618,7 +1646,7 @@ static bool create_toplevel(LinuxShell *s, const char *app_id) {
+@@ -1618,7 +1670,7 @@ static bool create_toplevel(LinuxShell *s, const char *app_id) {
          s->deco = zxdg_decoration_manager_v1_get_toplevel_decoration(s->deco_mgr, s->xdg_top);
          if (s->deco) {
              zxdg_toplevel_decoration_v1_add_listener(s->deco, &deco_l, s);
@@ -436,7 +514,7 @@ index 64debaa..d785556 100644
                  ? ZXDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE
                  : ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE;
              zxdg_toplevel_decoration_v1_set_mode(s->deco, mode);
-@@ -1996,11 +2024,14 @@ UI_LINUX_INTERNAL uint64_t fill_wayland_display(const LinuxShell *s, UiDisplayMe
+@@ -1996,11 +2048,14 @@ UI_LINUX_INTERNAL uint64_t fill_wayland_display(const LinuxShell *s, UiDisplayMe
  }
  
  #if UI_LINUX_HAS_TEXT_INPUT
@@ -454,7 +532,7 @@ index 64debaa..d785556 100644
          float cx = isfinite(next.x) ? fminf(fmaxf(next.x * ui_sc, -1000000.0f), 1000000.0f) : 0.0f;
          float cy = isfinite(next.y) ? fminf(fmaxf(next.y * ui_sc, -1000000.0f), 1000000.0f) : 0.0f;
          float cw_in = (isfinite(next.w) && next.w > 0.0f) ? next.w : 1.0f;
-@@ -2013,9 +2044,17 @@ UI_LINUX_INTERNAL uint64_t wayland_sync_ime_cursor(LinuxShell *s, UiImeCursor ne
+@@ -2013,9 +2068,17 @@ UI_LINUX_INTERNAL uint64_t wayland_sync_ime_cursor(LinuxShell *s, UiImeCursor ne
          );
      } else {
          zwp_text_input_v3_disable(s->ti);
@@ -472,7 +550,7 @@ index 64debaa..d785556 100644
      return 1u;
  }
  #endif
-@@ -2201,3 +2240,31 @@ UI_LINUX_INTERNAL uint64_t wayland_clipboard_read(LinuxShell *s, uint8_t *out, u
+@@ -2201,3 +2264,31 @@ UI_LINUX_INTERNAL uint64_t wayland_clipboard_read(LinuxShell *s, uint8_t *out, u
  #else
  typedef int ui_linux_wayland_stub_t;
  #endif
@@ -615,7 +693,7 @@ index 4c58f3c..9efac65 100644
      if (cacheable) {
          ui_measure_width_store(
 diff --git a/linux/x11_linux.c b/linux/x11_linux.c
-index b9a8c25..76a07f5 100644
+index b9a8c25..be31582 100644
 --- a/linux/x11_linux.c
 +++ b/linux/x11_linux.c
 @@ -10,6 +10,8 @@ UI_LINUX_DEP_LIB("xcb-randr");
@@ -635,7 +713,7 @@ index b9a8c25..76a07f5 100644
      if (ui_shell_core_is_visible(&s->core)) {
          xcb_void_cookie_t mc = xcb_map_window(s->xcb, s->xwin);
          s->x11_map_seq = (uint32_t)mc.sequence;
-@@ -1526,6 +1529,101 @@ static void x11_emit_mods(LinuxShell *s, uint32_t mods) {
+@@ -1526,6 +1529,102 @@ static void x11_emit_mods(LinuxShell *s, uint32_t mods) {
      ui_linux_push(s, (HostEvent){ .kind = EV_MODS, .mods = mods, .t_ns = mono_ns() });
  }
  
@@ -653,6 +731,7 @@ index b9a8c25..76a07f5 100644
 +                   XCB_EVENT_MASK_SUBSTRUCTURE_REDIRECT | XCB_EVENT_MASK_SUBSTRUCTURE_NOTIFY, (const char *)&cm);
 +}
 +
++static void x11_frame_hover(LinuxShell *s, uint32_t edges);
 +static bool x11_maximized(LinuxShell *s) {
 +    xcb_atom_t vert = intern(s->xcb, "_NET_WM_STATE_MAXIMIZED_VERT");
 +    xcb_get_property_reply_t *r = xcb_get_property_reply(s->xcb,
@@ -737,7 +816,7 @@ index b9a8c25..76a07f5 100644
  static inline bool x11_button_code(uint8_t detail, uint32_t *out) {
      switch (detail) {
          case 1u: *out = UI_BUTTON_LEFT; return true;
-@@ -1535,12 +1633,21 @@ static inline bool x11_button_code(uint8_t detail, uint32_t *out) {
+@@ -1535,12 +1634,21 @@ static inline bool x11_button_code(uint8_t detail, uint32_t *out) {
      }
  }
  
@@ -760,7 +839,28 @@ index b9a8c25..76a07f5 100644
          uint8_t type = ev->response_type & 0x7Fu;
          bool synthetic = (ev->response_type & 0x80u) != 0u;
          if (type == XCB_CLIENT_MESSAGE) {
-@@ -1627,6 +1734,23 @@ UI_LINUX_INTERNAL void pump_x11(LinuxShell *s) {
+@@ -1606,6 +1714,12 @@ UI_LINUX_INTERNAL void pump_x11(LinuxShell *s) {
+         } else if (type == XCB_MOTION_NOTIFY) {
+             if (!s->ignores_mouse) {
+                 const xcb_motion_notify_event_t *mn = (const xcb_motion_notify_event_t *)ev;
++                // A held button keeps what shows.
++                if (s->own_frame && !(mn->state & (XCB_BUTTON_MASK_1 | XCB_BUTTON_MASK_2 | XCB_BUTTON_MASK_3))) {
++                    uint32_t edges = frame_edges(mn->event_x / effective_scale(s), mn->event_y / effective_scale(s), s->w_pt, s->h_pt);
++                    // Asking for the maximized state takes a round trip, so only at an edge.
++                    x11_frame_hover(s, edges && !s->fullscreen && !x11_maximized(s) ? edges : 0u);
++                }
+                 push_point(s, EV_MOVE, x11_pointer_mods(s, mn->state),
+                            mn->event_x / effective_scale(s), mn->event_y / effective_scale(s));
+             }
+@@ -1614,6 +1728,7 @@ UI_LINUX_INTERNAL void pump_x11(LinuxShell *s) {
+                 const xcb_leave_notify_event_t *ln = (const xcb_leave_notify_event_t *)ev;
+                 // Keep drags on button 1 intact; X11 sends UNGRAB if release lands outside.
+                 // Skip GRAB (e.g. click-to-focus replay) and child-window (INFERIOR) crossings.
++                if (ln->event == s->xwin && s->own_frame) x11_frame_hover(s, 0u);
+                 if (ln->event == s->xwin
+                     && ln->detail != XCB_NOTIFY_DETAIL_INFERIOR
+                     && (ln->mode == XCB_NOTIFY_MODE_UNGRAB
+@@ -1627,6 +1742,23 @@ UI_LINUX_INTERNAL void pump_x11(LinuxShell *s) {
                  const xcb_button_press_event_t *bp = (const xcb_button_press_event_t *)ev;
                  uint32_t btn = 0u;
                  if (x11_button_code(bp->detail, &btn)) {
@@ -784,14 +884,116 @@ index b9a8c25..76a07f5 100644
                      push_point(s, type == XCB_BUTTON_PRESS ? EV_DOWN : EV_UP, x11_pointer_mods(s, bp->state) | (btn << UI_BUTTON_SHIFT),
                          bp->event_x / effective_scale(s), bp->event_y / effective_scale(s));
                  } else if (type == XCB_BUTTON_PRESS && (bp->detail == 4 || bp->detail == 5)) {
-@@ -1989,6 +2113,7 @@ UI_LINUX_INTERNAL void teardown_x11(LinuxShell *s) {
+@@ -1988,13 +2120,19 @@ UI_LINUX_INTERNAL void teardown_x11(LinuxShell *s) {
+         for (uint32_t i = 0u; i <= UI_CURSOR_RESIZE_NS; i++) {
              if (s->x11_cursors[i] != XCB_CURSOR_NONE) xcb_free_cursor(s->xcb, s->x11_cursors[i]);
          }
++        for (uint32_t i = 0u; i <= (FRAME_BOTTOM | FRAME_RIGHT); i++) {
++            if (s->x11_frame_cursors[i] != XCB_CURSOR_NONE) xcb_free_cursor(s->xcb, s->x11_frame_cursors[i]);
++        }
          if (s->x11_cursor_font != (xcb_font_t)XCB_NONE) xcb_close_font(s->xcb, s->x11_cursor_font);
 +        br_xim_stop(s);
          if (s->xwin) { xcb_destroy_window(s->xcb, s->xwin); s->xwin = 0; }
          if (s->x11_argb_colormap) xcb_free_colormap(s->xcb, s->x11_argb_colormap);
          xcb_disconnect(s->xcb);
+         s->xcb = NULL;
+     }
+     memset(s->x11_cursors, 0, sizeof(s->x11_cursors));
++    memset(s->x11_frame_cursors, 0, sizeof(s->x11_frame_cursors));
++    s->frame_hover = 0u;
+     s->x11_cursor_font = (xcb_font_t)XCB_NONE;
+     s->x11_cursor_font_failed = false;
+     s->wm_state = XCB_ATOM_NONE;
+@@ -2142,6 +2280,28 @@ static bool x11_cursor_valid_xid(LinuxShell *s, uint32_t xid) {
+     return false;
+ }
+ 
++// A cursor from the core cursor font, or XCB_CURSOR_NONE where the server has none.
++static xcb_cursor_t x11_glyph_cursor(LinuxShell *s, uint16_t glyph) {
++    if (s->x11_cursor_font == (xcb_font_t)XCB_NONE) {
++        if (s->x11_cursor_font_failed) return XCB_CURSOR_NONE;
++        xcb_font_t font = xcb_generate_id(s->xcb);
++        if (!x11_cursor_valid_xid(s, font)) return XCB_CURSOR_NONE;
++        if (!x11_cursor_check(s, xcb_open_font_checked(s->xcb, font, 6u, "cursor"))) {
++            if (!s->dead) s->x11_cursor_font_failed = true;
++            return XCB_CURSOR_NONE;
++        }
++        s->x11_cursor_font = font;
++    }
++    xcb_cursor_t created = xcb_generate_id(s->xcb);
++    if (!x11_cursor_valid_xid(s, created)) return XCB_CURSOR_NONE;
++    if (!x11_cursor_check(s, xcb_create_glyph_cursor_checked(
++        s->xcb, created, s->x11_cursor_font, s->x11_cursor_font,
++        glyph, (uint16_t)(glyph + 1u),
++        0u, 0u, 0u, 0xFFFFu, 0xFFFFu, 0xFFFFu
++    ))) return XCB_CURSOR_NONE;
++    return created;
++}
++
+ UI_LINUX_INTERNAL uint64_t x11_set_cursor(LinuxShell *s, uint32_t kind) {
+     if (!s || s->dead || !s->xcb || !s->xwin || kind > UI_CURSOR_RESIZE_NS) return 0uLL;
+     if (xcb_connection_has_error(s->xcb)) { shell_die(s); return 0uLL; }
+@@ -2152,35 +2312,40 @@ UI_LINUX_INTERNAL uint64_t x11_set_cursor(LinuxShell *s, uint32_t kind) {
+         if (cid == XCB_CURSOR_NONE) {
+             uint16_t glyph = x11_cursor_glyph(kind);
+             if (glyph == 0u) return 0uLL;
+-            if (s->x11_cursor_font == (xcb_font_t)XCB_NONE) {
+-                if (s->x11_cursor_font_failed) return 0uLL;
+-                xcb_font_t font = xcb_generate_id(s->xcb);
+-                if (!x11_cursor_valid_xid(s, font)) return 0uLL;
+-                if (!x11_cursor_check(s, xcb_open_font_checked(s->xcb, font, 6u, "cursor"))) {
+-                    if (!s->dead) s->x11_cursor_font_failed = true;
+-                    return 0uLL;
+-                }
+-                s->x11_cursor_font = font;
+-            }
+-            xcb_cursor_t created = xcb_generate_id(s->xcb);
+-            if (!x11_cursor_valid_xid(s, created)) return 0uLL;
+-            if (!x11_cursor_check(s, xcb_create_glyph_cursor_checked(
+-                s->xcb, created, s->x11_cursor_font, s->x11_cursor_font,
+-                glyph, (uint16_t)(glyph + 1u),
+-                0u, 0u, 0u, 0xFFFFu, 0xFFFFu, 0xFFFFu
+-            ))) return 0uLL;
+-            s->x11_cursors[kind] = created;
+-            cid = created;
++            cid = x11_glyph_cursor(s, glyph);
++            if (cid == XCB_CURSOR_NONE) return 0uLL;
++            s->x11_cursors[kind] = cid;
+         }
+     }
+     uint32_t val = cid;
+-    if (!x11_cursor_check(s, xcb_change_window_attributes_checked(s->xcb, s->xwin, XCB_CW_CURSOR, &val))) {
++    // While a resize cursor shows at an edge, this one waits until the pointer leaves it.
++    if (!s->frame_hover && !x11_cursor_check(s, xcb_change_window_attributes_checked(s->xcb, s->xwin, XCB_CW_CURSOR, &val))) {
+         return 0uLL;
+     }
+     s->cur_kind = kind;
+     return 1uLL;
+ }
+ 
++// Shows the resize cursor for these edges of an own frame, or the app's cursor again for none.
++static void x11_frame_hover(LinuxShell *s, uint32_t edges) {
++    if (edges == s->frame_hover) return;
++    // XC_top_side and its neighbours in the core cursor font.
++    static const uint16_t glyphs[(FRAME_BOTTOM | FRAME_RIGHT) + 1u] = {
++        [FRAME_TOP] = 138u, [FRAME_BOTTOM] = 16u, [FRAME_LEFT] = 70u, [FRAME_RIGHT] = 96u,
++        [FRAME_TOP | FRAME_LEFT] = 134u, [FRAME_TOP | FRAME_RIGHT] = 136u,
++        [FRAME_BOTTOM | FRAME_LEFT] = 12u, [FRAME_BOTTOM | FRAME_RIGHT] = 14u,
++    };
++    uint32_t val = s->x11_cursors[s->cur_kind];
++    if (edges) {
++        if (s->x11_frame_cursors[edges] == XCB_CURSOR_NONE) s->x11_frame_cursors[edges] = x11_glyph_cursor(s, glyphs[edges]);
++        val = s->x11_frame_cursors[edges];
++        if (val == XCB_CURSOR_NONE) return;
++    }
++    s->frame_hover = edges;
++    xcb_change_window_attributes(s->xcb, s->xwin, XCB_CW_CURSOR, &val);
++    xcb_flush(s->xcb);
++}
++
+ UI_LINUX_INTERNAL uint64_t fill_x11_display(LinuxShell *s, bool at_pointer, UiDisplayMetrics *out) {
+     if (!s->xcb || xcb_connection_has_error(s->xcb) || s->xscr_w == 0 || s->xscr_h == 0) return 0u;
+     int32_t px = 0;
 diff --git a/mac/shell_mac.m b/mac/shell_mac.m
 index cd96802..0fdc2a0 100644
 --- a/mac/shell_mac.m

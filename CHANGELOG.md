@@ -56,6 +56,11 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
   to 0.0.30 when it takes this commit, and follows the `UPGRADE.md` of the releases from 0.0.27 on.
 - Linux: windows follow fractional scaling on Wayland.
 
+### Fixed
+
+- Linux: a window with its own frame shows an arrow for resizing at its edges and corners, and the corners are easier
+  to hit.
+
 ## [0.3.0] - 2027-01-01
 
 ### Added
