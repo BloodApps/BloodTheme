@@ -1,5 +1,6 @@
-// Every website of BloodApps. The menu of all pages and the blood between them (blood.js) read this list, in the
-// browser and when a page is built.
+// Every website of BloodApps. The menu of all pages (menu.js) and the blood between them (blood.js) read this list, in
+// the browser and when a page is built. Every website loads the menu from bloodtheme.bloodapps.org, so a new line here
+// shows up on all of them once BloodTheme is published.
 //
 // template  the page uses this template (web/build.mjs or, for BloodCode, its menu and footer) and has a German page under /de/
 // until     the address the menu links to while a page is not online yet. Delete it once the page is published.
@@ -23,6 +24,12 @@ export const SITES = [
   site('BloodMail', 'peek', { template: true }),
   site('BloodOffice', 'neutral', { template: true }),
 ];
+
+/** Where a page of another language, or the place that stands in for it, is. */
+export function linkTo(entry, lang) {
+  if (entry.until) return entry.until;
+  return lang === 'de' && entry.template ? `${entry.url}de/` : entry.url;
+}
 
 /** The addresses that change into each other through blood. */
 export const PAGES = [HOME.url, ...SITES.flatMap(({ url }) => [url, `${url}de/`])];
