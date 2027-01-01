@@ -90,7 +90,11 @@ button:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline:
 .btn.quiet { background: none; border-color: transparent; }
 .btn.quiet:hover, .btn.ghost:hover { background: color-mix(in srgb, var(--raised) 92%, var(--text)); }
 .btn:disabled { opacity: .5; cursor: default; }
-.btn.block { width: 100%; }
+.btn.block { width: 100%; gap: var(--space-s); }
+.btn.danger { color: var(--bad); border-color: var(--bad); }
+.runvalue { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-xs); color: var(--text); }
+.runvalue .big { font-size: var(--text-h2); }
+.stackv > progress { flex: none; width: 100%; }
 .sign, .round { flex: none; display: inline-grid; place-items: center; width: 27px; height: 27px; background: none; border: 1px solid transparent; border-radius: 999px; color: var(--quiet); cursor: pointer; }
 .round { width: var(--control-height); height: var(--control-height); }
 .sign:hover, .round:hover { background: var(--raised); color: var(--text); }
