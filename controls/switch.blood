@@ -36,6 +36,7 @@ pub fn toggle_switch<Msg>(mut v: ui.View<Msg>, key: str, label: str, on: bool, l
                 border_w: look.d.line_width.to_f32()
                 radius: round
                 focus_for: owner
+                transition: movement_fade(.Switch, look)
             })
             v.row("track", ui.Box { w: .Fixed(SWITCH_WIDE), h: .Fixed(SWITCH_HIGH), align: .Center, style: track }) { mut v =>
                 v.spacer("lead", .Fixed(target), .Fixed(SWITCH_THUMB))
@@ -46,7 +47,7 @@ pub fn toggle_switch<Msg>(mut v: ui.View<Msg>, key: str, label: str, on: bool, l
                     shadow_dy: 1.0
                     shadow_alpha: 0.2
                     // The thumb slides to its new place.
-                    animate: !look.less_motion
+                    transition: movement_curve(.Switch, look)
                 })
                 v.col("thumb", ui.Box { w: .Fixed(SWITCH_THUMB), h: .Fixed(SWITCH_THUMB), style: thumb }) { mut _v => }
             }

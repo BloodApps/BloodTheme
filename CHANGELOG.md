@@ -10,7 +10,8 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
   they are scrolled into view, the light of a choice glides, and light and dark fade into each other. It comes with the
   shared menu (`web/movement.js`), so a website needs no change for it.
 - [How things move](docs/motion.md): one set of rules for the movement of windows, controls, and things that come and go, with
-  the times of each theme. `controls.presence` and `controls.movement_token` follow it in Blood, and `theme.Motion.bounce`
+  the times of each theme. `controls.presence`, `controls.movement_token`, `controls.movement_curve` and
+  `controls.movement_fade` follow it in Blood, and `theme.Motion.bounce`
   says how far a theme swings.
 - `controls.order_list`: a list whose order the user sets by dragging a handle or with Up and Down, with a button
   that takes a row out; `controls.order_move` moves the item in the list of the app.
@@ -27,6 +28,8 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Changed
 
+- Switches, choices, lists, tabs, the side bar and arriving cards move with the times of the chosen theme, where all
+  themes had the same 0.4 seconds before. In X-ray and with `less_motion` they change at once. An app needs no change for it.
 - **Breaking:** an app that builds a `theme.Motion` itself has to set `bounce`.
 - **Breaking:** a `match` over these needs new cases: `controls.RowSound` (`.Elsewhere`) and
   `controls.RowAction` (`.Fold`, `.Keep` and `.Like`) and `controls.Icon` (`.Heart` and `.HeartFull`).

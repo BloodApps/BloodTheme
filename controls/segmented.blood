@@ -42,7 +42,7 @@ pub fn segmented<Msg>(mut v: ui.View<Msg>, key: str, labels: Vec<str>, chosen: u
                     shadow_blur: 3.0
                     shadow_dy: 1.0
                     shadow_alpha: 0.12
-                    animate: !look.less_motion
+                    transition: movement_curve(.Switch, look)
                 })
                 v.col("thumb", ui.Box { w: .Fixed(wide), h: .Fixed(high), style: thumb }) { mut _v => }
             }

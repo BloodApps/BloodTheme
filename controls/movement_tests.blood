@@ -101,3 +101,52 @@ test "Monitor comes in three steps" {
     }
     assert coming_at(mut w, mut s, 60) == .Some(100.0)
 }
+
+priv struct Turning {
+    look: controls.Look
+    on: bool = false
+}
+
+priv fn draw_turning(s: Turning, mut v: ui.View<bool>) {
+    v.col("root", ui.Box { w: .Fill, h: .Fill }) { mut v => controls.toggle_switch(mut v, "switch", "Turn", s.on, s.look, !s.on) }
+}
+
+priv fn on_turning(mut s: Turning, move msg: bool, move cmds: ui.Cmds<bool>) -> ui.Cmds<bool> {
+    s.on = msg
+    move cmds
+}
+
+// Where the thumb is seen, from the left.
+priv fn thumb_at(mut w: ui.Scene<bool>, mut s: Turning, tick: u64) -> f32 {
+    w.input_with(mut s, .Tick { now_ns: tick * TICK }, draw_turning, on_turning)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_turning)
+    let face = ui.Id.root().child("root").child("switch").child("face")
+    match w.rect_of(face.child("track").child("thumb")) { .Some(r) => r.x, .None => -1.0 }
+}
+
+test "the switch takes the time of its theme and turns around from where it is" {
+    let w = ui.Scene.open<bool>(64, 200.0, 200.0)
+    let s = Turning { look: look_of("vein") }
+    let rest = thumb_at(mut w, mut s, 1)
+    ui.dispatch_with(mut w, mut s, true, draw_turning, on_turning)
+    let way = rest
+    for i in 2..7u64 { way = thumb_at(mut w, mut s, i) }
+    assert way > rest + 2.0 && way < rest + 15.0
+    ui.dispatch_with(mut w, mut s, false, draw_turning, on_turning)
+    assert (thumb_at(mut w, mut s, 7) - way).abs() < 5.0
+    for i in 8..90u64 { let _ = thumb_at(mut w, mut s, i) }
+    assert thumb_at(mut w, mut s, 90) == rest
+    assert !w.wants_frame_now()
+}
+
+test "the switch is over at once in X-ray and with less motion" {
+    for look in [look_of("xray"), controls.Look { less_motion: true, ..look_of("vein") }] {
+        let w = ui.Scene.open<bool>(64, 200.0, 200.0)
+        let s = Turning { look: look.clone() }
+        let rest = thumb_at(mut w, mut s, 1)
+        ui.dispatch_with(mut w, mut s, true, draw_turning, on_turning)
+        assert thumb_at(mut w, mut s, 2) == rest + 16.0
+        assert !w.wants_frame_now()
+    }
+}

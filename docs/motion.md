@@ -77,12 +77,22 @@ if at.shown {
 
 Call `presence` in every draw, also while the thing is closed: the first call only takes note of the state. Leave `animate`, `fade_enter` and `fade_exit` off what you draw with it, or it moves twice.
 
-Anything else that moves gets its springs from `controls.movement_token(kind, look)`, for `v.spring` or `ui.Transition.Curve`. `.None` means at once: do not call `v.spring` then.
+Something that moves, grows or changes its colour in place gets a `transition` instead of `animate`:
+
+```blood
+// A thumb that glides, and swings in Arterial and Plasma.
+v.style(ui.Style { bg: .Some(colour), transition: controls.movement_curve(.Switch, look) })
+// A colour or a size, which never swings.
+v.style(ui.Style { bg: .Some(colour), transition: controls.movement_fade(.Switch, look) })
+```
+
+For `v.spring` take `controls.movement_token(kind, look)`. `.None` means at once: do not call `v.spring` then.
 
 | | |
 |---|---|
 | Less motion | Set `less_motion` of `controls.Look`. On Linux `ui` cannot read the setting of the system, so give the user a switch for it in the app |
 | Carry along | `v.shared(tag)` with the same tag on both pictures. The second one grows out of the first when it appears in the draw that leaves the first one out |
+| Hover and press | `ui` paints `hover_bg` and `pressed_bg` at once, without a transition |
 | `Style.transition` | has one spring for coming and leaving. Use `presence` where leaving has to be faster |
 | `Style.fade_exit` | fades in place and does not travel |
 

@@ -92,7 +92,7 @@ pub fn recommendation_card<Msg>(
         if !tip.parts.is_empty() { tip_parts(mut v, "text", tip.parts, look, inner) }
         else if !tip.text.is_empty() { card_text(mut v, "text", tip.text, body, p.quiet, inner) }
         if tip.open && !tip.others.is_empty() {
-            let drawer = v.style(ui.Style { fade_enter: !look.less_motion })
+            let drawer = v.style(ui.Style { fade_enter: !look.less_motion, transition: movement_fade(.Open, look) })
             v.col("drawer", ui.Box { w: .Fixed(inner), h: .Hug, gap: 4.0, style: drawer }) { mut v =>
                 let line = v.style(ui.Style { bg: .Some(ink(p.line)) })
                 v.col("rule", ui.Box { w: .Fixed(inner), h: .Fixed(look.d.line_width.to_f32()), style: line }) { mut _v => }

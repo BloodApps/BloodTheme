@@ -162,7 +162,7 @@ priv fn question_tick<Msg>(mut v: ui.View<Msg>, key: str, label: str, ticked: bo
             pressed_border: .Some(ink(p.text))
             radius: std.f32.min(look.d.corners.small.to_f32(), high / 2.0)
             pad: ui.Insets.zero()
-            animate: !look.less_motion
+            transition: movement_fade(.Switch, look)
             focus_for: v.scope_id().child("action")
         })
         v.button_box("action", "", .Fill, .Fill, style, move msg)
