@@ -7,7 +7,7 @@
 ///
 /// They only draw and say what the user wants. The app hides and shows its side areas and does what
 /// the rest asks for, with `Window.frame` of the patched `ui`: `sh.frame(.Own)` once after opening,
-/// then `.Move`, `.Minimize` and `.ToggleMaximize`. Only Linux can do that so far.
+/// then `.Move`, `.Minimize` and `.ToggleMaximize`. Linux and Windows can do that so far.
 ///
 /// ```blood
 /// // At the head of the left column:
