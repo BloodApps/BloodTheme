@@ -6,6 +6,7 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Added
 
+- `controls.step_row` and `controls.step_levels`: rows of steps in groups of four, switched by a press, a drag or the keyboard, and a strip that sets the strength of each step.
 - `controls.knob`: a rotary knob for a value in a range, turned by dragging, the scroll wheel and the keyboard, with fine steps and a double click back to the default.
 - `controls.bar_chart`: a row of bars with labels, one of them marked; each value can be read with
   the keyboard and a screen reader, in the texts the app passes.
