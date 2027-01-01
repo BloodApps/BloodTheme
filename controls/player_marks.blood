@@ -1,0 +1,422 @@
+/// Marks on the line of `player_island`: spots and parts of a song with a comment, a heart or both.
+///
+/// They lie in a lane above the progress. The app keeps the marks and answers what the user does:
+///
+/// ```blood
+/// controls.MusicPlayer { marking: .Some(controls.PlayerMarks { marks, now: s.open_mark }), .. }
+/// // and for `.Mark { action }` of `PlayerAction`:
+/// match action {
+///     .Open { id } => s.open_mark = .Some(id),
+///     .Carry { id, at_ms } => s.carried = .Some((id, at_ms)),
+///     .Move { id, at_ms } => { s.carried = .None; s.move_mark(id, at_ms) }
+///     _ => (),
+/// }
+/// ```
+namespace controls
+
+/// A spot or a part of a song that is marked.
+@derive(Eq, Show)
+pub struct PlayerMark {
+    /// Tells the marks apart, and comes back in `MarkAction`.
+    pub id: u64,
+    /// Where it is, in milliseconds from the start. For a part it is where the part begins.
+    pub at_ms: u64,
+    /// Where a part ends. `.None` for a spot.
+    pub until_ms: Option<u64> = .None,
+    /// Whether it has a comment. The sign is a speech bubble then, else it is a heart.
+    pub comment: bool = false,
+    /// Whether it has a heart.
+    pub loved: bool = false,
+    /// What a screen reader says, such as "Comment at 1:24: louder here".
+    pub name: str = "",
+}
+
+/// The marks of a song and the tools for them.
+pub struct PlayerMarks {
+    pub marks: Vec<controls.PlayerMark> = []
+    /// The mark whose comment is open. Marks also light up while their place plays.
+    pub now: Option<u64> = .None
+    /// The mark that is dragged and where it would land, from `MarkAction.Carry`.
+    pub carried: Option<(u64, u64)> = .None
+    /// The part that is being marked or changed, with a handle at each end: the end that stays and the
+    /// one that moves, whichever is earlier.
+    pub part: Option<(u64, u64)> = .None
+    /// How loud even stretches of the song are, from 0 to 1. With them the line is a waveform, without
+    /// them it is the progress. About 120 are enough.
+    pub loudness: Vec<f32> = []
+    /// Whether what plays has a heart, which fills the heart of the tools.
+    pub loved: bool = false
+}
+
+/// What the user wants to do with the marks.
+@derive(Copy, Eq, Show)
+pub enum MarkAction {
+    /// The mark was pressed: show its comment, or close it if it is open.
+    Open { id: u64 },
+    /// The mark is dragged and would begin at this place. Give it back as `PlayerMarks.carried`.
+    Carry { id: u64, at_ms: u64 },
+    /// The mark was let go here, or moved with an arrow key. A part keeps its length.
+    Move { id: u64, at_ms: u64 },
+    /// What was dragged was broken off: everything stays as it was.
+    Leave,
+    /// A part is being dragged, or one of its handles. Give it back as `PlayerMarks.part`, as it is.
+    Stretch { stays_ms: u64, moves_ms: u64 },
+    /// The part is done and goes from here to there. Both are the same after a press without a drag.
+    Part { from_ms: u64, to_ms: u64 },
+    /// The bubble of the tools: write a comment at this place.
+    Comment,
+    /// The heart of the tools was pressed with the keyboard: love this place.
+    Love,
+    /// The mouse or a finger went down on the heart. Until `.Release` the song plays through a part.
+    Hold,
+    /// The heart was let go.
+    Release,
+    /// The eye of the tools: show what the player shows, as a menu.
+    Look,
+}
+
+/// The height of `player_island` in points while it is large, without the room below it.
+pub fn player_island_height(m: controls.MusicPlayer, width: f32) -> f32 {
+    let .Some(marks) = m.marking else { return PLAYER_HEIGHT }
+    if m.compact || m.state is .Failed { return PLAYER_HEIGHT }
+    let line = line_height(marks)
+    if marks_below(width) { PLAYER_HEIGHT + line + 12.0 } else { line + 34.0 }
+}
+
+/// The `ui` id of the line of the island `key`, for the place of a comment: `ui.Scene.rect_of` of it
+/// spans the whole song from left to right. `scope` is `v.scope_id()` where the island is drawn, and
+/// `width` the width it is drawn with.
+pub fn player_line_id(scope: ui.Id, key: str, width: f32) -> ui.Id { line_of(scope, key, width).child("lane") }
+
+/// The `ui` id of the sign of the mark `id`, as `player_line_id`.
+pub fn player_mark_id(scope: ui.Id, key: str, width: f32, id: u64) -> ui.Id { line_of(scope, key, width).child("mark$id").child("sign").child("action") }
+
+/// The `ui` id of the handle at the start or the end of the part that is marked, as `player_line_id`.
+pub fn player_handle_id(scope: ui.Id, key: str, width: f32, start: bool) -> ui.Id { line_of(scope, key, width).child(if start { "start" } else { "end" }).child("grip").child("action") }
+
+/// The `ui` id of the progress or the waveform that takes the keyboard, as `player_line_id`.
+pub fn player_seek_id(scope: ui.Id, key: str, width: f32) -> ui.Id { line_of(scope, key, width).child("below").child("progress").child("seek") }
+
+/// The `ui` id of a button of the tools, as `player_line_id`. `.None` for an action that is no button.
+pub fn player_tool_id(scope: ui.Id, key: str, tool: controls.MarkAction) -> Option<ui.Id> {
+    let name = match tool { .Comment => "comment", .Love | .Hold | .Release => "love", .Look => "look", _ => return .None }
+    .Some(scope.child(key).child("card").child("in").child("tools").child(name).child("action"))
+}
+
+priv fn line_of(scope: ui.Id, key: str, width: f32) -> ui.Id { scope.child(key).child("card").child(if marks_below(width) { "second" } else { "in" }).child("line") }
+
+// The lane of the signs, the sign in it, and the part that takes the mouse.
+priv const LANE: f32 = 28.0
+priv const MARK_SIGN: f32 = 20.0
+// How far two signs stay apart.
+priv const APART: f32 = 23.0
+// The height of a waveform, and the width of a handle.
+priv const WAVE: f32 = 56.0
+priv const GRIP: f32 = 24.0
+// How far an arrow key goes, and how far the mouse goes before a press becomes a drag.
+priv const NUDGE_MS: u64 = 1000
+priv const SLACK: f32 = 5.0
+
+/// Whether the line has a row of its own, for a narrow island.
+fn marks_below(width: f32) -> bool { width < 620.0 }
+
+/// The height of the line with its lane.
+fn line_height(marks: controls.PlayerMarks) -> f32 { LANE + 2.0 + (if marks.loudness.is_empty() { TRACK_AREA } else { WAVE }) }
+
+/// The width of the three tools.
+fn tools_width(look: controls.Look) -> f32 { look.d.control_height.to_f32() * 3.0 + 4.0 }
+
+/// Where signs stand that want to be at `wanted`, in order from left to right: pushed apart where they
+/// would cover each other, and inside `0..=wide` as long as there is room.
+fn spread(wanted: Vec<f32>, wide: f32) -> Vec<f32> {
+    let out: Vec<f32> = []
+    let last = -APART
+    for x in wanted {
+        last = std.f32.max(x, last + APART)
+        out.push(last)
+    }
+    let limit = wide + APART
+    for back in 0..out.len() {
+        let i = out.len() - 1 - back
+        limit = std.f32.min(out[i], limit - APART)
+        out[i] = limit
+    }
+    out
+}
+
+/// The line: the lane with the marks, below it the progress or the waveform that `draw_track` draws.
+fn marked_line<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    m: controls.MusicPlayer,
+    marks: controls.PlayerMarks,
+    words: controls.PlayerWords,
+    look: controls.Look,
+    wide: f32,
+    opacity: f32,
+    send: |controls.PlayerAction| -> Msg,
+) {
+    let p = look.p
+    let high = line_height(marks)
+    let length = m.length_ms
+    let movable = m.can_play && m.can_seek && length > 0
+    v.stack("line", ui.Box { w: .Fixed(wide), h: .Fixed(high), style: v.style(ui.Style { opacity }) }) { mut v =>
+        // The lane, where a drag marks a part.
+        lane(mut v, "lane", marks.part, wide, length, movable, send)
+        v.canvas("dashes", ui.Size { w: wide, h: LANE }) { mut c, _t => dashes(mut c, wide, ink(p.line)) }
+        v.decorative()
+        v.col("below", ui.Box { w: .Fixed(wide), h: .Fixed(high), justify: .End }) { mut v =>
+            if marks.loudness.is_empty() {
+                track(mut v, m, words, look, wide, 1.0, send)
+            } else {
+                let now = if length == 0 { 0.0 } else { std.num.min(m.position_ms, length).to_f32() / length.to_f32() }
+                v.stack("progress", ui.Box { w: .Fixed(wide), h: .Fixed(WAVE) }) { mut v =>
+                    v.canvas("waves", ui.Size { w: wide, h: WAVE }) { mut c, _t => waves(mut c, marks, look, wide, now, length) }
+                    v.decorative()
+                    seek_part(mut v, m, words, look, send)
+                }
+            }
+        }
+        if length == 0 { return }
+        // Where each mark is now, also while it is dragged.
+        let order: Vec<(u64, u64)> = []
+        for i in 0..marks.marks.len() {
+            let one = marks.marks[i]
+            let at = if marks.carried is .Some((id, ms)) && id == one.id { ms } else { one.at_ms }
+            order.push((at, i))
+        }
+        order.sort()
+        for (at, i) in order {
+            let one = marks.marks[i]
+            let .Some(end) = one.until_ms else { continue }
+            if end <= one.at_ms { continue }
+            let (from, to) = (line_x(at, wide, length), line_x(at + (end - one.at_ms), wide, length))
+            v.row("part${one.id}", moved(from, LANE - 1.0)) { mut v =>
+                let colour = if one.loved { p.accent_text } else { p.quiet }
+                v.rect("bar", ui.Box { w: .Fixed(std.f32.max(to - from, 3.0)), h: .Fixed(3.0), style: v.style(ui.Style { bg: .Some(ink(colour)), radius: 1.5 }) })
+                v.decorative()
+            }
+        }
+        let wanted: Vec<f32> = []
+        for (at, i) in order {
+            let one = marks.marks[i]
+            // A heart alone stands in the middle of its part, a comment where it pops up.
+            let middle = if one.until_ms is .Some(end) && !one.comment && end > one.at_ms { (end - one.at_ms) / 2 } else { 0 }
+            wanted.push(line_x(at + middle, wide, length))
+        }
+        let places = spread(wanted, wide)
+        for k in 0..order.len() {
+            let (at, i) = order[k]
+            let one = marks.marks[i]
+            let carried = marks.carried is .Some((id, _)) && id == one.id
+            let playing = m.position_ms >= at && m.position_ms <= std.num.max(at + (if one.until_ms is .Some(end) && end > one.at_ms { end - one.at_ms } else { 0 }), at + 800)
+            let lit = carried || playing || marks.now == .Some(one.id)
+            v.row("mark${one.id}", moved(places[k] - LANE / 2.0, 0.0)) { mut v => mark_sign(mut v, one, look, lit, wide, length, movable, send) }
+        }
+        if marks.part is .Some(part) { chosen_part(mut v, part, words, look, wide, high, length, movable, send) }
+    }
+}
+
+// A box that hugs what is in it, moved right and down in the stack around it.
+priv fn moved(x: f32, y: f32) -> ui.Box { ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: std.f32.max(x, 0.0), top: y, right: 0.0, bottom: 0.0 } } }
+
+// The time at a place of the window, on a line that spans `length`.
+priv fn line_time(x: f32, line: ui.Rect, length: u64) -> u64 {
+    if line.w <= 0.0 { return 0 }
+    (ui.clamp01((x - line.x) / line.w).to_f64() * length.to_f64()).to_u64()
+}
+
+// Where a time is on a line `wide` points long.
+priv fn line_x(ms: u64, wide: f32, length: u64) -> f32 { std.num.min(ms, length).to_f32() / std.num.max(length, 1).to_f32() * wide }
+
+// Where the mark `one` begins after it was moved by `by` points, still wholly inside the song.
+fn carried_to(one: controls.PlayerMark, by: f32, wide: f32, length: u64) -> u64 {
+    let long = if one.until_ms is .Some(end) && end > one.at_ms { end - one.at_ms } else { 0 }
+    let most = if length > long { length - long } else { 0 }
+    let to = one.at_ms.to_f64() + (by / std.f32.max(wide, 1.0)).to_f64() * length.to_f64()
+    if to <= 0.0 { 0 } else { std.num.min(to.to_u64(), most) }
+}
+
+priv fn mark_sign<Msg: std.Clone>(mut v: ui.View<Msg>, one: controls.PlayerMark, look: controls.Look, lit: bool, wide: f32, length: u64, movable: bool, send: |controls.PlayerAction| -> Msg) {
+    let p = look.p
+    v.stack("sign", ui.Box { w: .Fixed(LANE), h: .Fixed(LANE) }) { mut v =>
+        let clear = ui.Color.clear()
+        let style = v.style(ui.Style {
+            bg: .Some(clear)
+            hover_bg: .Some(ink(p.raised))
+            pressed_bg: .Some(ink(p.line))
+            border_w: look.d.line_width.to_f32()
+            border: .Some(clear)
+            // Also the sign that it has the keyboard.
+            pressed_border: .Some(ink(p.text))
+            radius: std.f32.min(look.d.corners.medium.to_f32(), LANE / 2.0)
+            pad: ui.Insets.zero()
+        })
+        let id = one.id
+        v.button_box("action", "", .Fill, .Fill, style, send(.Mark { action: .Open { id } }))
+        v.describe_label(one.name)
+        if movable {
+            v.on_drag(|e: ui.DragEvent| -> Option<Msg> {
+                let by = e.x - e.start_x
+                let action: controls.MarkAction = match e.kind {
+                    .Start => return .None,
+                    .Move => .Carry { id, at_ms: if std.f32.abs(by) < SLACK { one.at_ms } else { carried_to(one, by, wide, length) } },
+                    // Without a way it was a press.
+                    .End => if std.f32.abs(by) < SLACK { .Open { id } } else { .Move { id, at_ms: carried_to(one, by, wide, length) } },
+                    .Cancel => .Leave,
+                }
+                .Some(send(.Mark { action }))
+            })
+            let step = NUDGE_MS.to_f32() / length.to_f32() * wide
+            v.on_key(.Left, ui.Mods {}, send(.Mark { action: .Move { id, at_ms: carried_to(one, -step, wide, length) } }))
+            v.on_key(.Right, ui.Mods {}, send(.Mark { action: .Move { id, at_ms: carried_to(one, step, wide, length) } }))
+        }
+        let scale: f32 = if lit { 1.2 } else { 1.0 }
+        v.stack("face", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { scale, transition: movement_curve(.Switch, look) }) }) { mut v =>
+            v.decorative()
+            let colour = if one.loved { if one.comment { p.accent } else { p.accent_text } } else if lit { p.text } else { p.quiet }
+            v.col("shape", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                icon(mut v, "icon", if one.comment { controls.Icon.CommentFull } else { controls.Icon.HeartFull }, if one.comment { MARK_SIGN } else { MARK_SIGN - 3.0 }, ink(colour))
+            }
+            if one.comment && one.loved {
+                // In the middle of the bubble, which lies above its tail.
+                v.col("heart", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 4.0 } }) { mut v =>
+                    icon(mut v, "icon", .HeartFull, 9.0, ink(p.on_accent))
+                }
+            }
+        }
+    }
+}
+
+// The lane as the part that takes the mouse. A drag marks a new part, or moves the handle it began at.
+priv fn lane<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, part: Option<(u64, u64)>, wide: f32, length: u64, movable: bool, send: |controls.PlayerAction| -> Msg) {
+    v.rect(key, ui.Box { w: .Fixed(wide), h: .Fixed(LANE), style: v.style(ui.Style { bg: .Some(ui.Color.clear()), pad: ui.Insets.zero() }) })
+    v.decorative()
+    if !movable { return }
+    v.on_drag(|e: ui.DragEvent| -> Option<Msg> {
+        let at = line_time(e.x, e.rect, length)
+        let action: controls.MarkAction = match e.kind {
+            .Cancel => .Leave,
+            .Start => .Stretch { stays_ms: stays(part, at, wide, length), moves_ms: at },
+            .Move => .Stretch { stays_ms: if part is .Some((first, _)) { first } else { line_time(e.start_x, e.rect, length) }, moves_ms: at },
+            .End => {
+                let first = if part is .Some((stays, _)) { stays } else { line_time(e.start_x, e.rect, length) }
+                .Part { from_ms: std.num.min(first, at), to_ms: std.num.max(first, at) }
+            }
+        }
+        .Some(send(.Mark { action }))
+    })
+}
+
+/// The end that stays when a drag begins at `at`: the other one of `part` near a handle, else `at`.
+fn stays(part: Option<(u64, u64)>, at: u64, wide: f32, length: u64) -> u64 {
+    let .Some((a, b)) = part else { return at }
+    let x = line_x(at, wide, length)
+    let (to_a, to_b) = (std.f32.abs(line_x(a, wide, length) - x), std.f32.abs(line_x(b, wide, length) - x))
+    if to_a > GRIP / 2.0 && to_b > GRIP / 2.0 { return at }
+    if to_a < to_b { b } else { a }
+}
+
+// The part that is being marked, with a handle at each end.
+priv fn chosen_part<Msg: std.Clone>(mut v: ui.View<Msg>, part: (u64, u64), words: controls.PlayerWords, look: controls.Look, wide: f32, high: f32, length: u64, movable: bool, send: |controls.PlayerAction| -> Msg) {
+    let p = look.p
+    let from = std.num.min(std.num.min(part.0, part.1), length)
+    let to = std.num.min(std.num.max(part.0, part.1), length)
+    let (a, b) = (from.to_f32() / length.to_f32() * wide, to.to_f32() / length.to_f32() * wide)
+    v.row("chosen", moved(a, 0.0)) { mut v =>
+        // White over a dark ground lightens it far more than black darkens a light one.
+        v.rect("light", ui.Box { w: .Fixed(std.f32.max(b - a, 1.0)), h: .Fixed(high), style: v.style(ui.Style { bg: .Some(ink(p.text).with_alpha(if (p.text & 0xff) < (p.raised & 0xff) { 0.16 } else { 0.06 })), radius: 3.0 }) })
+        v.decorative()
+    }
+    for first in [true, false] {
+        let (at, x) = if first { (from, a) } else { (to, b) }
+        v.row(if first { "start" } else { "end" }, moved(std.f32.min(std.f32.max(x - GRIP / 2.0, 0.0), wide - GRIP), 0.0)) { mut v =>
+            v.stack("grip", ui.Box { w: .Fixed(GRIP), h: .Fixed(high) }) { mut v =>
+                let clear = ui.Color.clear()
+                v.button_box("action", "", .Fill, .Fill, v.style(ui.Style {
+                    bg: .Some(clear), hover_bg: .Some(clear), pressed_bg: .Some(clear), border: .Some(clear)
+                    border_w: 2.0, pressed_border: .Some(ink(p.text)), radius: 6.0, pad: ui.Insets.zero()
+                }), send(.Mark { action: part_to(first, at, from, to) }))
+                v.describe_label(if first { words.part_start.clone() } else { words.part_end.clone() })
+                v.describe_range(at.to_f32() / 1000.0, 0.0, length.to_f32() / 1000.0, true, true)
+                v.on_key(.Left, ui.Mods {}, send(.Mark { action: part_to(first, if at > NUDGE_MS { at - NUDGE_MS } else { 0 }, from, to) }))
+                v.on_key(.Right, ui.Mods {}, send(.Mark { action: part_to(first, std.num.min(at + NUDGE_MS, length), from, to) }))
+                // At the very edges of the line the handle moves inwards, its stroke does not.
+                let left = std.f32.min(std.f32.max(x - std.f32.min(std.f32.max(x - GRIP / 2.0, 0.0), wide - GRIP) - 1.5, 0.0), GRIP - 3.0)
+                v.row("face", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+                    v.decorative()
+                    v.rect("line", ui.Box { w: .Fixed(3.0), h: .Fill, style: v.style(ui.Style { bg: .Some(ink(p.text)), radius: 1.5 }) })
+                }
+            }
+        }
+    }
+    // Above the signs and the handles, so that a handle can be taken wherever it stands.
+    lane(mut v, "grips", .Some(part), wide, length, movable, send)
+}
+
+// The part `from..to` after its start, or else its end, went to `ms`. Neither passes the other.
+priv fn part_to(start: bool, ms: u64, from: u64, to: u64) -> controls.MarkAction {
+    if start { .Part { from_ms: std.num.min(ms, to), to_ms: to } } else { .Part { from_ms: from, to_ms: std.num.max(ms, from) } }
+}
+
+// The line between the signs of the lane.
+priv fn dashes(mut c: ui.canvas.Ctx, wide: f32, colour: ui.Color) {
+    let pen = ui.canvas.StrokeStyle { width: 1.0, ink: colour }
+    // At most 200, whatever the width.
+    let step = std.f32.max(7.0, wide / 200.0)
+    let x: f32 = 0.0
+    while x < wide {
+        c.line(ui.canvas.Pt.new(x, LANE / 2.0), ui.canvas.Pt.new(std.f32.min(x + step * 0.55, wide), LANE / 2.0), pen)
+        x += step
+    }
+}
+
+// The waveform: what has played in the accent, a part with a heart in its text colour, and the place.
+priv fn waves(mut c: ui.canvas.Ctx, marks: controls.PlayerMarks, look: controls.Look, wide: f32, now: f32, length: u64) {
+    let p = look.p
+    let count = std.num.max(std.num.min((wide / 5.0).to_u64(), 160), 1)
+    let step = wide / count.to_f32()
+    let middle = WAVE / 2.0
+    for i in 0..count {
+        let part = (i.to_f32() + 0.5) / count.to_f32()
+        // The loudest of what this line stands for, so that no beat is lost on a narrow one.
+        let (first, last) = (i * marks.loudness.len() / count, (i + 1) * marks.loudness.len() / count)
+        let loud: f32 = marks.loudness[std.num.min(first, marks.loudness.len() - 1)]
+        for k in first..last { loud = std.f32.max(loud, marks.loudness[k]) }
+        let high = std.f32.max(ui.clamp01(loud) * (middle - 3.0), 1.5)
+        let at = (part * length.to_f32()).to_u64()
+        let loved = false
+        for one in marks.marks { if one.loved && one.until_ms is .Some(end) && at >= one.at_ms && at <= end { loved = true } }
+        let colour = if part <= now { p.accent } else if loved { p.accent_text } else { p.quiet }
+        let x = part * wide
+        c.line(ui.canvas.Pt.new(x, middle - high), ui.canvas.Pt.new(x, middle + high), ui.canvas.StrokeStyle { width: std.f32.max(step - 2.0, 1.5), ink: ink(colour).with_alpha(if part <= now || loved { 1.0 } else { 0.6 }), caps: ui.CAP_ROUND })
+    }
+    c.line(ui.canvas.Pt.new(now * wide, 0.0), ui.canvas.Pt.new(now * wide, WAVE), ui.canvas.StrokeStyle { width: 2.0, ink: ink(p.text) })
+}
+
+/// The comment, the heart and the eye at the end of the island.
+fn mark_tools<Msg: std.Clone>(mut v: ui.View<Msg>, marks: controls.PlayerMarks, words: controls.PlayerWords, look: controls.Look, opacity: f32, send: |controls.PlayerAction| -> Msg) {
+    let p = look.p
+    v.row("tools", ui.Box { w: .Fixed(tools_width(look)), h: .Hug, gap: 2.0, style: v.style(ui.Style { opacity }) }) { mut v =>
+        tool(mut v, "comment", .Comment, p.text, words.comment, look, false, .Comment, send)
+        tool(mut v, "love", if marks.loved { controls.Icon.HeartFull } else { .Heart }, p.accent_text, words.love, look, true, .Love, send)
+        tool(mut v, "look", .Eye, p.text, words.look, look, false, .Look, send)
+    }
+}
+
+// A round button with a sign. One that `holds` says when the mouse goes down on it and when it is let go.
+priv fn tool<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, sign: controls.Icon, colour: u32, name: str, look: controls.Look, holds: bool, action: controls.MarkAction, send: |controls.PlayerAction| -> Msg) {
+    let high = look.d.control_height.to_f32()
+    v.stack(key, ui.Box { w: .Fixed(high), h: .Fixed(high) }) { mut v =>
+        tool_button(mut v, name, look, send(.Mark { action }))
+        if holds {
+            v.on_drag(|e: ui.DragEvent| -> Option<Msg> {
+                let held: controls.MarkAction = match e.kind { .Start => .Hold, .End | .Cancel => .Release, .Move => return .None }
+                .Some(send(.Mark { action: held }))
+            })
+        }
+        v.col("sign", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            v.decorative()
+            icon(mut v, "icon", sign, 18.0, ink(colour))
+        }
+    }
+}

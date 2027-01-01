@@ -11,6 +11,11 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Added
 
+- `controls.player_island` shows marks: comments and hearts at a spot or over a part of what plays, in a lane over
+  the progress or over a waveform (`MusicPlayer.marking`, `PlayerMarks`, `PlayerMark`). A sign opens its mark and can
+  be dragged to another place, a drag in the lane marks a part, and three buttons comment, love and choose what is
+  shown. All of it comes as `PlayerAction.Mark`, so a `match` over `PlayerAction` needs it, and one over `Icon` needs
+  the new `.CommentFull` and `.Eye`. `controls.player_island_height` says how high such an island is.
 - `controls.media_row` can show a picture, such as the cover of a song: `MediaRow.picture` fills the button
   before the title, and its sign lies on the dimmed picture.
 - `controls.music_player` and `controls.player_island` have a small size (`MusicPlayer.compact`): the button and
