@@ -42,4 +42,9 @@ html:not(.js) [data-switch-mode], html:not(.js) [data-bloody-pause] { display: n
   .side > [data-blood-menu-fallback] { margin-right: auto; }
   .side .controls { margin: 0; }
 }
+/* Too narrow for the head of the menu and the page's buttons in one row: the link that stands there first takes the row
+   of the head, so the page does not jump when menu.js arrives. */
+@media (max-width: 31rem) {
+  .side:has(> .controls > a) > [data-blood-menu-fallback] { flex-basis: 100%; }
+}
 @media print { .shell { display: block; } .side, .skip, [data-bloody], [data-bloody-canvas] { display: none; } }

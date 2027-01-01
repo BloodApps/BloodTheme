@@ -100,10 +100,10 @@ const STYLE = `
 }
 
 @media (max-width: 60rem) {
-  [data-blood-menu] .bm-head { order: -1; flex: 1 1 auto; }
+  [data-blood-menu] .bm-head { flex: 1 1 auto; }
   [data-blood-menu] .bm-brand { margin-right: auto; }
   [data-blood-menu] .bm-fold { display: none; }
-  header[data-blood-menu] .bm-nav { display: none; order: 4; width: 100%; }
+  header[data-blood-menu] .bm-nav { display: none; width: 100%; }
   header[data-blood-menu].bm-open-list .bm-nav { display: block; }
   [data-blood-menu] .bm-list { grid-template-columns: repeat(auto-fill, minmax(min(11rem, 100%), 1fr)); }
   [data-blood-menu] .bm-list a { min-height: 44px; }
@@ -117,6 +117,17 @@ const picture = (name, size) =>
   `<span class="bm-logo" data-blood-logo="${name}"><img src="${new URL(`logos/${name}.svg`, import.meta.url)}" alt="" width="${size}" height="${size}"></span>`;
 
 const CHEVRON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg>';
+
+/** Loads a page of another website as soon as someone is about to follow its link, as blood.js does for the other links. */
+function early(event) {
+  const link = event.target.closest?.('.bm-brand, .bm-list a');
+  if (!link || link.origin === location.origin) return;
+  if ([...document.querySelectorAll('link[rel=prefetch]')].some((known) => known.href === link.href)) return;
+  const next = document.createElement('link');
+  next.rel = 'prefetch';
+  next.href = link.href;
+  document.head.append(next);
+}
 
 /** Builds the menu into `header`, and builds its words again when the page changes its language. */
 function fill(header) {
@@ -169,6 +180,14 @@ function fill(header) {
   header.insertBefore(nav, header.querySelector(':scope > .controls, :scope > .end'));
   draw();
   new MutationObserver(draw).observe(root, { attributes: true, attributeFilter: ['lang'] });
+  header.addEventListener('pointerover', early);
+  header.addEventListener('focusin', early);
+  // Back and forward can show a page as it was left. The menu may have been folded or opened on another page since.
+  addEventListener('pageshow', (event) => {
+    if (!event.persisted) return;
+    folded = remembered(document.cookie);
+    draw();
+  });
 }
 
 function start() {

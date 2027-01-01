@@ -12,7 +12,8 @@ menu, from BloodTheme (see below). They store nothing in the browser, except one
 
 The menu on the left is the same on every website and is not built into the pages. Each page loads `menu.js` from
 `https://bloodtheme.bloodapps.org/` when it is shown, so a change to `menu.js` or to [`sites.js`](sites.js) is on all
-websites as soon as BloodTheme is published. No other website has to be built again.
+websites as soon as BloodTheme is published. The list needs no new build of any website. The blood on the way to a newly
+added website starts on a page once that page is built again, until then it is a plain link.
 
 A website that does not use the template includes it like this, and allows `https://bloodtheme.bloodapps.org` in the
 `script-src` and `img-src` of its content security policy, if it has one:
