@@ -6,6 +6,8 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Added
 
+- `controls.running_card`: something that runs and costs money, with its state, name, a large value, a
+  line, the progress of a start and a button to stop or start it.
 - `controls.fader`, upright or lying: dragged, turned with the wheel or moved with keys, and a double click goes back to its default.
 - `controls.level_meter`: a level with its held peak and a mark for clipping, as one bar or in blocks.
 - A double click on the empty part of the window bar maximizes or restores the window.
