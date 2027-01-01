@@ -1,9 +1,10 @@
-/// The steps of an automation from top to bottom, joined by lines. A step can end in branches.
+/// The steps of an automation from top to bottom on a dotted ground, joined by curved lines. A step can
+/// name its kind, show a sign, be marked as selected and end in branches.
 ///
-/// It only draws and says which step was pressed.
+/// It only draws and says which step was pressed. The steps cannot be dragged, the chart places them.
 ///
 /// ```blood
-/// let steps = [controls.FlowStep { title: "New song", detail: "in the library" }, controls.FlowStep { title: "Check the cover", branches: ["Found", "Missing"] }]
+/// let steps = [controls.FlowStep { title: "New song", kind: "Trigger", sign: .Some(.File) }, controls.FlowStep { title: "Check the cover", branches: ["Found", "Missing"] }]
 /// controls.flowchart(mut v, "flow", steps, look, width) { step => .Flow { step } }
 /// ```
 // Behaviour and design after the component of the same name in Beautiful UI
@@ -17,12 +18,22 @@ pub struct FlowStep {
     pub detail: str = "",
     /// What can come out of the step, side by side under it.
     pub branches: Vec<str> = [],
+    /// Such as "Trigger" or "Condition", a small label over the title.
+    pub kind: str = "",
+    /// A sign in a tile before the title.
+    pub sign: Option<controls.Icon> = .None,
+    /// Marked with a ring. The app sets it, usually for the step pressed last.
+    pub selected: bool = false,
 }
 
 /// The `ui` id of the step `step`.
-pub fn flow_step_id(scope: ui.Id, key: str, step: u64) -> ui.Id { scope.child(key).child("step$step").child("action") }
+pub fn flow_step_id(scope: ui.Id, key: str, step: u64) -> ui.Id { scope.child(key).child("steps").child("step$step").child("action") }
 
-priv const FLOW_LINK: f32 = 16.0
+priv const FLOW_LINK: f32 = 28.0
+priv const FLOW_TILE: f32 = 36.0
+// The widest a step gets, so that the dotted ground shows beside it.
+priv const FLOW_STEP: f32 = 356.0
+priv const FLOW_DOTS: f32 = 22.0
 
 /// The chart, `width` points wide. `send` gets the place of the pressed step.
 pub fn flowchart<Msg>(
@@ -34,50 +45,91 @@ pub fn flowchart<Msg>(
     send: |u64| -> Msg,
 ) {
     let p = look.p
-    let inner = card_inner(look, width)
     let gap = look.d.space.s.to_f32()
+    let side = std.f32.max(width - gap * 2.0, 1.0)
+    let wide = std.f32.min(side, FLOW_STEP)
+    let line_w = look.d.line_width.to_f32()
     let strong = font(look.strong, look.d.text_size.body, 1.3)
     let small = font(look.text, look.d.text_size.small, 1.3)
-    let tall = std.f32.ceil(strong.line_height + small.line_height) + gap * 2.0
-    v.col(key, ui.Box { w: .Fixed(width), h: .Hug }) { mut v =>
-        for i in 0..steps.len() {
-            if i > 0 { flow_link(mut v, "link$i", ink(p.quiet), width) }
-            let detail = steps[i].detail.clone()
-            v.stack("step$i", ui.Box { w: .Fixed(width), h: .Fixed(tall) }) { mut v =>
-                let style = v.style(ui.Style {
-                    bg: .Some(ink(p.panel))
-                    hover_bg: .Some(ink(p.raised))
-                    pressed_bg: .Some(ink(p.raised))
-                    border_w: look.d.line_width.to_f32()
-                    border: .Some(ink(p.line))
-                    pressed_border: .Some(ink(p.text))
-                    radius: std.f32.min(look.d.corners.medium.to_f32(), tall / 2.0)
-                    pad: ui.Insets.zero()
-                    focus_for: v.scope_id().child("action")
-                })
-                v.button_box("action", "", .Fill, .Fill, style, send(i))
-                v.describe_label("${i + 1}. ${steps[i].title}, $detail")
-                v.col("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
-                    v.decorative()
-                    let title_wide = std.f32.min(std.f32.ceil(v.measure_text(steps[i].title, strong)) + 1.0, inner)
-                    write_cut(mut v, "title", steps[i].title, strong, p.text, title_wide)
-                    if !detail.is_empty() {
-                        let detail_wide = std.f32.min(std.f32.ceil(v.measure_text(detail, small)) + 1.0, inner)
-                        write_cut(mut v, "detail", detail, small, p.quiet, detail_wide)
+    let line = std.f32.ceil(small.line_height)
+    let branch_high = line + look.d.space.xs.to_f32() * 2.0
+    let talls: Vec<f32> = []
+    let total = gap * 2.0
+    for i in 0..steps.len() {
+        let text = std.f32.ceil(strong.line_height)
+        if !steps[i].kind.is_empty() { text += line }
+        if !steps[i].detail.is_empty() { text += line }
+        let tall = std.f32.max(text, FLOW_TILE) + gap * 2.0
+        talls.push(tall)
+        total += tall
+        if i > 0 { total += FLOW_LINK }
+        if !steps[i].branches.is_empty() { total += FLOW_LINK + branch_high }
+    }
+    v.stack(key, ui.Box { w: .Fixed(width), h: .Fixed(total) }) { mut v =>
+        flow_ground(mut v, look, width, total)
+        v.col("steps", ui.Box { w: .Fixed(width), h: .Fixed(total), align: .Center, pad: ui.Insets { left: 0.0, top: gap, right: 0.0, bottom: gap } }) { mut v =>
+            for i in 0..steps.len() {
+                if i > 0 { flow_links(mut v, "link$i", ink(p.quiet), width, [width / 2.0]) }
+                let detail = steps[i].detail.clone()
+                let kind = steps[i].kind.clone()
+                let selected = steps[i].selected
+                let tall = talls[i]
+                v.stack("step$i", ui.Box { w: .Fixed(wide), h: .Fixed(tall) }) { mut v =>
+                    let style = v.style(ui.Style {
+                        bg: .Some(ink(p.panel))
+                        hover_bg: .Some(ink(p.raised))
+                        pressed_bg: .Some(ink(p.raised))
+                        border_w: if selected { line_w * 1.5 } else { line_w }
+                        border: .Some(ink(if selected { p.accent_text } else { p.line }))
+                        pressed_border: .Some(ink(p.text))
+                        radius: std.f32.min(look.d.corners.large.to_f32(), tall / 2.0)
+                        pad: ui.Insets.zero()
+                        focus_for: v.scope_id().child("action")
+                    })
+                    v.button_box("action", "", .Fill, .Fill, style, send(i))
+                    let spoken = "${i + 1}. "
+                    if !kind.is_empty() { spoken.push("$kind: ") }
+                    spoken.push("${steps[i].title}, $detail")
+                    if selected { spoken.push(", selected") }
+                    v.describe_label(spoken)
+                    v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, gap, pad: ui.Insets.all(gap) }) { mut v =>
+                        v.decorative()
+                        let room = std.f32.max(wide - gap * 2.0, 1.0)
+                        if steps[i].sign is .Some(sign) {
+                            let tile = v.style(ui.Style { bg: .Some(ink(p.raised)), border: .Some(ink(p.line)), border_w: line_w, radius: look.d.corners.small.to_f32() })
+                            v.col("tile", ui.Box { w: .Fixed(FLOW_TILE), h: .Fixed(FLOW_TILE), align: .Center, justify: .Center, style: tile }) { mut v =>
+                                icon(mut v, "sign", sign, 16.0, ink(p.accent_text))
+                            }
+                            room = std.f32.max(room - FLOW_TILE - gap, 1.0)
+                        }
+                        v.col("text", ui.Box { w: .Fixed(room), h: .Hug }) { mut v =>
+                            if !kind.is_empty() {
+                                let kind_wide = std.f32.min(std.f32.ceil(v.measure_text(kind, small)) + 1.0, room)
+                                write_cut(mut v, "kind", kind, small, p.quiet, kind_wide)
+                            }
+                            let title_wide = std.f32.min(std.f32.ceil(v.measure_text(steps[i].title, strong)) + 1.0, room)
+                            write_cut(mut v, "title", steps[i].title, strong, p.text, title_wide)
+                            if !detail.is_empty() {
+                                let detail_wide = std.f32.min(std.f32.ceil(v.measure_text(detail, small)) + 1.0, room)
+                                write_cut(mut v, "detail", detail, small, p.quiet, detail_wide)
+                            }
+                        }
                     }
                 }
-            }
-            if !steps[i].branches.is_empty() {
-                let n = steps[i].branches.len()
-                let each = std.f32.max((width - gap * (n - 1).to_f32()) / n.to_f32(), 1.0)
-                flow_link(mut v, "fork$i", ink(p.quiet), width)
-                v.row("branches$i", ui.Box { w: .Fixed(width), h: .Hug, gap }) { mut v =>
-                    for j in 0..n {
-                        let style = v.style(ui.Style { border: .Some(ink(p.quiet)), border_w: look.d.line_width.to_f32(), radius: look.d.corners.small.to_f32() })
-                        v.col("branch$j", ui.Box { w: .Fixed(each), h: .Hug, align: .Center, pad: ui.Insets.all(look.d.space.xs.to_f32()), style }) { mut v =>
-                            let room = std.f32.max(each - gap * 2.0, 1.0)
-                            let wide = std.f32.min(std.f32.ceil(v.measure_text(steps[i].branches[j], small)) + 1.0, room)
-                            write_cut(mut v, "text", steps[i].branches[j], small, p.text, wide)
+                if !steps[i].branches.is_empty() {
+                    let n = steps[i].branches.len()
+                    let each = std.f32.max((side - gap * (n - 1).to_f32()) / n.to_f32(), 1.0)
+                    let ends: Vec<f32> = []
+                    for j in 0..n { ends.push(gap + each / 2.0 + (each + gap) * j.to_f32()) }
+                    flow_links(mut v, "fork$i", ink(p.quiet), width, ends)
+                    v.row("branches$i", ui.Box { w: .Fixed(side), h: .Fixed(branch_high), gap }) { mut v =>
+                        for j in 0..n {
+                            let style = v.style(ui.Style { bg: .Some(ink(p.panel)), border: .Some(ink(p.quiet)), border_w: line_w, radius: look.d.corners.small.to_f32() })
+                            v.col("branch$j", ui.Box { w: .Fixed(each), h: .Fixed(branch_high), align: .Center, justify: .Center, style }) { mut v =>
+                                let room = std.f32.max(each - gap * 2.0, 1.0)
+                                let shown = std.f32.min(std.f32.ceil(v.measure_text(steps[i].branches[j], small)) + 1.0, room)
+                                write_cut(mut v, "text", steps[i].branches[j], small, p.text, shown)
+                            }
                         }
                     }
                 }
@@ -86,9 +138,44 @@ pub fn flowchart<Msg>(
     }
 }
 
-priv fn flow_link<Msg>(mut v: ui.View<Msg>, key: str, colour: ui.Color, width: f32) {
+// Dots every `FLOW_DOTS` points. A canvas holds a limited number of strokes, so the ground is
+// cut into bands.
+priv fn flow_ground<Msg>(mut v: ui.View<Msg>, look: controls.Look, width: f32, height: f32) {
+    let across = std.num.max(std.num.min((width / FLOW_DOTS).to_u64(), 200), 1)
+    let rows_each = std.num.max(200 / across, 1)
+    let band = FLOW_DOTS * rows_each.to_f32()
+    let colour = ink(look.p.line)
+    v.col("ground", ui.Box { w: .Fixed(width), h: .Fixed(height) }) { mut v =>
+        let top: f32 = 0.0
+        let n: u64 = 0
+        while top < height {
+            let high = std.f32.min(band, height - top)
+            v.canvas("band$n", ui.Size { w: width, h: high }) { mut c, _t =>
+                for row in 0..rows_each {
+                    let y = FLOW_DOTS / 2.0 + FLOW_DOTS * row.to_f32()
+                    if y + 1.0 > high { break }
+                    for column in 0..across {
+                        let x = FLOW_DOTS / 2.0 + FLOW_DOTS * column.to_f32()
+                        c.line(ui.canvas.Pt.new(x - 0.75, y), ui.canvas.Pt.new(x + 0.75, y), ui.canvas.StrokeStyle { width: 1.5, ink: colour })
+                    }
+                }
+            }
+            v.decorative()
+            top += band
+            n += 1
+        }
+    }
+}
+
+// Curves from the middle of the chart down to each of `ends`.
+priv fn flow_links<Msg>(mut v: ui.View<Msg>, key: str, colour: ui.Color, width: f32, ends: Vec<f32>) {
     v.canvas(key, ui.Size { w: width, h: FLOW_LINK }) { mut c, _t =>
-        c.line(ui.canvas.Pt.new(width / 2.0, 1.0), ui.canvas.Pt.new(width / 2.0, FLOW_LINK - 1.0), ui.canvas.StrokeStyle { width: 1.5, ink: colour })
+        let pen = ui.canvas.StrokeStyle { width: 1.25, ink: colour }
+        // The curves of more branches than a canvas holds are left out.
+        for j in 0..std.num.min(ends.len(), 16) {
+            let (x, k) = (ends[j], FLOW_LINK * 0.55)
+            c.cubic_bezier(ui.canvas.Pt.new(width / 2.0, 1.0), ui.canvas.Pt.new(width / 2.0, 1.0 + k), ui.canvas.Pt.new(x, FLOW_LINK - 1.0 - k), ui.canvas.Pt.new(x, FLOW_LINK - 1.0), pen)
+        }
     }
     v.decorative()
 }

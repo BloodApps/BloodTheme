@@ -19,7 +19,7 @@ priv fn draw_flows(s: Flows, mut v: ui.View<FlowMsg>) {
         ]
         controls.insight_cards(mut v, "found", found, s.shown, s.look, s.width) { act => .Insight { act } }
         let steps: Vec<controls.FlowStep> = [
-            controls.FlowStep { title: "A song is added", detail: "to the library" },
+            controls.FlowStep { title: "A song is added", detail: "to the library", kind: "Trigger", sign: .Some(.File), selected: true },
             controls.FlowStep { title: "Look for its cover", branches: ["Found", "Missing"] },
         ]
         controls.flowchart(mut v, "flow", steps, s.look, s.width) { step => .Step { step } }
