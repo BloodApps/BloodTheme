@@ -692,6 +692,283 @@ function waveformDemo() {
 }
 waveformDemo();
 
+// The piano roll of controls.piano_roll. The notes are made up here and kept by the page, as an app does it.
+function pianoDemo() {
+  const grid = document.querySelector("#roll canvas");
+  const strip = document.querySelector("#rollstrip canvas");
+  const NAMES = ["C3", "B2", "A2", "G2", "F2", "E2", "D2", "C2", "B1", "A1", "G1", "F1", "E1", "D1", "C1", "B0"];
+  const KEYS = 52;
+  const ROW = 24;
+  const STEPS = 16;
+  const GRIP = 8;
+  const WORDS = {
+    en: { roll: "Piano roll", strength: "Strength", empty: "empty", selected: "selected", length: "length" },
+    de: { roll: "Notenraster", strength: "Anschlagstärke", empty: "leer", selected: "ausgewählt", length: "Länge" },
+  };
+  const notes = [[0, 2, 9, 45], [2, 1, 9, 80], [3, 1, 7, 55], [4, 2, 5, 90], [6, 1, 5, 65], [7, 1, 4, 100], [8, 2, 9, 75], [10, 1, 12, 50], [11, 1, 11, 85], [12, 2, 9, 60], [14, 2, 7, 95]]
+    .map(([start, length, row, strength]) => ({ start, length, row, strength, on: false }));
+  const cursor = { step: 0, row: 0, shown: false };
+  let held = null;
+  let newLength = 1;
+
+  const within = (v, low, high) => Math.min(Math.max(v, low), high);
+  const words = () => WORDS[root.lang === "de" ? "de" : "en"];
+  const drawing = () => document.querySelector(".rolltool button").getAttribute("aria-pressed") === "true";
+  const each = () => (grid.clientWidth - KEYS) / STEPS;
+  const spot = (event) => {
+    const box = grid.getBoundingClientRect();
+    const at = within((event.clientX - box.left - KEYS) / each(), 0, STEPS - 0.001);
+    return { at, step: Math.floor(at), row: within(Math.floor((event.clientY - box.top) / ROW), 0, NAMES.length - 1) };
+  };
+  const noteAt = (row, at) => [...notes].sort((a, b) => b.on - a.on).find((n) => n.row === row && at >= n.start && at < n.start + n.length);
+  const only = (note) => notes.forEach((n) => { n.on = n === note; });
+  const add = (row, start) => {
+    const note = { start, length: Math.min(newLength, STEPS - start), row, strength: 80, on: true };
+    only();
+    note.on = true;
+    notes.push(note);
+    return note;
+  };
+  const remove = (gone) => gone.forEach((note) => notes.splice(notes.indexOf(note), 1));
+  // What an edit changes: the selected notes, or the one at the cursor.
+  const targets = () => {
+    const picked = notes.filter((n) => n.on);
+    const here = noteAt(cursor.row, cursor.step);
+    return picked.length ? picked : here ? [here] : [];
+  };
+  // Moves notes together, no further than the grid goes.
+  const move = (picked, rows, steps) => {
+    if (!picked.length) return;
+    const dr = within(rows, -Math.min(...picked.map((n) => n.row)), NAMES.length - 1 - Math.max(...picked.map((n) => n.row)));
+    const ds = within(steps, -Math.min(...picked.map((n) => n.start)), STEPS - Math.max(...picked.map((n) => n.start + n.length)));
+    for (const n of picked) { n.row += dr; n.start += ds; }
+  };
+  const stretch = (picked, steps) => picked.forEach((n) => { n.length = within(n.length + steps, 1, STEPS - n.start); });
+
+  grid.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 && event.button !== 2) return;
+    grid.setPointerCapture(event.pointerId);
+    const p = spot(event);
+    const note = noteAt(p.row, p.at);
+    Object.assign(cursor, { step: p.step, row: p.row, shown: false });
+    if (event.button === 2) { held = { erase: true }; if (note) remove([note]); }
+    else if (note && event.shiftKey && note.on) note.on = false;
+    else if (note) {
+      if (!event.shiftKey && !note.on) only(note);
+      note.on = true;
+      const grip = Math.min(GRIP / each(), note.length / 2);
+      held = { note, stretch: p.at >= note.start + note.length - grip, from: p, start: note.start, end: note.start + note.length,
+        alone: !event.shiftKey, lengths: notes.filter((n) => n.on).map((n) => [n, n.length]) };
+    } else if (drawing()) held = { note: add(p.row, p.step), draw: true, from: p };
+    else {
+      if (!event.shiftKey) only();
+      held = { band: p, to: p, kept: notes.filter((n) => n.on) };
+    }
+    render();
+  });
+  grid.addEventListener("pointermove", (event) => {
+    if (!held) return;
+    const p = spot(event);
+    if (held.erase) { const note = noteAt(p.row, p.at); if (note) remove([note]); }
+    else if (held.band) {
+      held.to = p;
+      const [low, high] = [Math.min(held.band.at, p.at), Math.max(held.band.at, p.at)];
+      const [top, bottom] = [Math.min(held.band.row, p.row), Math.max(held.band.row, p.row)];
+      for (const n of notes) n.on = held.kept.includes(n) || (n.row >= top && n.row <= bottom && n.start <= high && n.start + n.length > low);
+    } else if (held.draw) {
+      if (p.step === held.from.step && !held.moved) return;
+      held.moved = true;
+      held.note.length = Math.max(p.step + 1 - held.note.start, 1);
+    } else if (held.stretch) {
+      if (!held.moved && Math.abs(p.at - held.from.at) < 0.5) return;
+      held.moved = true;
+      // The end goes as far as the pointer has, and every change starts from the lengths of then.
+      const long = Math.max(Math.round(held.end + p.at - held.from.at) - held.note.start, 1);
+      for (const [n, length] of held.lengths) n.length = length;
+      // Back where it was taken, every note is as long as it was.
+      stretch(held.lengths.map(([n]) => n), Math.abs(p.at - held.from.at) < 0.5 ? 0 : long - (held.end - held.note.start));
+    } else {
+      if (!held.moved && p.row === held.from.row && Math.abs(p.at - held.from.at) < 0.5) return;
+      held.moved = true;
+      const to = Math.max(Math.round(held.start + p.at - held.from.at), 0);
+      move(notes.filter((n) => n.on), p.row - held.note.row, to - held.note.start);
+    }
+    render();
+  });
+  const release = () => {
+    if (held?.note && (held.draw || (held.stretch && held.moved))) newLength = held.note.length;
+    // A press on one of several selected notes that did not pull selects only that one.
+    else if (held?.note && held.alone && !held.moved) only(held.note);
+    held = null;
+    render();
+  };
+  grid.addEventListener("pointerup", release);
+  grid.addEventListener("pointercancel", release);
+  grid.addEventListener("contextmenu", (event) => event.preventDefault());
+  grid.addEventListener("dblclick", (event) => {
+    const p = spot(event);
+    const note = noteAt(p.row, p.at);
+    if (note) { remove([note]); render(); }
+  });
+  grid.addEventListener("keydown", (event) => {
+    const way = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] }[event.key];
+    if (way && event.altKey) {
+      const picked = targets();
+      const was = picked[0] && { row: picked[0].row, start: picked[0].start };
+      move(picked, ...way);
+      if (was) Object.assign(cursor, { row: cursor.row + picked[0].row - was.row, step: cursor.step + picked[0].start - was.start });
+    } else if (way && event.shiftKey && way[1]) stretch(targets(), way[1]);
+    else if (way) Object.assign(cursor, { row: within(cursor.row + way[0], 0, NAMES.length - 1), step: within(cursor.step + way[1], 0, STEPS - 1) });
+    else if (event.key === "Home") cursor.step = 0;
+    else if (event.key === "End") cursor.step = STEPS - 1;
+    else if (event.key === "PageUp") cursor.row = 0;
+    else if (event.key === "PageDown") cursor.row = NAMES.length - 1;
+    else if (event.key === "Enter") {
+      const note = noteAt(cursor.row, cursor.step);
+      if (event.shiftKey) { if (note) note.on = !note.on; }
+      else if (note) only(note);
+      else add(cursor.row, cursor.step);
+    } else if (event.key === "Delete" || event.key === "Backspace") remove(targets());
+    else if (event.key === "Escape" && notes.some((n) => n.on)) only();
+    else if (event.key.toLowerCase() === "a" && (event.ctrlKey || event.metaKey)) notes.forEach((n) => { n.on = true; });
+    else return;
+    event.preventDefault();
+    cursor.shown = true;
+    render();
+  });
+
+  // The strip: the pointer sets the bars it passes, of the selected notes only when it starts at one.
+  const bar = (note) => KEYS + note.start * each() + 4;
+  let stroke = null;
+  const paint = (event) => {
+    const box = strip.getBoundingClientRect();
+    const here = event.clientX - box.left;
+    const level = Math.round(within(1 - (event.clientY - box.top - 4) / (box.height - 8), 0, 1) * 100);
+    const [low, high] = [Math.min(stroke.last, here) - 6, Math.max(stroke.last, here) + 6];
+    for (const n of notes) if ((!stroke.only || n.on) && bar(n) >= low && bar(n) <= high) n.strength = level;
+    stroke.last = here;
+    render();
+  };
+  strip.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    strip.setPointerCapture(event.pointerId);
+    const here = event.clientX - strip.getBoundingClientRect().left;
+    stroke = { last: here, only: notes.some((n) => n.on && Math.abs(bar(n) - here) <= 6) };
+    paint(event);
+  });
+  strip.addEventListener("pointermove", (event) => { if (stroke) paint(event); });
+  for (const end of ["pointerup", "pointercancel"]) strip.addEventListener(end, () => { stroke = null; });
+  strip.addEventListener("keydown", (event) => {
+    const by = { ArrowUp: 5, ArrowDown: -5, PageUp: 20, PageDown: -20, Home: -100, End: 100 }[event.key];
+    const ordered = [...notes].sort((a, b) => a.start - b.start || a.row - b.row);
+    const here = noteAt(cursor.row, cursor.step);
+    if (by) for (const n of here && !here.on ? [here] : targets()) n.strength = within(n.strength + by, 0, 100);
+    else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      const way = event.key === "ArrowLeft" ? -1 : 1;
+      const next = ordered[here && cursor.shown ? within(ordered.indexOf(here) + way, 0, ordered.length - 1) : 0];
+      if (next) Object.assign(cursor, { row: next.row, step: next.start });
+    } else return;
+    event.preventDefault();
+    cursor.shown = true;
+    render();
+  });
+
+  const context = (canvas) => {
+    const ratio = devicePixelRatio || 1;
+    canvas.width = Math.round(canvas.clientWidth * ratio);
+    canvas.height = Math.round(canvas.clientHeight * ratio);
+    const c = canvas.getContext("2d");
+    c.setTransform(ratio, 0, 0, ratio, 0, 0);
+    return c;
+  };
+
+  function render() {
+    const w = words();
+    const style = getComputedStyle(root);
+    const colour = (key) => style.getPropertyValue("--" + key).trim();
+    const c = context(grid);
+    const wide = grid.clientWidth;
+    const high = NAMES.length * ROW;
+    const rect = (x, y, width, height, fill) => { c.fillStyle = fill; c.fillRect(x, y, width, height); };
+    const box = (x, y, width, height, fill) => { c.fillStyle = fill; c.beginPath(); c.roundRect(x, y, Math.max(width, 1), Math.max(height, 1), 5); c.fill(); };
+    // A selected one is a ring with a gap inside it, which shows in every theme.
+    const noted = (x, y, width, height, on) => {
+      if (!on) return box(x, y, width, height, colour("accent-text"));
+      box(x, y, width, height, colour("text"));
+      box(x + 2, y + 2, width - 4, height - 4, colour("panel"));
+      box(x + 3, y + 3, width - 6, height - 6, colour("accent-text"));
+    };
+    c.font = `12px ${style.getPropertyValue("--font-text") || "sans-serif"}`;
+    c.textBaseline = "middle";
+    NAMES.forEach((name, row) => {
+      const marked = name.startsWith("A");
+      if (marked) rect(0, row * ROW, wide, ROW, colour("raised"));
+      rect(0, (row + 1) * ROW - 1, wide, 1, colour("line"));
+      c.fillStyle = colour(marked ? "accent-text" : "quiet");
+      c.fillText(name, 10, (row + 0.5) * ROW);
+    });
+    for (let step = 0; step < STEPS; step++) {
+      rect(KEYS + step * each(), 0, 1, high, step % 4 ? colour("line") : mix(colour("line"), colour("quiet"), 0.6));
+    }
+    for (const n of [...notes].sort((a, b) => a.on - b.on)) {
+      const x = KEYS + n.start * each() + 1;
+      const width = n.length * each() - 1.5;
+      noted(x, n.row * ROW + 2, width, ROW - 4, n.on);
+      if (width >= 14) rect(x + width - 6, n.row * ROW + 6, 2, ROW - 12, mix(colour("accent-text"), colour("panel"), 0.55));
+    }
+    const here = noteAt(cursor.row, cursor.step);
+    c.strokeStyle = colour("text");
+    if (cursor.shown) {
+      c.lineWidth = 2;
+      const [start, length] = here ? [here.start, here.length] : [cursor.step, 1];
+      c.beginPath();
+      c.roundRect(KEYS + start * each() + 1, cursor.row * ROW + 1, length * each() - 2, ROW - 2, 5);
+      c.stroke();
+    }
+    if (held?.band) {
+      const x = KEYS + Math.min(held.band.at, held.to.at) * each();
+      const y = Math.min(held.band.row, held.to.row) * ROW;
+      const width = Math.abs(held.to.at - held.band.at) * each();
+      const height = (Math.abs(held.to.row - held.band.row) + 1) * ROW;
+      c.globalAlpha = 0.16;
+      rect(x, y, width, height, colour("accent-text"));
+      c.globalAlpha = 1;
+      c.lineWidth = 1;
+      c.strokeStyle = colour("accent-text");
+      c.strokeRect(x, y, width, height);
+    }
+
+    const s = context(strip);
+    for (const n of [...notes].sort((a, b) => a.on - b.on)) {
+      const thick = n.on ? 9 : 5;
+      const long = Math.max((n.strength / 100) * 56, 2);
+      const layers = n.on ? [[0, "text"], [2, "panel"], [3, "accent-text"]] : [[0, "accent-text"]];
+      for (const [inset, key] of layers) {
+        s.fillStyle = colour(key);
+        s.beginPath();
+        s.roundRect(bar(n) - thick / 2 + inset, 60 - long + inset, thick - 2 * inset, Math.max(long - 2 * inset, 1), 2.5);
+        s.fill();
+      }
+    }
+
+    const time = (step) => `1.${Math.floor(step / 4) + 1}.${(step % 4) + 1}`;
+    const count = notes.filter((n) => n.on).length;
+    const said = [NAMES[cursor.row], time(cursor.step), here ? `${w.length} ${here.length}, ${here.strength} %` : w.empty,
+      here?.on && w.selected, count > (here?.on ? 1 : 0) && `${count} ${w.selected}`].filter(Boolean).join(", ");
+    grid.setAttribute("aria-label", `${w.roll}, ${said}`);
+    const aimed = here || targets()[0];
+    strip.setAttribute("aria-label", w.strength);
+    strip.setAttribute("aria-valuenow", String(aimed ? aimed.strength : 0));
+    strip.setAttribute("aria-valuetext", aimed ? `${NAMES[aimed.row]}, ${time(aimed.start)}, ${aimed.strength} %` : w.empty);
+    document.getElementById("rollsay").textContent = said;
+  }
+
+  document.querySelector(".rolltool").addEventListener("click", () => render());
+  new ResizeObserver(render).observe(grid);
+  new MutationObserver(render).observe(root, { attributes: true, attributeFilter: ["data-theme", "data-mode", "lang"] });
+}
+pianoDemo();
+
 // The curve of controls.value_curve, with the points kept by the page.
 function curveDemo() {
   const box = document.getElementById("vc");

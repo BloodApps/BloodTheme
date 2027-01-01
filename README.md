@@ -446,6 +446,34 @@ Times are whole numbers in any unit of yours. To follow the zoom and scroll of a
 
 With the mouse, a press on the field moves the cursor, a double click adds a point or removes the one under it, and points are dragged. With the keyboard on the field, Left and Right move the cursor, Home and End go to the start and the end, and Enter adds a point to the line at the cursor. On a point, Left and Right move it in time and Up and Down change its value, ten times as far with Shift, Home and End give it the lowest and the highest value, Enter moves the cursor to it and Delete or Backspace removes it. A point never passes its neighbours or leaves the view. `apply` empties `cursor_text` when the cursor or a point changes and gives a new or moved point no `text`, so set your own again after it. Space is never taken. A screen reader hears the name of every part and its text. Handles are drawn for up to 200 points in the view.
 
+### Piano roll
+
+Notes on a grid of pitches and time, with a strip below for the strength of each note. The app keeps a `controls.PianoRoll`, hands it every action of the control and reads the notes from it. Only what is in sight is drawn, and notes too short to tell apart only once, so a roll with very many notes stays quick.
+
+```blood
+let keys = [controls.RollKey { pitch: 61, name: "C#4" }, controls.RollKey { pitch: 60, name: "C4", marked: true }]
+s.roll = controls.PianoRoll { keys, length: 1536, snap: 24, beat: 96, bar: 384 }
+controls.piano_roll(mut v, "notes", s.roll, controls.RollWords {}, look, width, 480.0) { action => .Roll { action } }
+// and where the message arrives:
+s.roll.apply(action)
+```
+
+| Part | What it does |
+|---|---|
+| `controls.PianoRoll` | the notes and what is seen of them. `keys` are the rows from the top, `length`, `snap`, `beat` and `bar` count in ticks, `view_from`, `view_length` and `top` say what is shown, `tool` what a press on empty ground does, `colour` the colour of the notes |
+| `controls.Note` | `pitch`, `start` and `length` in ticks, `strength` from 0 to 1, and `selected` |
+| `controls.RollKey` | one row: `pitch`, `name` and whether it is `marked` |
+| `controls.RollTool` | `.Draw` or `.Select` |
+| `controls.RollAction` | what the user wants, for `PianoRoll.apply` |
+| `controls.RollWords` | the words a screen reader hears and the name of the strip, in English unless you set them |
+| `controls.PIANO_ROLL_MIN_WIDTH`, `controls.PIANO_ROLL_MIN_HEIGHT` | it is as wide as you say and shows as many whole rows as fit the height, from 320 by 240 points on |
+
+With the mouse, a press on empty ground draws a note, longer when pulled to the right. With the select tool it pulls a frame around notes instead. A press on a note selects it, with Shift besides the others. Pulling a note moves the selected ones, pulling its right end stretches them, and a double click or the right button removes. Pulling over the strip sets strengths, of the selected notes only when it starts at one of them. The wheel scrolls, with Shift along the time.
+
+With the keyboard on the grid, the arrows, Home, End, Page Up and Page Down move a cursor. Enter adds a note there or selects the one there, and with Shift selects besides the others. Ctrl or Cmd with A selects all, Escape drops that, Delete or Backspace removes. Alt with the arrows moves the selected notes, Shift with Left or Right makes them shorter or longer. Where nothing is selected, these act on the note at the cursor. On the strip, Left and Right go from note to note and Up, Down, Page Up, Page Down, Home and End set the strength of that note, and of all selected ones if it is one of them. Space is never taken, so it stays free for play and pause. A screen reader hears the row, the time as bar, beat and step, and the note there.
+
+Notes on a pitch without a row, such as when only the notes of a key are shown, are not drawn and no edit changes them.
+
 ## With Blood's window library
 
 The package holds only values and does not depend on `ui`. [`example/`](example/example.blood) shows how to turn a palette into a `ui.Style` for a button, a panel and a text:

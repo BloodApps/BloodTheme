@@ -526,6 +526,11 @@ th, td { padding: var(--space-xs) var(--space-s); height: var(--control-height);
 .wffade { top: 13px; height: 24px; z-index: 3; align-items: center; }
 .wffade::after { width: 14px; height: 14px; background: var(--text); }
 .wf [hidden] { display: none; }
+/* The piano roll of controls.piano_roll. */
+.rolltool { width: 180px; }
+.roll { position: relative; height: 384px; user-select: none; }
+.roll.strength { height: 64px; }
+.roll canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 
 /* The curve of controls.value_curve. */
 .vc { position: relative; height: 120px; user-select: none; touch-action: none; }

@@ -1,0 +1,586 @@
+/// A piano roll: notes on a grid of pitches and time, with a strip below for the strength of each note.
+///
+/// The app keeps a `controls.PianoRoll` with the notes and what is shown of them. The control draws it
+/// and says what the user wants, and the app hands that to `PianoRoll.apply`, which does it: notes snap
+/// to the grid of the roll, and several can be selected, moved, stretched and removed together.
+///
+/// ```blood
+/// controls.piano_roll(mut v, "notes", s.roll, controls.RollWords {}, look, width, 480.0) { action =>
+///     .Roll { action }
+/// }
+/// // and where the message arrives:
+/// s.roll.apply(action)
+/// ```
+///
+/// Only what is in sight is drawn, as plain filled parts, and notes too short to tell apart only once, so a
+/// roll with very many notes stays quick.
+namespace controls
+
+/// The words of the piano roll, for an app in another language.
+pub struct RollWords {
+    /// The name of the grid for a screen reader.
+    pub roll: str = "Piano roll"
+    /// The name of the strip below, which is also written above it.
+    pub strength: str = "Strength"
+    /// Said of a place on the grid without a note.
+    pub empty: str = "empty"
+    /// Said of a selected note, and after the number of them.
+    pub selected: str = "selected"
+    /// Comes before the length of a note, in steps of the grid.
+    pub length: str = "length"
+    /// Shown when the roll has no rows or no length.
+    pub none: str = "No notes."
+}
+
+/// The narrowest width the piano roll is drawn at, in points.
+pub const PIANO_ROLL_MIN_WIDTH: f32 = 320.0
+/// The lowest height the piano roll is drawn at, in points.
+pub const PIANO_ROLL_MIN_HEIGHT: f32 = 240.0
+
+// The column of the names, the strip of strengths with the line of its name above it, and the room
+// above and below the grid, which keeps rows clear of the round corners of the card.
+priv const ROLL_NAMES: f32 = 52.0
+priv const ROLL_STRIP: f32 = 64.0
+priv const ROLL_HEAD: f32 = 22.0
+priv const ROLL_VPAD: f32 = 4.0
+// How far from the end of a note the mouse stretches it.
+priv const ROLL_GRIP: f32 = 8.0
+// A bar of the strip: its width, how far right of the start of its note it stands, and how close the
+// mouse has to be.
+priv const ROLL_BAR: f32 = 5.0
+priv const ROLL_PICKED_BAR: f32 = 9.0
+priv const ROLL_BAR_AT: f32 = 4.0
+priv const ROLL_BAR_REACH: f32 = 6.0
+// Lines of the grid closer than this are left out.
+priv const ROLL_LINE_ROOM: f32 = 5.0
+// A wheel notch is about 24 points and moves two rows.
+priv const ROLL_NOTCH_ROW: f32 = 12.0
+
+/// Where things are on a grid `wide` points wide: `span` ticks from `from`, and `rows` rows from `top`.
+@derive(Copy)
+struct RollPlaces {
+    from: u64
+    span: u64
+    length: u64
+    top: u64
+    rows: u64
+    keys: u64
+    wide: f32
+    /// How high one row is.
+    row: f32
+}
+
+fn roll_places(roll: controls.PianoRoll, wide: f32, row: f32, fit: u64) -> controls.RollPlaces {
+    let (from, span) = roll_view(roll)
+    let rows = std.num.min(fit, roll.keys.len())
+    let top = std.num.min(roll.top, roll.keys.len() - rows)
+    RollPlaces { from, span, length: roll.length, top, rows, keys: roll.keys.len(), wide, row }
+}
+
+// Where a tick is, which may be left or right of the grid.
+priv fn RollPlaces.x(p: RollPlaces, tick: u64) -> f32 {
+    ((tick.to_f64() - p.from.to_f64()) / p.span.to_f64()).to_f32() * p.wide
+}
+
+// How many points wide the grid is, counting a part of one.
+priv fn roll_columns(p: controls.RollPlaces) -> u64 { std.f32.ceil(std.f32.max(p.wide, 1.0)).to_u64() }
+
+// How many ticks so many points are, at least one.
+priv fn RollPlaces.ticks(p: RollPlaces, points: f32) -> u64 {
+    std.num.max(std.f64.ceil((points / p.wide).to_f64() * p.span.to_f64()).to_u64(), 1)
+}
+
+// The tick at a place, which stays in what is shown.
+priv fn RollPlaces.tick(p: RollPlaces, x: f32) -> u64 {
+    let part = (ui.clamp01(x / p.wide)).to_f64()
+    p.from + std.num.min(std.f64.floor(part * p.span.to_f64()).to_u64(), p.span - 1)
+}
+
+priv fn RollPlaces.spot(p: RollPlaces, x: f32, y: f32) -> controls.RollSpot {
+    let down = std.f32.max(y / p.row, 0.0).to_u64()
+    controls.RollSpot { tick: p.tick(x), key: p.top + std.num.min(down, p.rows - 1), grip: p.ticks(ROLL_GRIP) }
+}
+
+/// A note as it is drawn on the grid.
+@derive(Copy)
+struct RollMark {
+    /// Which note it is.
+    note: u64
+    at: ui.Rect
+    selected: bool
+    /// Whether its end is in sight, where it has a grip.
+    ends: bool
+}
+
+/// The notes in sight, the selected ones last so that they lie on top. Nothing of one is outside the grid.
+/// Of the notes too short to see apart, one is drawn per point and row, however many there are.
+fn roll_marks(roll: controls.PianoRoll, p: controls.RollPlaces) -> Vec<controls.RollMark> {
+    let out: Vec<controls.RollMark> = []
+    let columns = roll_columns(p)
+    for picked in [false, true] {
+        let taken: Vec<bool> = []
+        for _i in 0..p.rows * columns { taken.push(false) }
+        for i in 0..roll.notes.len() {
+            let n = roll.notes[i]
+            if n.selected != picked || n.start >= p.from + p.span || n.start + n.length <= p.from { continue }
+            let .Some(row) = roll_row(roll.keys, n.pitch) else { continue }
+            if row < p.top || row >= p.top + p.rows { continue }
+            let left = std.f32.max(p.x(n.start) + 1.0, 0.0)
+            let right = p.x(n.start + n.length) - 0.5
+            // At least a sliver is left of a very short one.
+            let wide = std.f32.max(std.f32.min(right, p.wide) - left, 2.0)
+            let at = ui.Rect.new(std.f32.min(left, p.wide - wide), (row - p.top).to_f32() * p.row + 2.0, wide, p.row - 4.0)
+            if wide <= 2.0 {
+                let slot = (row - p.top) * columns + std.num.min(at.x.to_u64(), columns - 1)
+                if taken[slot] { continue }
+                taken[slot] = true
+            }
+            out.push(controls.RollMark { note: i, at, selected: picked, ends: right <= p.wide })
+        }
+    }
+    out
+}
+
+/// The bars of the strip, `high` points high, in the order of `roll_marks`. Every row counts, also one that
+/// is scrolled away. Of bars that start at the same point, the highest is drawn.
+fn roll_bars(roll: controls.PianoRoll, p: controls.RollPlaces, high: f32) -> Vec<controls.RollMark> {
+    let out: Vec<controls.RollMark> = []
+    let columns = roll_columns(p)
+    for picked in [false, true] {
+        // For each point, the place in `out` of its bar plus 1.
+        let taken: Vec<u64> = []
+        for _i in 0..columns { taken.push(0) }
+        for i in 0..roll.notes.len() {
+            let n = roll.notes[i]
+            if n.selected != picked || n.start < p.from || n.start >= p.from + p.span { continue }
+            if roll_row(roll.keys, n.pitch) is .None { continue }
+            let thick = if picked { ROLL_PICKED_BAR } else { ROLL_BAR }
+            let left = std.f32.max(std.f32.min(p.x(n.start) + ROLL_BAR_AT - thick / 2.0, p.wide - thick), 0.0)
+            let long = std.f32.max(ui.clamp01(n.strength) * (high - 8.0), 2.0)
+            let bar = controls.RollMark { note: i, at: ui.Rect.new(left, high - 4.0 - long, thick, long), selected: picked, ends: true }
+            let slot = std.num.min(left.to_u64(), columns - 1)
+            if taken[slot] != 0 {
+                let there = taken[slot] - 1
+                if long > out[there].at.h { out[there] = bar }
+                continue
+            }
+            out.push(bar)
+            taken[slot] = out.len()
+        }
+    }
+    out
+}
+
+/// The colours of the piano roll, as `0xRRGGBB`.
+@derive(Copy)
+struct RollInk {
+    note: u32
+    /// The line at the end of a note.
+    grip: u32
+    /// Around a selected note, around the cursor and around what has the keyboard.
+    picked: u32
+    /// Between the ring of a selected note and its colour, which can be close to the ring.
+    gap: u32
+    /// The ground of a row that stands out.
+    marked: u32
+    /// The name of such a row.
+    marked_name: u32
+    name: u32
+    /// Lines of rows and steps, of beats and of bars.
+    line: u32
+    beat: u32
+    bar: u32
+    /// The frame that selects.
+    band: u32
+}
+
+fn roll_ink(p: theme.Palette, colour: Option<u32>) -> controls.RollInk {
+    let note = colour ?? p.accent_text
+    RollInk {
+        note
+        grip: wave_blend(note, p.panel, 0.55)
+        picked: p.text
+        gap: p.panel
+        marked: p.raised
+        marked_name: p.accent_text
+        name: p.quiet
+        line: p.line
+        beat: wave_blend(p.line, p.quiet, 0.35)
+        bar: wave_blend(p.line, p.quiet, 0.75)
+        band: p.accent_text
+    }
+}
+
+/// One filled part of a note or a bar.
+@derive(Copy)
+struct RollLayer {
+    at: ui.Rect
+    colour: u32
+}
+
+/// What is painted for a mark, from the bottom up: a selected one is a ring with a gap inside it.
+fn roll_layers(mark: controls.RollMark, shades: controls.RollInk) -> Vec<controls.RollLayer> {
+    if !mark.selected { return [controls.RollLayer { at: mark.at, colour: shades.note }] }
+    [
+        controls.RollLayer { at: mark.at, colour: shades.picked },
+        controls.RollLayer { at: roll_inset(mark.at, 2.0), colour: shades.gap },
+        controls.RollLayer { at: roll_inset(mark.at, 3.0), colour: shades.note },
+    ]
+}
+
+// `at` smaller by `by` on every side, and never less than a sliver.
+priv fn roll_inset(at: ui.Rect, by: f32) -> ui.Rect {
+    let across = std.f32.min(by, (at.w - 1.0) / 2.0)
+    let down = std.f32.min(by, (at.h - 1.0) / 2.0)
+    ui.Rect.new(at.x + across, at.y + down, at.w - across * 2.0, at.h - down * 2.0)
+}
+
+/// The time of a tick as bar, beat and step, each counted from 1.
+fn roll_time(roll: controls.PianoRoll, tick: u64) -> str {
+    let step = roll_step(roll)
+    if roll.beat == 0 { return "${tick / step + 1}" }
+    if roll.bar == 0 { return "${tick / roll.beat + 1}.${tick % roll.beat / step + 1}" }
+    let rest = tick % roll.bar
+    "${tick / roll.bar + 1}.${rest / roll.beat + 1}.${rest % roll.beat / step + 1}"
+}
+
+priv fn roll_percent(strength: f32) -> str { "${std.f32.round(ui.clamp01(strength) * 100.0).to_u32()} %" }
+
+// The row of the cursor, whatever the app set.
+priv fn roll_cursor_key(roll: controls.PianoRoll) -> u64 { std.num.min(roll.cursor.key, roll.keys.len() - 1) }
+
+// What a screen reader hears about the place of the cursor.
+fn roll_said(roll: controls.PianoRoll, words: controls.RollWords) -> str {
+    let key = roll_cursor_key(roll)
+    let said = "${roll.keys[key].name}, ${roll_time(roll, roll.cursor.tick)}"
+    let count: u64 = 0
+    for n in roll.notes { if n.selected { count += 1 } }
+    let here = false
+    if roll_under_cursor(roll) is .Some(i) {
+        let n = roll.notes[i]
+        let steps = std.num.max((n.length + roll_step(roll) / 2) / roll_step(roll), 1)
+        said = "$said, ${words.length} $steps, ${roll_percent(n.strength)}"
+        here = n.selected
+    } else {
+        said = "$said, ${words.empty}"
+    }
+    if here { said = "$said, ${words.selected}" }
+    // How many are selected elsewhere, or with this one.
+    if count > (if here { 1 } else { 0 }) { said = "$said, $count ${words.selected}" }
+    said
+}
+
+// The note whose strength the keyboard changes, said with its row and time.
+priv fn roll_strength_said(roll: controls.PianoRoll, words: controls.RollWords) -> (str, f32) {
+    let picked = roll_strength_targets(roll)
+    if picked.is_empty() { return (words.empty.clone(), 0.0) }
+    let at = roll_under_cursor(roll) ?? picked[0]
+    let n = roll.notes[at]
+    let name = if roll_row(roll.keys, n.pitch) is .Some(row) { roll.keys[row].name.clone() } else { "" }
+    ("$name, ${roll_time(roll, n.start)}, ${roll_percent(n.strength)}", ui.clamp01(n.strength) * 100.0)
+}
+
+/// `roll` as a card, `width` points wide and `height` high at the most, at least `PIANO_ROLL_MIN_WIDTH`
+/// and `PIANO_ROLL_MIN_HEIGHT`. It shows as many whole rows as fit. `send` turns what the user wants into
+/// a message of the app, which gives it to `PianoRoll.apply`.
+///
+/// With the mouse: with `tool` on `.Draw`, a press on empty ground draws a note, longer when pulled to the
+/// right. With `.Select` it pulls a frame around notes. A press on a note selects it, with Shift besides
+/// the others, and pulling it moves the selected notes, at its right end stretches them. A double click
+/// or the right button removes. On the strip, pulling sets the strength of the notes passed, and of the
+/// selected ones only when it starts at one of them. The wheel scrolls, with Shift along the time.
+///
+/// With the keyboard on the grid, the arrows move a cursor, which Home, End, Page Up and Page Down take
+/// further. Enter adds a note there or selects the one that is there, and with Shift selects besides the
+/// others. Ctrl or Cmd with A selects all, Escape drops that, Delete or Backspace removes. Alt with the
+/// arrows moves the selected notes, Shift with Left or Right makes them shorter or longer. Where nothing is
+/// selected, these act on the note at the cursor. On the strip, Left and Right go from note to note, and
+/// Up, Down, Page Up, Page Down, Home and End set the strength of the note there, and of the selected
+/// ones if it is one of them. Space is never taken, so that it stays with the app, for example to play.
+pub fn piano_roll<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    key: str,
+    roll: controls.PianoRoll,
+    words: controls.RollWords,
+    look: controls.Look,
+    width: f32,
+    height: f32,
+    send: |controls.RollAction| -> Msg,
+) {
+    let across = std.f32.max(width, controls.PIANO_ROLL_MIN_WIDTH)
+    let down = std.f32.max(height, controls.PIANO_ROLL_MIN_HEIGHT)
+    let rule = look.d.line_width.to_f32()
+    let style = card_style(mut v, look)
+    let inner = across - rule * 2.0
+    let row = std.f32.max(look.d.control_height.to_f32() - 12.0, 20.0)
+    v.col(key, ui.Box { w: .Fixed(across), pad: ui.Insets.all(rule), style }) { mut v =>
+        if roll.length == 0 || roll.keys.is_empty() {
+            v.col("none", ui.Box { w: .Fill, h: .Fixed(down - rule * 2.0), align: .Center, justify: .Center }) { mut v =>
+                write_cut(mut v, "text", words.none, font(look.text, look.d.text_size.body, 1.3), look.p.quiet, inner - 16.0)
+            }
+            return
+        }
+        // The line between the grid and the strip is one of the two.
+        let room = down - rule * 2.0 - ROLL_VPAD * 2.0 - ROLL_STRIP - ROLL_HEAD - 1.0
+        let fit = std.num.max(std.f32.floor(room / row).to_u64(), 1)
+        let places = roll_places(roll, inner - ROLL_NAMES, row, fit)
+        let shades = roll_ink(look.p, roll.colour)
+        v.col("in", ui.Box { pad: ui.Insets.xy(0.0, ROLL_VPAD) }) { mut v =>
+            v.row("main", ui.Box {}) { mut v =>
+                roll_names(mut v, roll, look, places, shades)
+                roll_grid(mut v, roll, words, look, places, shades, send)
+            }
+            let rule_style = v.style(ui.Style { bg: .Some(ink(shades.line)) })
+            v.rect("rule", ui.Box { w: .Fixed(inner), h: .Fixed(1.0), style: rule_style })
+            v.decorative()
+            v.row("head", ui.Box { w: .Fixed(inner), h: .Fixed(ROLL_HEAD), align: .Center, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+                write_cut(mut v, "name", words.strength, font(look.strong, look.d.text_size.small, 1.2), look.p.quiet, inner - 20.0)
+                v.decorative()
+            }
+            v.row("strip", ui.Box {}) { mut v =>
+                v.rect("room", ui.Box { w: .Fixed(ROLL_NAMES), h: .Fixed(ROLL_STRIP) })
+                v.decorative()
+                roll_strip(mut v, roll, words, look, places, shades, send)
+            }
+        }
+    }
+}
+
+// The names of the rows, left of the grid.
+priv fn roll_names<Msg>(mut v: ui.View<Msg>, roll: controls.PianoRoll, look: controls.Look, places: controls.RollPlaces, shades: controls.RollInk) {
+    let high = places.rows.to_f32() * places.row
+    v.col("names", ui.Box { w: .Fixed(ROLL_NAMES), h: .Fixed(high) }) { mut v =>
+        for at in 0..places.rows {
+            let y = at.to_f32() * places.row
+            if roll.keys[places.top + at].marked { roll_fill(mut v, ui.Rect.new(0.0, y, ROLL_NAMES, places.row), shades.marked, 0.0) }
+            roll_fill(mut v, ui.Rect.new(0.0, y + places.row - 1.0, ROLL_NAMES, 1.0), shades.line, 0.0)
+        }
+        for at in 0..places.rows {
+            let k = places.top + at
+            let marked = roll.keys[k].marked
+            let face = font(if marked { look.strong } else { look.text }, look.d.text_size.small, 1.0)
+            let colour = if marked { shades.marked_name } else { shades.name }
+            v.row_ix(at, ui.Box { w: .Fixed(ROLL_NAMES), h: .Fixed(places.row), align: .Center, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+                write_cut(mut v, "name", roll.keys[k].name, face, colour, ROLL_NAMES - 16.0)
+                v.decorative()
+            }
+        }
+    }
+}
+
+// A filled part drawn on the open box. It is no widget: very many of them cost little.
+priv fn roll_fill<Msg>(mut v: ui.View<Msg>, at: ui.Rect, colour: u32, radius: f32) {
+    let _ = v.paint_rect(ui.PaintRect { at, fill: ink(colour), radius })
+}
+
+// The lines of the time: of every step where there is room, else of the beats or of the bars.
+priv fn roll_lines<Msg>(mut v: ui.View<Msg>, roll: controls.PianoRoll, places: controls.RollPlaces, shades: controls.RollInk, high: f32) {
+    let each = places.wide / places.span.to_f32()
+    let step = roll_step(roll)
+    let every = [step, roll.beat, roll.bar]
+    let colours = [shades.line, shades.beat, shades.bar]
+    for i in 0..3u64 {
+        let gap = every[i]
+        if gap == 0 || gap.to_f32() * each < ROLL_LINE_ROOM { continue }
+        let tick = (places.from + gap - 1) / gap * gap
+        while tick < places.from + places.span {
+            roll_fill(mut v, ui.Rect.new(std.f32.min(places.x(tick), places.wide - 1.0), 0.0, 1.0, high), colours[i], 0.0)
+            tick += gap
+        }
+    }
+    roll_fill(mut v, ui.Rect.new(0.0, 0.0, 1.0, high), shades.bar, 0.0)
+}
+
+// The look of a part that takes the mouse and the keyboard. Its edge is the sign that it has the keyboard.
+priv fn roll_reach_style(shades: controls.RollInk) -> ui.Style {
+    let clear = ui.Color.clear()
+    ui.Style {
+        bg: .Some(clear)
+        hover_bg: .Some(clear)
+        pressed_bg: .Some(clear)
+        border_w: 2.0
+        border: .Some(clear)
+        pressed_border: .Some(ink(shades.picked))
+        pad: ui.Insets.zero()
+    }
+}
+
+priv fn roll_grid<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    roll: controls.PianoRoll,
+    words: controls.RollWords,
+    look: controls.Look,
+    places: controls.RollPlaces,
+    shades: controls.RollInk,
+    send: |controls.RollAction| -> Msg,
+) {
+    let high = places.rows.to_f32() * places.row
+    let radius = std.f32.min(look.d.corners.small.to_f32(), 6.0)
+    v.col("grid", ui.Box { w: .Fixed(places.wide), h: .Fixed(high) }) { mut v =>
+        for at in 0..places.rows {
+            let y = at.to_f32() * places.row
+            if roll.keys[places.top + at].marked { roll_fill(mut v, ui.Rect.new(0.0, y, places.wide, places.row), shades.marked, 0.0) }
+            roll_fill(mut v, ui.Rect.new(0.0, y + places.row - 1.0, places.wide, 1.0), shades.line, 0.0)
+        }
+        roll_lines(mut v, roll, places, shades, high)
+        for mark in roll_marks(roll, places) {
+            for layer in roll_layers(mark, shades) { roll_fill(mut v, layer.at, layer.colour, radius) }
+            if mark.ends && mark.at.w >= 14.0 {
+                roll_fill(mut v, ui.Rect.new(mark.at.right() - 6.0, mark.at.y + 4.0, 2.0, mark.at.h - 8.0), shades.grip, 1.0)
+            }
+        }
+        roll_cursor(mut v, roll, places, shades, radius)
+        roll_band(mut v, roll, places, shades)
+        let reach = v.style(roll_reach_style(shades))
+        // No `on_click`: it would take Space, which belongs to the app.
+        v.rect("reach", ui.Box { w: .Fixed(places.wide), h: .Fixed(high), style: reach })
+        v.describe_label(words.roll)
+        v.describe(0u8, roll_said(roll, words))
+        roll_grid_mouse(mut v, roll, places, send)
+        roll_grid_keys(mut v, roll, places, send)
+    }
+}
+
+// The outline of the cell or note where the keyboard is.
+priv fn roll_cursor<Msg>(mut v: ui.View<Msg>, roll: controls.PianoRoll, places: controls.RollPlaces, shades: controls.RollInk, radius: f32) {
+    if !roll.cursor.shown { return }
+    let key = roll_cursor_key(roll)
+    if key < places.top || key >= places.top + places.rows { return }
+    let (from, long) = if roll_under_cursor(roll) is .Some(i) {
+        (roll.notes[i].start, roll.notes[i].length)
+    } else {
+        (roll.cursor.tick, roll_step(roll))
+    }
+    if from >= places.from + places.span || from + long <= places.from { return }
+    let left = std.f32.max(places.x(from), 0.0)
+    let right = std.f32.min(places.x(from + long), places.wide)
+    let at = ui.Rect.new(left, (key - places.top).to_f32() * places.row, std.f32.max(right - left, 4.0), places.row)
+    let _ = v.paint_rect(ui.PaintRect { at, fill: ui.Color.clear(), radius, border_w: 2.0, border_color: ink(shades.picked) })
+}
+
+// The frame that is being pulled around notes.
+priv fn roll_band<Msg>(mut v: ui.View<Msg>, roll: controls.PianoRoll, places: controls.RollPlaces, shades: controls.RollInk) {
+    let .Some(.Band { from, to, .. }) = roll.drag else { return }
+    let left = std.f32.max(places.x(std.num.min(from.tick, to.tick)), 0.0)
+    let right = std.f32.min(places.x(std.num.max(from.tick, to.tick) + 1), places.wide)
+    let upper = std.num.max(std.num.min(from.key, to.key), places.top)
+    let lower = std.num.min(std.num.max(from.key, to.key) + 1, places.top + places.rows)
+    if right <= left || lower <= upper { return }
+    let at = ui.Rect.new(left, (upper - places.top).to_f32() * places.row, right - left, (lower - upper).to_f32() * places.row)
+    let _ = v.paint_rect(ui.PaintRect { at, fill: ui.Color.from_rgb(shades.band, 0.16), border_w: 1.0, border_color: ink(shades.band) })
+}
+
+// What the mouse on the grid says. `None` leaves the event to the page around the roll.
+fn roll_mouse(places: controls.RollPlaces, held: bool, e: ui.InputEvent) -> Option<controls.RollAction> {
+    match e.kind {
+        .Down { button, clicks } => {
+            let at = places.spot(e.x, e.y)
+            if button is .Left { return .Some(.Press { at, shift: e.mods.shift, clicks }) }
+            if button is .Right { return .Some(.Erase { at }) }
+            .None
+        }
+        .Move => if held { .Some(.Drag { at: places.spot(e.x, e.y) }) } else { .None },
+        .Up { .. } => .Some(.Release),
+        .Cancel => .Some(.Release),
+        .Wheel { dx, dy, precise } => {
+            let (across, down) = if e.mods.shift { (dx + dy, 0.0f32) } else { (dx, dy) }
+            // Where there is nowhere left to go, the page around the roll scrolls.
+            let rows = (down > 0.0 && places.top + places.rows < places.keys) || (down < 0.0 && places.top > 0)
+            let time = (across > 0.0 && places.from + places.span < places.length) || (across < 0.0 && places.from > 0)
+            if !rows && !time { return .None }
+            let keys = if !rows { 0.0 } else { down / (if precise { places.row } else { ROLL_NOTCH_ROW }) }
+            let ticks = if time { across / places.wide * places.span.to_f32() } else { 0.0 }
+            .Some(.Wheel { keys, ticks, shown: places.rows })
+        }
+        _ => .None,
+    }
+}
+
+priv fn roll_grid_mouse<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    roll: controls.PianoRoll,
+    places: controls.RollPlaces,
+    send: |controls.RollAction| -> Msg,
+) {
+    let held = roll.drag is .Some(_)
+    v.on_input(|move e: ui.InputEvent| -> ui.Reply<Msg> {
+        if roll_mouse(places, held, e) is .Some(action) { .Send(send(action)) } else { .Pass }
+    })
+}
+
+priv fn roll_grid_keys<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    roll: controls.PianoRoll,
+    places: controls.RollPlaces,
+    send: |controls.RollAction| -> Msg,
+) {
+    let shown = places.rows
+    let page = shown.to_i64()
+    let far = places.length.to_i64()
+    let moves: [(ui.KeyIn, i64, i64); 8] = [
+        (.Left, 0, -1), (.Right, 0, 1), (.Up, -1, 0), (.Down, 1, 0),
+        (.Home, 0, 0 - far), (.End, 0, far), (.PageUp, 0 - page, 0), (.PageDown, page, 0),
+    ]
+    for (key, keys, steps) in moves {
+        v.on_key(key, ui.Mods {}, send(.Cursor { keys, steps, shown }))
+    }
+    v.on_key(.Enter, ui.Mods {}, send(.Add))
+    v.on_key(.Enter, ui.Mods { shift: true }, send(.Toggle))
+    v.on_key(.Delete, ui.Mods {}, send(.Remove))
+    v.on_key(.Backspace, ui.Mods {}, send(.Remove))
+    // 'a'
+    v.on_key(.Char { ch: 97 }, ui.Mods { ctrl: true }, send(.SelectAll))
+    v.on_key(.Char { ch: 97 }, ui.Mods { cmd: true }, send(.SelectAll))
+    // Without a selection, Escape stays with the app, for example to close a dialog.
+    let any = false
+    for n in roll.notes { if n.selected { any = true } }
+    if any { v.on_key(.Escape, ui.Mods {}, send(.Deselect)) }
+    let nudges: [(ui.KeyIn, i64, i64); 4] = [(.Left, 0, -1), (.Right, 0, 1), (.Up, -1, 0), (.Down, 1, 0)]
+    for (key, keys, steps) in nudges {
+        v.on_key(key, ui.Mods { opt: true }, send(.Move { keys, steps, shown }))
+    }
+    v.on_key(.Left, ui.Mods { shift: true }, send(.Stretch { steps: -1 }))
+    v.on_key(.Right, ui.Mods { shift: true }, send(.Stretch { steps: 1 }))
+}
+
+// The strip below the grid: one bar per note, as high as the note is played hard.
+priv fn roll_strip<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    roll: controls.PianoRoll,
+    words: controls.RollWords,
+    look: controls.Look,
+    places: controls.RollPlaces,
+    shades: controls.RollInk,
+    send: |controls.RollAction| -> Msg,
+) {
+    let radius = std.f32.min(look.d.corners.small.to_f32(), ROLL_BAR / 2.0)
+    v.col("bars", ui.Box { w: .Fixed(places.wide), h: .Fixed(ROLL_STRIP) }) { mut v =>
+        for bar in roll_bars(roll, places, ROLL_STRIP) {
+            for layer in roll_layers(bar, shades) { roll_fill(mut v, layer.at, layer.colour, radius) }
+        }
+        let reach = v.style(roll_reach_style(shades))
+        v.rect("reach", ui.Box { w: .Fixed(places.wide), h: .Fixed(ROLL_STRIP), style: reach })
+        let (said, percent) = roll_strength_said(roll, words)
+        v.describe_label(words.strength)
+        v.describe_range(percent, 0.0, 100.0, true, true)
+        v.describe(0u8, said)
+        v.on_drag(|e: ui.DragEvent| -> Option<Msg> {
+            let tick = places.tick(e.x - e.rect.x - ROLL_BAR_AT)
+            let reach = places.ticks(ROLL_BAR_REACH)
+            let level = 1.0 - (e.y - e.rect.y - 4.0) / (ROLL_STRIP - 8.0)
+            match e.kind {
+                .Start => .Some(send(.StrengthPress { tick, reach, level })),
+                .Move => .Some(send(.StrengthDrag { tick, reach, level })),
+                .End => .Some(send(.Release)),
+                .Cancel => .Some(send(.Release)),
+            }
+        })
+        let shown = places.rows
+        v.on_key(.Left, ui.Mods {}, send(.Walk { forward: false, shown }))
+        v.on_key(.Right, ui.Mods {}, send(.Walk { forward: true, shown }))
+        let levels: [(ui.KeyIn, i64); 6] = [(.Up, 5), (.Down, -5), (.PageUp, 20), (.PageDown, -20), (.Home, -100), (.End, 100)]
+        for (key, percent) in levels {
+            v.on_key(key, ui.Mods {}, send(.Strength { percent }))
+        }
+    }
+}
