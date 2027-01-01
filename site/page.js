@@ -262,6 +262,55 @@ function setValue(field, value) {
   tuning();
 }
 
+// A knob as controls/knob.blood behaves: 200 points of travel cross the range, Shift is ten times finer.
+function turn(knob, value) {
+  const min = Number(knob.getAttribute("aria-valuemin"));
+  const max = Number(knob.getAttribute("aria-valuemax"));
+  const next = Math.min(Math.max(value, min), max);
+  const text = `${Math.round(next)}${knob.dataset.unit}`;
+  knob.setAttribute("aria-valuenow", String(next));
+  knob.setAttribute("aria-valuetext", text);
+  knob.parentElement.querySelector("b").textContent = text;
+  const angle = ((next - min) / (max - min) * 2 - 1) * 135;
+  knob.querySelector("line").setAttribute("transform", `rotate(${angle} 17 17)`);
+}
+
+function knobs() {
+  for (const knob of all(".knob")) {
+    const now = () => Number(knob.getAttribute("aria-valuenow"));
+    const min = Number(knob.getAttribute("aria-valuemin"));
+    const max = Number(knob.getAttribute("aria-valuemax"));
+    const step = (fine) => (max - min) / (fine ? 1000 : 100);
+    let last = null;
+    knob.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      knob.setPointerCapture(event.pointerId);
+      last = [event.clientX, event.clientY];
+    });
+    knob.addEventListener("pointermove", (event) => {
+      if (!knob.hasPointerCapture(event.pointerId) || !last) return;
+      const moved = event.clientX - last[0] + last[1] - event.clientY;
+      last = [event.clientX, event.clientY];
+      turn(knob, now() + (moved / (event.shiftKey ? 2000 : 200)) * (max - min));
+    });
+    knob.addEventListener("dblclick", () => turn(knob, Number(knob.dataset.start)));
+    knob.addEventListener("wheel", (event) => {
+      event.preventDefault();
+      const roll = event.deltaY || event.deltaX;
+      if (roll) turn(knob, now() - Math.sign(roll) * step(event.shiftKey));
+    }, { passive: false });
+    knob.addEventListener("keydown", (event) => {
+      const by = step(event.shiftKey);
+      const to = { ArrowUp: now() + by, ArrowRight: now() + by, ArrowDown: now() - by, ArrowLeft: now() - by,
+        PageUp: now() + by * 10, PageDown: now() - by * 10, Home: min, End: max }[event.key];
+      if (to === undefined) return;
+      event.preventDefault();
+      turn(knob, to);
+    });
+    turn(knob, now());
+  }
+}
+
 function searching() {
   const input = document.getElementById("q");
   const card = input.closest(".search");
@@ -409,6 +458,7 @@ for (const button of document.querySelectorAll(".wintoggle")) {
 }
 
 controls();
+knobs();
 const [wanted, mode] = location.hash.slice(1).split("-");
 const dark = matchMedia("(prefers-color-scheme: dark)").matches;
 show(ids.includes(wanted) ? wanted : ids[0], mode === "light" || mode === "dark" ? mode : dark ? "dark" : "light");

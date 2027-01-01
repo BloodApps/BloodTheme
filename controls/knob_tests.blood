@@ -1,0 +1,138 @@
+/// The knob as it is used, without a window: keys, mouse and wheel from the test.
+namespace controls
+
+@derive(Copy)
+priv enum Turn { Do { action: controls.KnobAction } }
+
+priv struct Bench {
+    k: controls.Knob = controls.Knob { value: 50.0, min: 0.0, max: 100.0, default: 30.0, step: 1.0 }
+    look: controls.Look = controls.Look.of(theme.find("vein"), false)
+}
+
+priv fn bench_draw(s: Bench, mut v: ui.View<Turn>) {
+    v.col("page", ui.Box { align: .Start, pad: ui.Insets.all(20.0) }) { mut v =>
+        controls.knob(mut v, "pan", s.k, "Pan", "${std.f32.round(s.k.value).to_u64()} %", s.look, 34.0) { action => .Do { action } }
+    }
+}
+
+priv fn bench_on(mut s: Bench, move msg: Turn, move cmds: ui.Cmds<Turn>) -> ui.Cmds<Turn> {
+    match move msg { .Do { action } => s.k.apply(action) }
+    move cmds
+}
+
+priv struct Stage {
+    w: ui.Scene<Turn>
+    sh: ui.FakeShell
+}
+
+priv fn stage(s: Bench) -> Stage {
+    let c = Stage { w: ui.Scene.open<Turn>(64, 300.0, 200.0), sh: ui.FakeShell {} }
+    c.turn(s)
+    c
+}
+
+priv fn Stage.turn(mut c: Stage, s: Bench) {
+    for _i in 0..3u64 {
+        c.w.invalidate()
+        let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, bench_draw)
+    }
+}
+
+priv fn Stage.send(mut c: Stage, mut s: Bench, move ev: ui.Input) {
+    c.w.input_with(mut s, ev, bench_draw, bench_on)
+    c.turn(s)
+}
+
+priv fn Stage.key(mut c: Stage, mut s: Bench, move key: ui.KeyIn) { c.send(mut s, .Key { key }) }
+
+/// The middle of the knob, as `ui` places it.
+priv fn Stage.middle(c: Stage) -> (f32, f32) {
+    let id = ui.Id.root().child("page").child("pan").child("dial").child("action")
+    let .Some(r) = c.w.rect_of(id) else { assert false; return (0.0, 0.0) }
+    (r.x + r.w / 2.0, r.y + r.h / 2.0)
+}
+
+priv fn about(a: f32, b: f32) -> bool { std.f32.abs(a - b) < 0.01 }
+
+test "the arrow keys, PageUp, PageDown, Home and End turn the knob and stay in the range" {
+    let s = Bench {}
+    let c = stage(s)
+    c.key(mut s, .Tab)
+    let cases: [(ui.KeyIn, f32); 10] = [
+        (.Up, 51.0), (.Right, 52.0), (.Down, 51.0), (.Left, 50.0), (.PageUp, 60.0), (.PageDown, 50.0),
+        (.End, 100.0), (.Up, 100.0), (.Home, 0.0), (.Down, 0.0),
+    ]
+    for (key, wanted) in cases {
+        c.key(mut s, key)
+        assert about(s.k.value, wanted)
+    }
+}
+
+test "Enter takes one step up" {
+    let s = Bench {}
+    let c = stage(s)
+    c.key(mut s, .Tab)
+    c.key(mut s, .Enter)
+    assert about(s.k.value, 51.0)
+}
+
+test "a click changes nothing and a double click returns to the default" {
+    let s = Bench {}
+    let c = stage(s)
+    let (x, y) = c.middle()
+    c.send(mut s, .Move { x, y })
+    c.send(mut s, .Down { x, y })
+    c.send(mut s, .Up { x, y })
+    assert about(s.k.value, 50.0) && s.k.grab.is_none()
+    c.send(mut s, .Down { x, y })
+    c.send(mut s, .Up { x, y })
+    assert about(s.k.value, 30.0) && s.k.grab.is_none()
+}
+
+test "dragging up or right raises the value, and the knob lets go" {
+    let s = Bench {}
+    let c = stage(s)
+    let (x, y) = c.middle()
+    c.send(mut s, .Move { x, y })
+    c.send(mut s, .Down { x, y })
+    c.send(mut s, .Move { x, y: y - 40.0 })
+    assert about(s.k.value, 70.0)
+    c.send(mut s, .Move { x: x + 20.0, y: y - 40.0 })
+    assert about(s.k.value, 80.0)
+    c.send(mut s, .Move { x, y: y + 500.0 })
+    assert about(s.k.value, 0.0)
+    c.send(mut s, .Up { x, y: y + 500.0 })
+    assert s.k.grab.is_none() && about(s.k.value, 0.0)
+    c.send(mut s, .Move { x, y })
+    assert about(s.k.value, 0.0)
+}
+
+test "the scroll wheel turns the knob" {
+    let s = Bench {}
+    let c = stage(s)
+    let (x, y) = c.middle()
+    c.send(mut s, .Move { x, y })
+    c.send(mut s, .Wheel { x, y, dy: -1.0, dx: 0.0 })
+    assert about(s.k.value, 51.0)
+    c.send(mut s, .Wheel { x, y, dy: 1.0, dx: 0.0 })
+    assert about(s.k.value, 50.0)
+}
+
+// A test cannot hold Shift while it moves the mouse: `ui.Input.Move` carries no modifiers.
+test "Shift and an arrow key turn in fine steps" {
+    let s = Bench {}
+    let c = stage(s)
+    c.key(mut s, .Tab)
+    c.send(mut s, .Key { key: .Up, mods: ui.Mods { shift: true } })
+    assert about(s.k.value, 50.1)
+}
+
+test "a screen reader hears the name and the value the app wrote" {
+    let s = Bench {}
+    let c = stage(s)
+    c.key(mut s, .Tab)
+    let said = c.w.a11y.speak(c.w.focused())
+    assert said.contains("Pan") && said.contains("50 %")
+    c.key(mut s, .Up)
+    assert c.w.a11y.speak(c.w.focused()).contains("51 %")
+}

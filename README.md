@@ -258,7 +258,16 @@ The moving signs move by themselves and stand still with `Look.less_motion`.
 | `controls.toggle_switch` | a switch that turns one setting on or off |
 | `controls.segmented` | a few choices in one track, with a thumb that slides to the chosen one |
 | `controls.progress_ring` | a small ring with a short text in it |
+| `controls.knob` | a rotary knob for a value in a range, with its name and value in text |
 | `controls.text_row` | a label on the left and its value on the right |
+
+A knob turns by dragging up or right, with the scroll wheel and with the arrow keys; Shift takes fine steps, PageUp and PageDown ten steps, Home and End go to the ends, and a double click returns to the default. A press from a screen reader or Enter takes one step up. The app holds the `controls.Knob`, hands it every action and writes the text of the value:
+
+```blood
+controls.knob(mut v, "pan", s.pan, "Pan", "$at %", look, 34.0) { action => .Pan { action } }
+// where the message arrives:
+s.pan.apply(action)
+```
 
 ### Approvals and questions
 
