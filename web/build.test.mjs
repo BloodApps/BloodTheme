@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build, check, render } from './build.mjs';
-import { linkTo } from './shell.mjs';
+import { MENU } from './shell.mjs';
 import { PAGES, SITES } from './sites.js';
 import { veinCss } from './theme.mjs';
 
@@ -59,7 +59,7 @@ test('the page of an app has its sections, its menu entry and the footer', () =>
   const app = { ...copy(), name: 'BloodLabel', example: undefined, logo: 'BloodLabel' };
   const html = render(app, 'en');
   for (const id of ['features', 'try', 'questions', 'requirements', 'join']) assert.match(html, new RegExp(`id="${id}"`), id);
-  assert.match(html, /<a href="\/"[^>]* aria-current="page">/);
+  assert.match(html, /<header class="side" data-blood-menu data-current="BloodLabel">/);
   assert.match(html, /<span class="pill">Planned<\/span>/);
   assert.match(html, /rel="canonical" href="https:\/\/bloodlabel\.bloodapps\.org\/"/);
   for (const page of ['privacy', 'terms']) assert.match(html, new RegExp(`href="https://bloodapps\\.org/${page}"`));
@@ -75,15 +75,14 @@ test('an idea has no screenshot, says so and asks its questions', () => {
   assert.doesNotMatch(html, /id="try"|class="shot"/);
 });
 
-test('the menu links to every page, and not to one that is not online', () => {
+test('a page loads the shared menu instead of carrying a list of its own', () => {
   const html = render({ ...idea(), logo: 'BloodStore' }, 'de');
-  for (const site of SITES) {
-    if (site.name !== 'BloodStore') assert.ok(html.includes(`href="${linkTo(site, 'de')}"`), site.name);
-  }
-  const url = 'https://x.bloodapps.org/';
-  assert.equal(linkTo({ url, template: true }, 'de'), `${url}de/`);
-  assert.equal(linkTo({ url }, 'de'), url);
-  assert.equal(linkTo({ url, template: true, until: 'https://example.org/' }, 'de'), 'https://example.org/');
+  assert.ok(html.includes(`<script src="${MENU}" type="module" async></script>`));
+  assert.match(html, /script-src 'self' https:\/\/bloodtheme\.bloodapps\.org;/);
+  assert.match(html, /img-src 'self' https:\/\/bloodtheme\.bloodapps\.org data:;/);
+  // Without the menu there is still a way to all apps.
+  assert.match(html, /<a href="https:\/\/bloodapps\.org\/" data-blood-menu-fallback>BloodApps<\/a>/);
+  assert.doesNotMatch(html, /bloodmodels\.bloodapps\.org\/de\/"/);
 });
 
 test('texts cannot become HTML', () => {
@@ -124,11 +123,6 @@ test('the command also builds when its path goes through a link', { skip: proces
   assert.ok(existsSync(join(temp, 'linked/index.html')));
 });
 
-test('the button that opens the list of apps comes before the list', () => {
-  const html = render({ ...copy(), logo: 'BloodApps' }, 'en');
-  assert.ok(html.indexOf('class="ctl apps-toggle"') < html.indexOf('<nav '));
-});
-
 test('the colours come from the theme Vein, light and dark', () => {
   const css = veinCss(readFileSync(join(web, '../stylesheet/themes.css'), 'utf8'));
   assert.equal(css.match(/--accent:/g).length, 3);
@@ -141,7 +135,8 @@ test('the page of BloodTheme gets the same menu, footer and transition', () => {
   execFileSync(process.execPath, [join(web, 'showcase.mjs'), out]);
   const html = readFileSync(join(out, 'index.html'), 'utf8');
   assert.doesNotMatch(html, /__CONNECT__|<!-- (menu|footer|skip) -->/);
-  assert.match(html, /aria-current="page"[^>]*>.*BloodTheme/);
+  assert.match(html, /data-blood-menu data-current="BloodTheme"/);
+  assert.match(html, /src="menu\.js" type="module" async/);
   assert.match(html, /class="site-foot"[\s\S]*data-de="Datenschutz"/);
   assert.match(html, /href="https:\/\/github\.com\/BloodApps\/BloodTheme"/);
   assert.doesNotMatch(html, /title="Pause animations"/);

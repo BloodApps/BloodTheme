@@ -1,16 +1,20 @@
-// The menu and the footer that every website of BloodApps has, as HTML. Used by build.mjs for the app pages and by
-// showcase.mjs for the page of BloodTheme.
+// The column of the menu and the footer that every website of BloodApps has, as HTML. Used by build.mjs for the app pages
+// and by showcase.mjs for the page of BloodTheme. The menu itself is not written into a page: menu.js draws it in the
+// browser, so that every website shows the same list.
 
-import { HOME, PAGES, SITES } from './sites.js';
+import { HOME, PAGES, linkTo } from './sites.js';
+
+export { linkTo };
+
+/** Where every website loads the menu from. BloodTheme is published there with each push to main. */
+export const MENU = 'https://bloodtheme.bloodapps.org/menu.js';
 
 const WORDS = {
   en: {
-    skip: 'Skip to content', menu: 'BloodApps', apps: 'All apps', away: 'GitHub', awayLong: 'page not online yet, opens GitHub',
-    privacy: 'Privacy', terms: 'Terms', mode: 'Switch between light and dark', pause: 'Pause animations',
+    skip: 'Skip to content', privacy: 'Privacy', terms: 'Terms', mode: 'Switch between light and dark', pause: 'Pause animations',
   },
   de: {
-    skip: 'Zum Inhalt', menu: 'BloodApps', apps: 'Alle Apps', away: 'GitHub', awayLong: 'Seite noch nicht online, öffnet GitHub',
-    privacy: 'Datenschutz', terms: 'Nutzungsbedingungen', mode: 'Zwischen hell und dunkel wechseln', pause: 'Animationen anhalten',
+    skip: 'Zum Inhalt', privacy: 'Datenschutz', terms: 'Nutzungsbedingungen', mode: 'Zwischen hell und dunkel wechseln', pause: 'Animationen anhalten',
   },
 };
 
@@ -38,38 +42,19 @@ function words(lang, toggle) {
   };
 }
 
-/** Where a page of another language, or the place that stands in for it, is. */
-export function linkTo(entry, lang) {
-  if (entry.until) return entry.until;
-  return lang === 'de' && entry.template ? `${entry.url}de/` : entry.url;
-}
-
 const MOOD_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18zM12 1a11 11 0 1 1 0 22 11 11 0 0 1 0-22z"/></svg>';
 const PAUSE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="ic-bars" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/><path class="ic-play" d="M8 5l11 7-11 7z"/></svg>';
 
 /**
- * The skip link is not part of this: it is the first thing of a page, see `skip`.
+ * The column on the left with the page's own buttons; menu.js adds the list of all pages. The skip link is not part of
+ * this: it is the first thing of a page, see `skip`.
  * `current` is the name of this page, `language` the link to the other language, if there is one. `mode` adds the
  * button for light and dark, which a page with its own switch does not want.
  */
 export function menu({ current, lang = 'en', toggle = false, language, mode = true }) {
-  const { text, label, hint } = words(lang, toggle);
-  const entries = SITES.map((entry) => {
-    const here = entry.name === current;
-    const href = here ? (lang === 'de' && entry.template ? '/de/' : '/') : linkTo(entry, lang);
-    const away = !here && entry.until
-      ? `<span class="away" aria-hidden="true">${text('away')}</span><span class="hidden">, ${text('awayLong')}</span>`
-      : '';
-    return `<li><a href="${escape(href)}" data-bloody-react="${entry.mood}"${here ? ' aria-current="page"' : ''}>${logo(entry.name, 24)}<span class="name">${entry.name}</span>${away}</a></li>`;
-  });
-  return `<header class="side">
-    <a class="brand" href="${HOME.url}" data-bloody-react="${HOME.mood}">${logo(HOME.name, 36)}<span>${HOME.name}</span></a>
-    <button class="ctl apps-toggle" type="button" aria-expanded="false" aria-controls="menu">${text('apps')}</button>
-    <nav ${label('menu')}>
-      <ul class="menu" id="menu">
-        ${entries.join('\n        ')}
-      </ul>
-    </nav>
+  const { label, hint } = words(lang, toggle);
+  return `<header class="side" data-blood-menu data-current="${escape(current)}">
+    <a href="${HOME.url}" data-blood-menu-fallback>${HOME.name}</a>
     <div class="controls">
       ${language ? `<a class="ctl" href="${escape(language.href)}" hreflang="${language.lang}" lang="${language.lang}">${escape(language.name)}</a>` : ''}
       ${mode ? `<button class="ctl" type="button" data-switch-mode ${label('mode')} ${hint('mode')}>${MOOD_ICON}</button>` : ''}

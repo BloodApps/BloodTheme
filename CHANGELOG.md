@@ -4,6 +4,11 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Added
+
+- The websites share one menu (`web/menu.js`) that every page loads when it is shown, so that a change to it or a new
+  page is on all websites at once. It folds to a strip of logos and stays folded on every website.
+
 ### Changed
 
 - BloodTheme now needs Blood 0.0.30, and its `ui` is the one of that release. An app sets `toolchain`
