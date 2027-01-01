@@ -168,10 +168,10 @@ Every row needs a key of its own that stays with its song. Two rows with the sam
 |---|---|
 | `controls.MediaRow` | what a row shows. `sound` is `.Ready`, `.Playing`, `.Paused`, `.Missing`, `.Loading`, `.Failed`, `.Unavailable` or `.Elsewhere` |
 | `controls.RowMark`, `controls.RowFold` | the badge before a title, and the button that folds versions open |
-| `controls.RowAction` | what the user wants: `.Play`, `.Pause`, `.Download`, `.Open` (the link, or a sound that plays elsewhere), `.Delete` (the bin), `.Format` to choose the format, `.Fold` and `.Keep` for versions. `.Wait` is a press on a running download: there is nothing to do |
+| `controls.RowAction` | what the user wants: `.Play`, `.Pause`, `.Download`, `.Open` (the link, or a sound that plays elsewhere), `.Delete` (the bin), `.Format` to choose the format, `.Fold` and `.Keep` for versions, `.Like` for the heart. `.Wait` is a press on a running download: there is nothing to do |
 | `controls.RowWords` | the words of the rows and the column heads, in English unless you set them |
 | `controls.media_head` | the names of the columns |
-| `controls.media_sound_id`, `controls.media_format_id`, `controls.media_link_id`, `controls.media_delete_id`, `controls.media_fold_id`, `controls.media_keep_id`, `controls.media_fetch_id` | the `ui` ids of the buttons of a row, for an app that moves the keyboard itself and to place a menu |
+| `controls.media_sound_id`, `controls.media_format_id`, `controls.media_link_id`, `controls.media_delete_id`, `controls.media_fold_id`, `controls.media_keep_id`, `controls.media_like_id`, `controls.media_fetch_id` | the `ui` ids of the buttons of a row, for an app that moves the keyboard itself and to place a menu |
 | `controls.MEDIA_ROW_HEIGHT`, `controls.MEDIA_ROW_WIDE`, `controls.MEDIA_ROW_MIN_WIDTH` | a row is 56 points high and at least 320 wide. Below 860 it shows only the sign of the source and leaves out the size |
 | `controls.MEDIA_ROW_NARROW` | below 520 points, as on a phone, a row has no column heads: the name stands over the source and the second text of the row, then come the length (or the format button) and the link |
 
@@ -192,6 +192,7 @@ let second = controls.MediaRow { sound: .Elsewhere, title: s.title.clone(), chil
 
 - `mark` is a badge with one or two letters before the title. `kind` picks one of four looks: filled with the accent, filled with the colour of text, an edge in the accent, a quiet edge. The letters tell the badges apart also without colour.
 - `fold` shows the number of versions and sends `.Fold`. `keep` is a box that is ticked for the version to keep and sends `.Keep`. The app keeps what is open and what is kept.
+- A row with `like` has a heart, filled for `.Some(true)`, and sends `.Like`; the app keeps what is liked. It works with and without versions.
 - `.Elsewhere` is a sound that plays somewhere else, such as on a website: its button sends `.Open`. With `fetch` and an empty `format`, a download button stands in the column of the format and sends `.Download`, and `.Wait` while the sound is `.Loading`. Leave `fetch` on when the download is done and fill `format`: the format keeps the keyboard there. Without `fetch` only a format that can be chosen does.
 - A screen reader hears the letters of the mark with the title on every button of the row.
 - A row of a song with versions, or of a version, makes room where its title would get too little, such as with the large controls of X-ray. A narrow one goes without the length, then without the place of a link it does not have, then without its indent and gaps. A wider one goes without the source, then a format that is no button, then the length, then its indent. A row with both `fold` and `keep` is not made for the narrowest widths.
@@ -330,7 +331,7 @@ controls.button(mut v, "add", "Add account", true, look, width, .Add)
 
 ### Signs
 
-`controls.icon` draws the signs of the controls: play, pause, play again, download, link, a menu that opens, a chosen line, a bin, the places of an app (`.Home`, `.Key`, `.Drop`, `.Apps`, `.Plug`, `.Gear`) and the three sources `.Generated` (a spark), `.Sequencer` (a grid of steps) and `.File` (a sheet with a note). For folding and for the tracks of a timeline there are `.Right`, `.Drum`, `.Note`, `.Keys`, `.Microphone`, `.Wave`, `.Layers` and `.Curve`.
+`controls.icon` draws the signs of the controls: play, pause, play again, download, link, a menu that opens, a chosen line, a bin, a heart (`.Heart`, and `.HeartFull` for a liked thing), the places of an app (`.Home`, `.Key`, `.Drop`, `.Apps`, `.Plug`, `.Gear`) and the three sources `.Generated` (a spark), `.Sequencer` (a grid of steps) and `.File` (a sheet with a note). For folding and for the tracks of a timeline there are `.Right`, `.Drum`, `.Note`, `.Keys`, `.Microphone`, `.Wave`, `.Layers` and `.Curve`.
 
 ### Loading, thinking and answers
 

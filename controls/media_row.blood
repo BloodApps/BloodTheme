@@ -74,6 +74,8 @@ pub enum RowAction {
     /// The button of `MediaRow.keep` was pressed. The app turns the value round, and decides what that
     /// means for the other versions.
     Keep,
+    /// The button of `MediaRow.like` was pressed. The app turns the value round.
+    Like,
 }
 
 /// A small badge before the title that tells one version of a song from another.
@@ -132,6 +134,9 @@ pub struct MediaRow {
     /// A button at the end of the title column that says whether this version is the one to keep:
     /// `true` it is, `false` it is not. It sends `.Keep`. `.None`: there is no such button.
     pub keep: Option<bool> = .None
+    /// A heart at the end of the title column: `true` it is liked and the heart is full, `false` it
+    /// is not. It sends `.Like`. `.None`: there is no heart.
+    pub like: Option<bool> = .None
     /// `true` shows a button that downloads in the column of the format, while `format` is empty. It
     /// sends `.Download`, and `.Wait` while `sound` is `.Loading`. A narrow row has it in place of the
     /// length. Leave it `true` when the download is done and fill `format`: the format then stands
@@ -141,7 +146,7 @@ pub struct MediaRow {
 
 /// The words of the rows, for an app in another language. A screen reader says `play`, `resume`,
 /// `pause`, `download`, `retry`, `open`, `loading`, `play_elsewhere`, `show_versions`,
-/// `hide_versions`, `keep` and `kept` with the title behind them.
+/// `hide_versions`, `keep`, `kept`, `like` and `liked` with the title behind them.
 pub struct RowWords {
     pub play: str = "Play"
     /// For the row that is paused.
@@ -168,6 +173,10 @@ pub struct RowWords {
     pub keep: str = "Keep this version"
     /// The button of `MediaRow.keep` while it is `true`.
     pub kept: str = "Kept version"
+    /// The heart while `MediaRow.like` is `false`.
+    pub like: str = "Like"
+    /// The heart while it is `true`.
+    pub liked: str = "Liked"
     /// The button of a `.Elsewhere` sound.
     pub play_elsewhere: str = "Play in the browser"
     /// For a length or a size that is not known.
@@ -213,6 +222,9 @@ priv const BADGE_GAP: f32 = 6.0
 // The button that keeps a version, and the box drawn in it.
 priv const KEEP: f32 = 28.0
 priv const KEEP_BOX: f32 = 20.0
+// The button of the heart, and the heart in it.
+priv const LIKE: f32 = 28.0
+priv const HEART: f32 = 16.0
 // The room at each side of the button that folds, between its number and its sign, and that sign.
 priv const FOLD_PAD: f32 = 6.0
 priv const FOLD_GAP: f32 = 2.0
@@ -286,6 +298,9 @@ pub fn media_fold_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("
 /// The `ui` id of the button that keeps the version of the row `key`, as `media_sound_id`. Only a row
 /// with `keep` has it.
 pub fn media_keep_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("cells").child("song").child("keep").child("action") }
+
+/// The `ui` id of the heart of the row `key`, as `media_sound_id`. Only a row with `like` has it.
+pub fn media_like_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("cells").child("song").child("like").child("action") }
 
 /// The `ui` id of the download button in the column of the format of the row `key`, as
 /// `media_sound_id`. Only a row with `fetch` has it. It is the same as `media_format_id`, so that the
@@ -533,8 +548,9 @@ priv fn called(m: controls.MediaRow) -> str {
     if m.mark is .Some(mark) { "${m.title}, ${mark.text}" } else { m.title.clone() }
 }
 
-// Whether a row has parts of versions, and so makes room for its title where there is little.
-priv fn has_versions(m: controls.MediaRow) -> bool { m.child || m.mark is .Some(_) || m.fold is .Some(_) || m.keep is .Some(_) }
+// Whether a row has parts of versions or a heart, and so makes room for its title where there is
+// little.
+priv fn has_versions(m: controls.MediaRow) -> bool { m.child || m.mark is .Some(_) || m.fold is .Some(_) || m.keep is .Some(_) || m.like is .Some(_) }
 
 priv fn badge_width<Msg>(mut v: ui.View<Msg>, mark: controls.RowMark, look: controls.Look) -> f32 {
     let f = font(look.strong, look.d.text_size.small, 1.3)
@@ -575,7 +591,8 @@ priv fn badge<Msg>(mut v: ui.View<Msg>, mark: controls.RowMark, words: controls.
 priv fn title_buttons_width<Msg>(mut v: ui.View<Msg>, m: controls.MediaRow, look: controls.Look, gap: f32) -> f32 {
     let keep = if m.keep is .Some(_) { KEEP + gap } else { 0.0 }
     let fold = if m.fold is .Some(f) { fold_width(mut v, f.count, look) + gap } else { 0.0 }
-    keep + fold
+    let like = if m.like is .Some(_) { LIKE + gap } else { 0.0 }
+    keep + like + fold
 }
 
 priv fn fold_width<Msg>(mut v: ui.View<Msg>, count: u64, look: controls.Look) -> f32 {
@@ -592,6 +609,7 @@ priv fn title_buttons<Msg: std.Clone>(
     send: |controls.RowAction| -> Msg,
 ) {
     if m.keep is .Some(kept) { keep_button(mut v, m, kept, words, look, current, send(.Keep)) }
+    if m.like is .Some(liked) { like_button(mut v, m, liked, words, look, current, send(.Like)) }
     if m.fold is .Some(fold) { fold_button(mut v, m, fold, words, look, current, send(.Fold)) }
 }
 
@@ -628,6 +646,35 @@ priv fn keep_button<Msg: std.Clone>(mut v: ui.View<Msg>, m: controls.MediaRow, k
             v.col("box", ui.Box { w: .Fixed(KEEP_BOX), h: .Fixed(KEEP_BOX), align: .Center, justify: .Center, style: frame }) { mut v =>
                 if kept { icon(mut v, "check", .Check, 14.0, ink(p.on_accent)) }
             }
+        }
+    }
+}
+
+// A heart, full for what is liked and an outline for the rest.
+priv fn like_button<Msg: std.Clone>(mut v: ui.View<Msg>, m: controls.MediaRow, liked: bool, words: controls.RowWords, look: controls.Look, current: bool, move msg: Msg) {
+    let p = look.p
+    let high = look.d.control_height.to_f32()
+    let word = if liked { words.liked.clone() } else { words.like.clone() }
+    let clear = ui.Color.clear()
+    let over = if current { p.bg } else { p.raised }
+    v.stack("like", ui.Box { w: .Fixed(LIKE), h: .Fixed(high) }) { mut v =>
+        let style = v.style(ui.Style {
+            bg: .Some(clear)
+            hover_bg: .Some(ink(over))
+            pressed_bg: .Some(ink(over))
+            border_w: look.d.line_width.to_f32()
+            border: .Some(clear)
+            pressed_border: .Some(ink(p.text))
+            radius: look.d.corners.small.to_f32()
+            pad: ui.Insets.zero()
+            focus_for: v.scope_id().child("action")
+        })
+        v.button_box("action", "", .Fill, .Fill, style, move msg)
+        v.describe_label("$word: ${called(m)}")
+        v.col("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            v.decorative()
+            let sign: controls.Icon = if liked { .HeartFull } else { .Heart }
+            icon(mut v, "heart", sign, HEART, ink(if liked { p.accent_text } else { p.quiet }))
         }
     }
 }
