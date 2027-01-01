@@ -853,3 +853,18 @@ test "the keyboard stays in the column of the format when the download is done" 
         }
     }
 }
+
+test "a row with a picture keeps its button, with what it says and does, also without a sound" {
+    let s = table(.Ready)
+    s.m.picture = ui.ImageId { raw: 7 }
+    let c = open_rows(s)
+    let r = c.tab(mut s)
+    assert r.w == r.h && c.said() == "Play: Paper Boats, button"
+    c.key(mut s, .Enter)
+    assert s.got == [controls.RowAction.Play]
+    let none = table(.Unavailable)
+    none.m.picture = ui.ImageId { raw: 7 }
+    let d = open_rows(none)
+    assert d.tells("Paper Boats")
+    assert ui.lint_layout(c.w, ui.LayoutLintConfig {}).is_empty() && ui.lint_layout(d.w, ui.LayoutLintConfig {}).is_empty()
+}
