@@ -60,6 +60,10 @@ pub enum Icon {
     HeartFull,
     /// A speech bubble, for comments.
     Comment,
+    /// A full speech bubble, for a place that has a comment.
+    CommentFull,
+    /// What is shown: an eye.
+    Eye,
 }
 
 /// Draws `which` into a square of `size` points. It is only a picture: give the part around it a name.
@@ -121,6 +125,18 @@ pub fn icon<Msg>(mut v: ui.View<Msg>, key: str, which: controls.Icon, size: f32,
             }
             .Heart => heart(mut c, z, false, colour, pen),
             .HeartFull => heart(mut c, z, true, colour, pen),
+            .CommentFull => {
+                let points: Vec<(f32, f32)> = [(1.5, 4.5), (2.2, 2.7), (4.0, 2.0), (12.0, 2.0), (13.8, 2.7), (14.5, 4.5), (14.5, 8.5), (13.8, 10.3), (12.0, 11.0), (8.0, 11.0), (4.8, 14.0), (4.8, 11.0), (4.0, 11.0), (2.2, 10.3), (1.5, 8.5), (1.5, 4.5)]
+                for i in 1..points.len() {
+                    let ((x0, y0), (x1, y1)) = (points[i - 1], points[i])
+                    c.tri_solid(at(z, 7.0, 6.5), at(z, x0, y0), at(z, x1, y1), colour, 0u32)
+                }
+                path(mut c, z, points, ui.canvas.StrokeStyle { width: 0.8 * z, ink: colour })
+            }
+            .Eye => {
+                path(mut c, z, [(1.2, 8.0), (3.0, 5.6), (5.3, 4.1), (8.0, 3.6), (10.7, 4.1), (13.0, 5.6), (14.8, 8.0), (13.0, 10.4), (10.7, 11.9), (8.0, 12.4), (5.3, 11.9), (3.0, 10.4), (1.2, 8.0)], pen)
+                c.arc(at(z, 8.0, 8.0), 2.0 * z, 0.0, std.f32.PI * 2.0, pen)
+            }
             .Comment => path(mut c, z, [(2.0, 3.5), (3.5, 2.0), (12.5, 2.0), (14.0, 3.5), (14.0, 9.5), (12.5, 11.0), (7.5, 11.0), (4.5, 14.0), (4.5, 11.0), (3.5, 11.0), (2.0, 9.5), (2.0, 3.5)], pen),
             .Drop => {
                 path(mut c, z, [(4.2, 7.6), (8.0, 1.5), (11.8, 7.6)], pen)

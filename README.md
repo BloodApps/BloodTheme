@@ -131,6 +131,8 @@ controls.music_player(mut v, "player", song, controls.PlayerWords {}, look, widt
 
 `controls.player_island` draws the same player as an island above the bottom edge. With `MusicPlayer.compact` it is small, with the button and the names, and it grows into the full bar when `compact` goes. With `MusicPlayer.folds` a button at its end sends `.Fold`, and your app decides what `compact` is from then on.
 
+`MusicPlayer.marking` puts marks on that island: signs for comments and hearts in a lane over the progress, a spot or a part of the song each, and buttons to comment, to love and to choose what is shown. Your app keeps the marks as `controls.PlayerMark`, and gets `PlayerAction.Mark` when one is pressed or dragged, or when a drag in the lane marks a part. With `PlayerMarks.loudness` the island shows a waveform in the place of the progress.
+
 On a narrow bar "Loading" moves under the title and the two times are left out. A long title or problem is cut with "…".
 
 The button and the progress work with the mouse and the keyboard. A screen reader hears the whole of a cut text, and the time on the progress. On the progress, Left and Right go 5 seconds back and on, Home and End to the start and the end. A key that plays or pauses from anywhere, such as Space, belongs to your app. The waves move when you give the bar a new `position_ms`, so they stand still while nothing plays.
