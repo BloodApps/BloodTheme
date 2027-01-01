@@ -2,13 +2,14 @@
 namespace controls
 
 @derive(Copy)
-priv enum FlowMsg { Insight { act: controls.InsightAct }, Step { step: u64 }, Part { part: u64 } }
+priv enum FlowMsg { Insight { act: controls.InsightAct }, Step { step: u64 }, Part { part: u64 }, Turn }
 
 priv struct Flows {
     look: controls.Look = controls.Look.of(theme.find("vein"), false)
     width: f32 = 420.0
     got: Vec<str> = []
     shown: u64 = 0
+    on: bool = false
 }
 
 priv fn draw_flows(s: Flows, mut v: ui.View<FlowMsg>) {
@@ -25,11 +26,12 @@ priv fn draw_flows(s: Flows, mut v: ui.View<FlowMsg>) {
         controls.flowchart(mut v, "flow", steps, s.look, s.width) { step => .Step { step } }
         let parts: Vec<controls.SentencePart> = [
             controls.SentencePart { text: "When" },
-            controls.SentencePart { text: "a song is added", choose: true },
+            controls.SentencePart { text: "a song is added", choose: true, sign: .Some(.File) },
             controls.SentencePart { text: "then" },
             controls.SentencePart { text: "look for a cover and tell me if there is none", choose: true },
         ]
         controls.automation_sentence(mut v, "rule", parts, s.look, s.width) { part => .Part { part } }
+        controls.automation_switch(mut v, "rule_on", "Turn on", s.on, s.look, .Turn)
     }
 }
 
@@ -42,6 +44,7 @@ priv fn on_flows(mut s: Flows, move msg: FlowMsg, move cmds: ui.Cmds<FlowMsg>) -
         },
         .Step { step } => s.got.push("step $step"),
         .Part { part } => s.got.push("part $part"),
+        .Turn => s.on = !s.on,
     }
     move cmds
 }
@@ -103,4 +106,17 @@ test "in every theme, wide and on a phone, findings and flows stay inside" {
             }
         }
     }
+}
+
+test "the words of a rule wrap, and its switch turns it on and off" {
+    let s = Flows { width: 288.0 }
+    let c = open_flows(mut s)
+    let .Some(first) = c.w.rect_of(controls.sentence_part_id(flows_root(), "rule", 1)) else { assert false; return }
+    let .Some(last) = c.w.rect_of(controls.sentence_part_id(flows_root(), "rule", 3)) else { assert false; return }
+    assert last.y > first.y
+    assert last.x >= 0.0 && last.x + last.w <= 288.5
+    c.press(mut s, controls.automation_switch_id(flows_root(), "rule_on"))
+    assert s.on
+    c.press(mut s, controls.automation_switch_id(flows_root(), "rule_on"))
+    assert !s.on
 }
