@@ -1,4 +1,5 @@
-/// A table of texts, under each other as cards where it gets too narrow, with filters above it.
+/// A table of texts with grid lines, under each other as cards where it gets too narrow, with filter
+/// chips above it.
 ///
 /// It only draws and says what the user wants. The app filters and sorts the rows.
 ///
@@ -19,6 +20,8 @@ pub enum TableMark { Same, Added, Removed, Changed }
 pub struct TableRow {
     pub cells: Vec<str> = [],
     pub mark: controls.TableMark = .Same,
+    /// The colour of the pill in the column `DataTable.status`.
+    pub tone: controls.Tone = .Neutral,
 }
 
 /// Columns and rows.
@@ -28,6 +31,12 @@ pub struct DataTable {
     /// The column the rows are sorted by, and whether the smallest is first.
     pub sorted: Option<u64> = .None
     pub ascending: bool = true
+    /// The column whose text stands in a tinted pill, such as a state.
+    pub status: Option<u64> = .None
+    /// How many rows each filter has, shown on its chip. Filters past the end show none.
+    pub counts: Vec<u64> = []
+    /// The colour of the dot on each chip. `.Neutral`, and filters past the end, have no dot.
+    pub dots: Vec<controls.Tone> = []
 }
 
 /// What the user wants.
@@ -41,15 +50,19 @@ pub enum TableAction {
 
 /// Below this width for each column, the rows stand as cards.
 priv const TABLE_COLUMN: f32 = 110.0
+priv const TABLE_CHIP: f32 = 27.0
+priv const TABLE_CHIP_PAD: f32 = 10.0
+priv const TABLE_CHIP_GAP: f32 = 4.0
+priv const TABLE_DOT: f32 = 6.0
+// The height of `status_pill`.
+priv const TABLE_PILL: f32 = 24.0
 
-/// The `ui` id of the filter `filter`, where `across` filters stand on one line.
-pub fn table_filter_id(scope: ui.Id, key: str, filter: u64, across: u64) -> ui.Id {
-    let line = filter / std.num.max(across, 1)
-    scope.child(key).child("filters").child("line$line").child("filter$filter").child("action") }
+/// The `ui` id of the chip of the filter `filter`.
+pub fn table_filter_id(scope: ui.Id, key: str, filter: u64) -> ui.Id { scope.child(key).child("filters").child("filter$filter").child("chip").child("action") }
 /// The `ui` id of the head of the column `column`, which sorts.
-pub fn table_head_id(scope: ui.Id, key: str, column: u64) -> ui.Id { scope.child(key).child("heads").child("head$column").child("action") }
+pub fn table_head_id(scope: ui.Id, key: str, column: u64) -> ui.Id { scope.child(key).child("table").child("heads").child("head$column").child("action") }
 /// The `ui` id of the row `row`.
-pub fn table_row_id(scope: ui.Id, key: str, row: u64) -> ui.Id { scope.child(key).child("row$row").child("action") }
+pub fn table_row_id(scope: ui.Id, key: str, row: u64) -> ui.Id { scope.child(key).child("table").child("row$row").child("action") }
 
 /// The filters and under them the table, `width` points wide.
 pub fn filter_table<Msg>(
@@ -65,85 +78,115 @@ pub fn filter_table<Msg>(
     let p = look.p
     let gap = look.d.space.s.to_f32()
     let high = look.d.control_height.to_f32()
+    let rule = look.d.line_width.to_f32()
     let head = font(look.strong, look.d.text_size.small, 1.3)
     let body = font(look.text, look.d.text_size.small, 1.4)
     let n = std.num.max(table.columns.len(), 1)
-    let inner = card_inner(look, width)
-    let cell = std.f32.max((inner - gap * (n - 1).to_f32()) / n.to_f32(), 1.0)
+    let inner = std.f32.max(width - rule * 2.0, 1.0)
+    let cell = std.f32.max((inner - rule * (n - 1).to_f32()) / n.to_f32(), 1.0)
     let narrow = cell < TABLE_COLUMN
-    let style = card_style(mut v, look)
-    v.col(key, ui.Box { w: .Fixed(width), h: .Hug, gap: look.d.space.xs.to_f32(), pad: ui.Insets.all(look.d.space.m.to_f32() + look.d.line_width.to_f32()), style }) { mut v =>
+    let pad = look.d.space.m.to_f32()
+    v.col(key, ui.Box { w: .Fixed(width), h: .Hug, gap }) { mut v =>
         if !filters.is_empty() {
-            // Two to a line where they do not fit side by side.
-            let wanted = filters.len()
-            let across = if inner / wanted.to_f32() >= 88.0 { wanted } else { std.num.min(wanted, 2) }
-            let each = std.f32.max((inner - gap * (across - 1).to_f32()) / across.to_f32(), 1.0)
-            v.col("filters", ui.Box { w: .Fixed(inner), h: .Hug, gap }) { mut v =>
-                for line in 0..(wanted + across - 1) / across {
-                    v.row("line$line", ui.Box { w: .Fixed(inner), h: .Fixed(high), gap }) { mut v =>
-                        for i in line * across..std.num.min((line + 1) * across, wanted) {
-                            card_tab(mut v, "filter$i", filters[i], chosen == i, look, each, send(.Filter { filter: i }))
-                        }
+            // Each chip is as wide as it needs; they go on to the next line where one is full.
+            let places: Vec<(f32, f32, f32)> = []
+            let (x, y): (f32, f32) = (0.0, 0.0)
+            for i in 0..filters.len() {
+                let wide = std.f32.min(table_chip_wide(mut v, filters[i], table, i, look), width)
+                if x > 0.0 && x + wide > width {
+                    x = 0.0
+                    y += TABLE_CHIP + TABLE_CHIP_GAP
+                }
+                places.push((x, y, wide))
+                x += wide + TABLE_CHIP_GAP
+            }
+            v.stack("filters", ui.Box { w: .Fixed(width), h: .Fixed(y + TABLE_CHIP) }) { mut v =>
+                for i in 0..filters.len() {
+                    let (left, top, wide) = places[i]
+                    v.col("filter$i", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left, top, right: 0.0, bottom: 0.0 } }) { mut v =>
+                        table_chip(mut v, filters[i], table, i, chosen == i, look, wide, send(.Filter { filter: i }))
                     }
                 }
             }
         }
-        if !narrow && !table.columns.is_empty() {
-            v.row("heads", ui.Box { w: .Fixed(inner), h: .Fixed(high), gap }) { mut v =>
-                for c in 0..table.columns.len() {
-                    let arrow = if table.sorted != .Some(c) { "" } else if table.ascending { " ↑" } else { " ↓" }
-                    let label = "${table.columns[c]}$arrow"
-                    let wide = std.f32.min(std.f32.ceil(v.measure_text(label, head)) + 1.0, std.f32.max(cell - gap, 1.0))
-                    v.stack("head$c", ui.Box { w: .Fixed(cell), h: .Fixed(high) }) { mut v =>
-                        let style = table_button_style(mut v, look, high)
-                        v.button_box("action", "", .Fill, .Fill, style, send(.Sort { column: c }))
-                        v.describe_label(label)
+        let style = card_style(mut v, look)
+        v.col("table", ui.Box { w: .Fixed(width), h: .Hug, pad: ui.Insets.all(rule), style }) { mut v =>
+            if !narrow && !table.columns.is_empty() {
+                v.row("heads", ui.Box { w: .Fixed(inner), h: .Fixed(high), gap: 0.0 }) { mut v =>
+                    for c in 0..table.columns.len() {
+                        if c > 0 { table_rule(mut v, "rule$c", rule, high, look) }
+                        let arrow = if table.sorted != .Some(c) { "" } else if table.ascending { " ↑" } else { " ↓" }
+                        let label = "${table.columns[c]}$arrow"
+                        let wide = std.f32.min(std.f32.ceil(v.measure_text(label, head)) + 1.0, std.f32.max(cell - pad * 2.0, 1.0))
+                        v.stack("head$c", ui.Box { w: .Fixed(cell), h: .Fixed(high) }) { mut v =>
+                            let style = table_button_style(mut v, look)
+                            v.button_box("action", "", .Fill, .Fill, style, send(.Sort { column: c }))
+                            v.describe_label(label)
+                            v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, pad: ui.Insets.xy(pad, 0.0) }) { mut v =>
+                                v.decorative()
+                                write_cut(mut v, "text", label, head, p.quiet, wide)
+                            }
+                        }
+                    }
+                }
+            }
+            for r in 0..table.rows.len() {
+                if r > 0 || (!narrow && !table.columns.is_empty()) { table_rule(mut v, "under$r", inner, rule, look) }
+                let mark = table.rows[r].mark
+                let tone = table.rows[r].tone
+                // The sign says it too, not only the colour.
+                let (sign, colour): (str, u32) = match mark {
+                    .Same => ("", p.text),
+                    .Added => ("+ ", p.ok),
+                    .Removed => ("- ", p.bad),
+                    .Changed => ("~ ", p.accent_text),
+                }
+                let cells = table.rows[r].cells.clone()
+                let said = ""
+                for c in 0..cells.len() {
+                    let name = if c < table.columns.len() { table.columns[c].clone() } else { "" }
+                    said = "$said$sign$name: ${cells[c]}. "
+                }
+                let lines = if narrow { std.num.max(cells.len(), 1) } else { 1 }
+                let pilled = match table.status { .Some(c) => c < cells.len(), .None => false }
+                let pill_extra = if narrow && pilled { std.f32.max(TABLE_PILL - std.f32.ceil(body.line_height), 0.0) } else { 0.0 }
+                let tall = std.f32.max(std.f32.ceil(body.line_height) * lines.to_f32() + pill_extra + gap, high)
+                let arriving = v.style(ui.Style { fade_enter: !look.less_motion })
+                v.stack("row$r", ui.Box { w: .Fixed(inner), h: .Fixed(tall), style: arriving }) { mut v =>
+                    let style = table_button_style(mut v, look)
+                    v.button_box("action", "", .Fill, .Fill, style, send(.Open { row: r }))
+                    v.describe_label(said)
+                    if narrow {
+                        v.col("face", ui.Box { w: .Fill, h: .Fill, justify: .Center, pad: ui.Insets.xy(pad, 0.0) }) { mut v =>
+                            v.decorative()
+                            let room = std.f32.max(inner - pad * 2.0, 1.0)
+                            for c in 0..cells.len() {
+                                if table.status == .Some(c) {
+                                    status_pill(mut v, "cell$c", cells[c], tone, false, look, room)
+                                    continue
+                                }
+                                let name = if c < table.columns.len() { table.columns[c].clone() } else { "" }
+                                let line = if c == 0 { "$sign${cells[c]}" } else { "$name: ${cells[c]}" }
+                                let wide = std.f32.min(std.f32.ceil(v.measure_text(line, body)) + 1.0, room)
+                                write_cut(mut v, "cell$c", line, body, if c == 0 { colour } else { p.quiet }, wide)
+                            }
+                        }
+                    } else {
                         v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center }) { mut v =>
                             v.decorative()
-                            write_cut(mut v, "text", label, head, p.quiet, wide)
-                        }
-                    }
-                }
-            }
-        }
-        for r in 0..table.rows.len() {
-            let mark = table.rows[r].mark
-            // The sign says it too, not only the colour.
-            let (sign, colour): (str, u32) = match mark {
-                .Same => ("", p.text),
-                .Added => ("+ ", p.ok),
-                .Removed => ("- ", p.bad),
-                .Changed => ("~ ", p.accent_text),
-            }
-            let cells = table.rows[r].cells.clone()
-            let said = ""
-            for c in 0..cells.len() {
-                let name = if c < table.columns.len() { table.columns[c].clone() } else { "" }
-                said = "$said$sign$name: ${cells[c]}. "
-            }
-            let lines = if narrow { std.num.max(cells.len(), 1) } else { 1 }
-            let tall = std.f32.max(std.f32.ceil(body.line_height) * lines.to_f32() + gap, high)
-            v.stack("row$r", ui.Box { w: .Fixed(inner), h: .Fixed(tall) }) { mut v =>
-                let style = table_button_style(mut v, look, tall)
-                v.button_box("action", "", .Fill, .Fill, style, send(.Open { row: r }))
-                v.describe_label(said)
-                if narrow {
-                    v.col("face", ui.Box { w: .Fill, h: .Fill, justify: .Center }) { mut v =>
-                        v.decorative()
-                        for c in 0..cells.len() {
-                            let name = if c < table.columns.len() { table.columns[c].clone() } else { "" }
-                            let line = if c == 0 { "$sign${cells[c]}" } else { "$name: ${cells[c]}" }
-                            let wide = std.f32.min(std.f32.ceil(v.measure_text(line, body)) + 1.0, inner)
-                            write_cut(mut v, "cell$c", line, body, if c == 0 { colour } else { p.quiet }, wide)
-                        }
-                    }
-                } else {
-                    v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, gap }) { mut v =>
-                        v.decorative()
-                        for c in 0..cells.len() {
-                            let line = if c == 0 { "$sign${cells[c]}" } else { cells[c].clone() }
-                            let wide = std.f32.min(std.f32.ceil(v.measure_text(line, body)) + 1.0, cell)
-                            v.row("cell$c", ui.Box { w: .Fixed(cell) }) { mut v => write_cut(mut v, "text", line, body, colour, wide) }
+                            let room = std.f32.max(cell - pad * 2.0, 1.0)
+                            for c in 0..cells.len() {
+                                if c > 0 { table_rule(mut v, "rule$c", rule, tall, look) }
+                                v.row("cell$c", ui.Box { w: .Fixed(cell), pad: ui.Insets.xy(pad, 0.0) }) { mut v =>
+                                    if table.status == .Some(c) {
+                                        status_pill(mut v, "state", cells[c], tone, false, look, room)
+                                    } else {
+                                        let line = if c == 0 { "$sign${cells[c]}" } else { cells[c].clone() }
+                                        let wide = std.f32.min(std.f32.ceil(v.measure_text(line, body)) + 1.0, room)
+                                        write_cut(mut v, "text", line, body, colour, wide)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -152,7 +195,80 @@ pub fn filter_table<Msg>(
     }
 }
 
-priv fn table_button_style<Msg>(mut v: ui.View<Msg>, look: controls.Look, high: f32) -> ui.StyleId {
+// A grid line.
+priv fn table_rule<Msg>(mut v: ui.View<Msg>, key: str, w: f32, h: f32, look: controls.Look) {
+    let style = v.style(ui.Style { bg: .Some(ink(look.p.line)) })
+    v.rect(key, ui.Box { w: .Fixed(w), h: .Fixed(h), style })
+    v.decorative()
+}
+
+priv fn table_count(table: controls.DataTable, filter: u64) -> str {
+    if filter < table.counts.len() { "${table.counts[filter]}" } else { "" }
+}
+
+priv fn table_dot(table: controls.DataTable, filter: u64) -> controls.Tone {
+    if filter < table.dots.len() { table.dots[filter] } else { .Neutral }
+}
+
+priv fn table_chip_wide<Msg>(mut v: ui.View<Msg>, label: str, table: controls.DataTable, filter: u64, look: controls.Look) -> f32 {
+    let wide = std.f32.ceil(v.measure_text(label, font(look.strong, look.d.text_size.small, 1.3))) + 1.0 + TABLE_CHIP_PAD * 2.0
+    let count = table_count(table, filter)
+    let counted = if count.is_empty() { 0.0 } else { std.f32.ceil(v.measure_text(count, font(look.text, look.d.text_size.small, 1.3))) + 1.0 + 8.0 + TABLE_CHIP_GAP }
+    wide + counted + if table_dot(table, filter) == .Neutral { 0.0 } else { TABLE_DOT + 6.0 }
+}
+
+// A pill with a dot, the word and how many. The chosen one is raised off the ground with an edge.
+priv fn table_chip<Msg>(mut v: ui.View<Msg>, label: str, table: controls.DataTable, filter: u64, chosen: bool, look: controls.Look, width: f32, move msg: Msg) {
+    let p = look.p
+    let text = font(look.strong, look.d.text_size.small, 1.3)
+    let small = font(look.text, look.d.text_size.small, 1.3)
+    let count = table_count(table, filter)
+    let tone = table_dot(table, filter)
+    let under = look.shadows.card
+    v.stack("chip", ui.Box { w: .Fixed(width), h: .Fixed(TABLE_CHIP) }) { mut v =>
+        let clear = ui.Color.clear()
+        let style = v.style(ui.Style {
+            bg: .Some(if chosen { ink(p.panel) } else { clear })
+            hover_bg: .Some(if chosen { ink(p.panel) } else { ink(p.raised) })
+            pressed_bg: .Some(ink(p.raised))
+            border_w: look.d.line_width.to_f32()
+            border: .Some(if chosen { ink(p.quiet) } else { clear })
+            pressed_border: .Some(ink(p.text))
+            corners: .Capsule
+            shadow_blur: if chosen { under.blur.to_f32() } else { 0.0 }
+            shadow_dy: if chosen { under.y.to_f32() } else { 0.0 }
+            shadow_alpha: if chosen { under.alpha.to_f32() / 100.0 } else { 0.0 }
+            animate: !look.less_motion
+            pad: ui.Insets.zero()
+            focus_for: v.scope_id().child("action")
+        })
+        v.button_box("action", "", .Fill, .Fill, style, move msg)
+        v.describe_label(if count.is_empty() { label.clone() } else { "$label, $count" })
+        v.describe_radio(chosen)
+        v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 6.0 }) { mut v =>
+            v.decorative()
+            if tone != .Neutral {
+                let mark = ink(tone_ink(p, tone))
+                v.canvas("dot", ui.Size { w: TABLE_DOT, h: TABLE_DOT }) { mut c, _t =>
+                    c.arc(ui.canvas.Pt.new(3.0, 3.0), 1.5, 0.0, std.f32.PI * 2.0, ui.canvas.StrokeStyle { width: 3.0, ink: mark })
+                }
+                v.decorative()
+            }
+            let counted = if count.is_empty() { 0.0 } else { std.f32.ceil(v.measure_text(count, small)) + 1.0 }
+            let taken = TABLE_CHIP_PAD * 2.0 + (if count.is_empty() { 0.0 } else { counted + 8.0 + TABLE_CHIP_GAP }) + (if tone == .Neutral { 0.0 } else { TABLE_DOT + 6.0 })
+            let shown = std.f32.min(std.f32.ceil(v.measure_text(label, text)) + 1.0, std.f32.max(width - taken, 1.0))
+            write_cut(mut v, "text", label, text, if chosen { p.text } else { p.quiet }, shown)
+            if !count.is_empty() {
+                let box_style = v.style(ui.Style { bg: .Some(if chosen { ink(p.raised) } else { ui.Color.clear() }), radius: 4.0 })
+                v.row("count", ui.Box { w: .Fixed(counted + 8.0), h: .Hug, justify: .Center, style: box_style }) { mut v =>
+                    write_cut(mut v, "number", count, small, p.quiet, counted)
+                }
+            }
+        }
+    }
+}
+
+priv fn table_button_style<Msg>(mut v: ui.View<Msg>, look: controls.Look) -> ui.StyleId {
     v.style(ui.Style {
         bg: .Some(ui.Color.clear())
         hover_bg: .Some(ink(look.p.raised))
@@ -160,7 +276,7 @@ priv fn table_button_style<Msg>(mut v: ui.View<Msg>, look: controls.Look, high: 
         border_w: look.d.line_width.to_f32()
         border: .Some(ui.Color.clear())
         pressed_border: .Some(ink(look.p.text))
-        radius: std.f32.min(look.d.corners.small.to_f32(), high / 2.0)
+        animate: !look.less_motion
         pad: ui.Insets.zero()
         focus_for: v.scope_id().child("action")
     })

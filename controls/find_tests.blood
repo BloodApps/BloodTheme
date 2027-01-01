@@ -30,10 +30,10 @@ priv fn draw_find(s: Find, mut v: ui.View<FindMsg>) {
         ]
         controls.search_palette(mut v, "find", "", found, s.marked, controls.SearchWords {}, s.look, s.width) { move action => .Search { action } }
         let rows: Vec<controls.TableRow> = [
-            controls.TableRow { cells: ["Paper Boats", "Done", "3:12"] },
+            controls.TableRow { cells: ["Paper Boats", "Done", "3:12"], tone: .Ok },
             controls.TableRow { cells: ["A song with a rather long title that has to be cut", "In progress", "2:47"], mark: .Added },
         ]
-        let table = controls.DataTable { columns: ["Title", "State", "Length"], rows, sorted: .Some(0) }
+        let table = controls.DataTable { columns: ["Title", "State", "Length"], rows, sorted: .Some(0), status: .Some(1), counts: [12, 3, 9], dots: [.Neutral, .Ok, .Warn] }
         controls.filter_table(mut v, "songs", ["All", "Done", "In progress", "Missing"], 0, table, s.look, s.width) { move action => .Table { action } }
     }
 }
@@ -102,7 +102,7 @@ test "found lines, filters, heads and rows say which one was pressed" {
     let s = Find {}
     let c = open_find(mut s)
     c.press(mut s, controls.search_result_id(find_root(), "find", 1))
-    c.press(mut s, controls.table_filter_id(find_root(), "songs", 2, 4))
+    c.press(mut s, controls.table_filter_id(find_root(), "songs", 2))
     c.press(mut s, controls.table_head_id(find_root(), "songs", 1))
     c.press(mut s, controls.table_row_id(find_root(), "songs", 0))
     assert s.got == ["result 1", "filter 2", "sort 1", "row 0"]
@@ -116,5 +116,15 @@ test "in every theme, wide and on a phone, navigation, search and table stay ins
             let found = ui.lint_layout(c.w, ui.LayoutLintConfig {})
             assert found.is_empty()
         }
+    }
+}
+
+test "a filter chip says how many rows it has, and a narrow table keeps all chips inside" {
+    let s = Find { width: 240.0 }
+    let c = open_find(mut s)
+    assert c.w.a11y.speak(controls.table_filter_id(find_root(), "songs", 1)).contains("Done, 3")
+    for i in 0..4u64 {
+        let .Some(r) = c.w.rect_of(controls.table_filter_id(find_root(), "songs", i)) else { assert false; return }
+        assert r.w <= 240.0
     }
 }
