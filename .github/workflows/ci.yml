@@ -15,15 +15,7 @@ concurrency:
 
 jobs:
   blood:
-    name: blood (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        # macOS is left out for now, see https://github.com/BloodApps/BloodApps.github.io/issues/44
-        os: [ubuntu-24.04, windows-2025]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v7
-      - name: Check, lint and test
-        shell: bash
-        run: ./check.sh
+    # macOS is left out for now, see https://github.com/BloodApps/BloodApps.github.io/issues/44
+    uses: BloodApps/.github/.github/workflows/blood-check.yml@main
+    with:
+      os: '["ubuntu-24.04", "windows-2025"]'
