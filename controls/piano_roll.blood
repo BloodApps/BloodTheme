@@ -199,7 +199,7 @@ fn roll_ink(p: theme.Palette, colour: Option<u32>) -> controls.RollInk {
     RollInk {
         note
         grip: wave_blend(note, p.panel, 0.55)
-        picked: p.text
+        picked: p.accent_text
         gap: p.panel
         marked: p.raised
         marked_name: p.accent_text

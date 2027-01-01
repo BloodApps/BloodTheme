@@ -186,7 +186,7 @@ priv fn record_cell<Msg>(mut v: ui.View<Msg>, key: str, text: str, f: ui.Font, c
 
 // The initials of a record in a disc `size` points wide.
 priv fn record_badge<Msg>(mut v: ui.View<Msg>, name: str, f: ui.Font, look: controls.Look, size: f32) {
-    let badge = v.style(ui.Style { bg: .Some(ink(look.p.raised)), border: .Some(ink(look.p.quiet)), border_w: look.d.line_width.to_f32(), corners: .Circle })
+    let badge = v.style(ui.Style { bg: .Some(soft_over(look.p)), corners: .Circle })
     v.row("badge", ui.Box { w: .Fixed(size), h: .Fixed(size), align: .Center, justify: .Center, style: badge }) { mut v =>
         v.text("letters", profile_initials(name), v.style(ui.Style { font: f, color: .Some(ink(look.p.text)) }))
     }

@@ -469,7 +469,7 @@ priv fn timeline_dots<Msg>(
             fill: ui.Color.clear(),
             radius: std.f32.min(radius, b.at.w / 2.0),
             border_w: 2.0,
-            border_color: ink(look.p.text),
+            border_color: ink(look.p.accent_text),
         })
     }
     if !(t.tool is .Cut) {
@@ -501,7 +501,7 @@ priv fn timeline_dots<Msg>(
             fill: ui.Color.clear(),
             radius: std.f32.min(look.d.corners.small.to_f32() + 2.0, 10.0),
             border_w: 2.0,
-            border_color: ink(look.p.text),
+            border_color: ink(look.p.accent_text),
         })
     }
 }

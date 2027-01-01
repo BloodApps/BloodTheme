@@ -122,7 +122,7 @@ pub fn flowchart<Msg>(
                     flow_links(mut v, "fork$i", ink(p.quiet), width, ends)
                     v.row("branches$i", ui.Box { w: .Fixed(side), h: .Fixed(branch_high), gap }) { mut v =>
                         for j in 0..n {
-                            let style = v.style(ui.Style { bg: .Some(ink(p.panel)), border: .Some(ink(p.quiet)), border_w: line_w, radius: look.d.corners.small.to_f32() })
+                            let style = v.style(ui.Style { bg: .Some(soft_fill(p)), radius: look.d.corners.small.to_f32() })
                             v.col("branch$j", ui.Box { w: .Fixed(each), h: .Fixed(branch_high), align: .Center, justify: .Center, style }) { mut v =>
                                 let room = std.f32.max(each - gap * 2.0, 1.0)
                                 let shown = std.f32.min(std.f32.ceil(v.measure_text(steps[i].branches[j], small)) + 1.0, room)
