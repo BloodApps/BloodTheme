@@ -6,6 +6,8 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Added
 
+- `controls.order_list`: a list whose order the user sets by dragging a handle or with Up and Down, with a button
+  that takes a row out; `controls.order_move` moves the item in the list of the app.
 - `controls.colour_swatches`: a row of round colour samples to choose one colour from, by mouse or
   keyboard, with a name per colour for screen readers.
 - The websites share one menu (`web/menu.js`) that every page loads when it is shown, so that a change to it or a new

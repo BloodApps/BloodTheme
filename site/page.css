@@ -184,6 +184,16 @@ button:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline:
 .samples .orange { background: #f0843c; }
 .samples .red { background: #e01e37; }
 .samples .blue { background: #7fa8f0; }
+.order { margin: 0; padding: 0; list-style: none; }
+.order li { display: flex; align-items: center; gap: var(--space-s); min-height: 56px; border-top: var(--line-width) solid var(--line); }
+.order li:last-child { border-bottom: var(--line-width) solid var(--line); }
+.order li.moving { background: var(--raised); }
+.order b, .order .grow small { display: block; }
+.order small { color: var(--quiet); }
+.order button { display: grid; place-items: center; flex: none; width: var(--control-height); height: var(--control-height); padding: 0; color: var(--quiet); background: none; border: 0; border-radius: var(--radius-s); cursor: pointer; }
+.order button:hover { background: var(--raised); }
+.order .grip { cursor: grab; touch-action: none; font-style: normal; }
+.order .grip i { font-style: normal; }
 .segmented.n2 .thumb { width: calc((100% - 4px) / 2); }
 .segmented:has(button:nth-of-type(2)[aria-pressed="true"]) .thumb { transform: translateX(100%); }
 .segmented:has(button:nth-of-type(3)[aria-pressed="true"]) .thumb { transform: translateX(200%); }
