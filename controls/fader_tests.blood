@@ -1,0 +1,230 @@
+/// The fader and the level meter as an app uses them, without a window.
+namespace controls
+
+priv struct Strip {
+    fader: controls.Fader = controls.Fader { value: 0.5, reset_to: 0.8, shown: "-3.2 dB" }
+    meter: controls.LevelMeter = controls.LevelMeter { level: 0.6, peak: 0.82, shown: "-6 dB" }
+    look: controls.Look = controls.Look.of(theme.find("vein"), false)
+    got: Vec<f32> = []
+}
+
+@derive(Copy)
+priv enum StripMsg { Gain { value: f32 } }
+
+priv fn draw_strip(s: Strip, mut v: ui.View<StripMsg>) {
+    v.row("root", ui.Box { w: .Fill, h: .Fill, gap: 20.0 }) { mut v =>
+        controls.fader(mut v, "gain", "Volume", s.fader, s.look, 200.0) { value => .Gain { value } }
+        controls.level_meter(mut v, "out", "Output level", s.meter, s.look, 200.0, 8.0)
+    }
+}
+
+priv fn on_strip(mut s: Strip, move msg: StripMsg, move cmds: ui.Cmds<StripMsg>) -> ui.Cmds<StripMsg> {
+    match move msg {
+        .Gain { value } => {
+            s.got.push(value)
+            s.fader.value = value
+        },
+    }
+    move cmds
+}
+
+priv struct StripShown {
+    w: ui.Scene<StripMsg>
+    sh: ui.FakeShell
+}
+
+priv fn open_strip(mut s: Strip) -> StripShown {
+    let c = StripShown { w: ui.Scene.open<StripMsg>(256, 400.0, 300.0), sh: ui.FakeShell {} }
+    c.turn(mut s)
+    c
+}
+
+priv fn StripShown.turn(mut c: StripShown, mut s: Strip) {
+    for _i in 0..3u64 {
+        c.w.invalidate()
+        let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, draw_strip)
+    }
+}
+
+priv fn StripShown.send(mut c: StripShown, mut s: Strip, move ev: ui.Input) {
+    c.w.input_with(mut s, ev, draw_strip, on_strip)
+    c.turn(mut s)
+}
+
+priv fn fader_id() -> ui.Id { ui.Id.root().child("root").child("gain").child("cut").child("action") }
+
+priv fn StripShown.fader_rect(c: StripShown) -> ui.Rect {
+    // The whole fader. The part that takes the input is longer than what is seen of it.
+    let .Some(r) = c.w.rect_of(ui.Id.root().child("root").child("gain")) else { assert false; return ui.Rect.zero() }
+    r
+}
+
+priv fn close_to(a: f32, b: f32) -> bool { std.f32.abs(a - b) < 0.011 }
+
+test "a press jumps there, a drag follows and stops at both ends" {
+    let s = Strip {}
+    let c = open_strip(mut s)
+    let r = c.fader_rect()
+    assert r.h == 200.0 && r.w >= FADER_WIDTH
+    let x = r.x + r.w / 2.0
+    c.send(mut s, .Down { x, y: r.y + 52.5 })
+    assert close_to(s.fader.value, 0.75)
+    c.send(mut s, .Move { x, y: r.y + 147.5 })
+    assert close_to(s.fader.value, 0.25)
+    c.send(mut s, .Move { x, y: r.y - 50.0 })
+    assert s.fader.value == 1.0
+    c.send(mut s, .Move { x, y: r.y + r.h + 50.0 })
+    assert s.fader.value == 0.0
+    c.send(mut s, .Up { x, y: r.y + r.h + 50.0 })
+    assert s.fader.value == 0.0
+}
+
+test "a click on the handle changes nothing, a double click goes back to the default" {
+    let s = Strip {}
+    let c = open_strip(mut s)
+    let r = c.fader_rect()
+    let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0 + 3.0)
+    c.send(mut s, .Down { x, y })
+    c.send(mut s, .Up { x, y })
+    assert s.got.is_empty()
+    c.send(mut s, .Down { x, y })
+    assert s.fader.value == 0.8
+    // The second press does not drag.
+    c.send(mut s, .Move { x, y: r.y + r.h })
+    c.send(mut s, .Up { x, y: r.y + r.h })
+    assert s.fader.value == 0.8
+}
+
+test "the handle does not jump when it is taken off its middle" {
+    for vertical in [true, false] {
+        let s = Strip { fader: controls.Fader { value: 0.5, vertical } }
+        let c = open_strip(mut s)
+        let r = c.fader_rect()
+        let (x, y) = if vertical { (r.x + r.w / 2.0, r.y + 104.0) } else { (r.x + 104.0, r.y + r.h / 2.0) }
+        c.send(mut s, .Down { x, y })
+        let (sx, sy) = if vertical { (x + 3.0, y) } else { (x, y + 3.0) }
+        c.send(mut s, .Move { x: sx, y: sy })
+        assert s.got.is_empty()
+        // 19 points are a tenth of the way.
+        let (mx, my) = if vertical { (x, y - 19.0) } else { (x + 19.0, y) }
+        c.send(mut s, .Move { x: mx, y: my })
+        assert close_to(s.fader.value, 0.6)
+        let (nx, ny) = if vertical { (x, y - 38.0) } else { (x + 38.0, y) }
+        c.send(mut s, .Move { x: nx, y: ny })
+        c.send(mut s, .Up { x: nx, y: ny })
+        assert close_to(s.fader.value, 0.7)
+    }
+}
+
+test "the fader takes no press outside of itself" {
+    let s = Strip { fader: controls.Fader { value: 1.0 } }
+    let c = open_strip(mut s)
+    let r = c.fader_rect()
+    assert r.h == 200.0
+    c.send(mut s, .Down { x: r.x + r.w / 2.0, y: r.y + r.h + 40.0 })
+    c.send(mut s, .Up { x: r.x + r.w / 2.0, y: r.y + r.h + 40.0 })
+    assert s.got.is_empty()
+}
+
+test "a press gives the fader the keyboard" {
+    let s = Strip {}
+    let c = open_strip(mut s)
+    let r = c.fader_rect()
+    let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    c.send(mut s, .Down { x, y })
+    c.send(mut s, .Up { x, y })
+    assert c.w.focused() == fader_id()
+    c.send(mut s, .Key { key: .Up })
+    assert close_to(s.fader.value, 0.51)
+}
+
+test "small wheel events of a trackpad count as parts of a notch, and an end sends nothing" {
+    let s = Strip {}
+    let c = open_strip(mut s)
+    let r = c.fader_rect()
+    let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    for _i in 0..24u64 { c.send(mut s, .Wheel { x, y, dy: -1.0 }) }
+    assert close_to(s.fader.value, 0.52)
+    s.fader.value = 1.0
+    s.got.clear()
+    c.turn(mut s)
+    c.send(mut s, .Wheel { x, y, dy: -40.0 })
+    assert s.got.is_empty()
+}
+
+test "without words a screen reader hears the percentage" {
+    let s = Strip { fader: controls.Fader { value: 0.25 }, meter: controls.LevelMeter { level: 0.6, clipped: true } }
+    let c = open_strip(mut s)
+    assert c.w.a11y.speak(fader_id()).contains("25 %")
+    assert c.w.a11y.speak(ui.Id.root().child("root").child("out")).contains("60 %, Clipping")
+}
+
+test "the wheel raises and lowers the value" {
+    let s = Strip {}
+    let c = open_strip(mut s)
+    let r = c.fader_rect()
+    let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    c.send(mut s, .Wheel { x, y, dy: -40.0 })
+    assert close_to(s.fader.value, 0.52)
+    c.send(mut s, .Wheel { x, y, dy: 40.0 })
+    assert close_to(s.fader.value, 0.5)
+    // A trackpad moves the handle as far as the fingers go.
+    c.send(mut s, .Wheel { x, y, dy: -19.0, precise: true })
+    assert close_to(s.fader.value, 0.6)
+}
+
+test "arrows, page keys, Home, End, Delete and Backspace move it" {
+    let s = Strip {}
+    let c = open_strip(mut s)
+    c.send(mut s, .Key { key: .Tab })
+    assert c.w.focused() == fader_id()
+    let keys: [(ui.KeyIn, f32); 10] = [
+        (.Up, 0.51), (.Down, 0.5), (.Right, 0.51), (.Left, 0.5), (.PageUp, 0.6), (.PageDown, 0.5),
+        (.Home, 0.0), (.End, 1.0), (.Delete, 0.8), (.Backspace, 0.8),
+    ]
+    for (key, wanted) in keys {
+        c.send(mut s, .Key { key })
+        assert close_to(s.fader.value, wanted)
+    }
+    // Enter presses it, which changes nothing.
+    c.send(mut s, .Key { key: .Enter })
+    assert s.fader.value == 0.8
+}
+
+test "a lying fader runs from left to right" {
+    let s = Strip { fader: controls.Fader { value: 0.5, vertical: false } }
+    let c = open_strip(mut s)
+    let r = c.fader_rect()
+    assert r.w == 200.0
+    let y = r.y + r.h / 2.0
+    c.send(mut s, .Down { x: r.x + 147.5, y })
+    c.send(mut s, .Up { x: r.x + 147.5, y })
+    assert close_to(s.fader.value, 0.75)
+    c.send(mut s, .Wheel { x: r.x + 10.0, y, dy: 0.0, dx: 40.0 })
+    assert close_to(s.fader.value, 0.77)
+}
+
+test "a screen reader hears the names, the values and the clipping in the words of the app" {
+    let s = Strip { meter: controls.LevelMeter { level: 1.0, clipped: true, shown: "0 dB", clipped_word: "Zu laut" } }
+    let c = open_strip(mut s)
+    let fader = c.w.a11y.speak(fader_id())
+    assert fader.contains("Volume") && fader.contains("-3.2 dB")
+    let meter = c.w.a11y.speak(ui.Id.root().child("root").child("out"))
+    assert meter.contains("Output level") && meter.contains("0 dB, Zu laut")
+}
+
+test "a meter draws every form, also with wrong numbers, and drops nothing" {
+    let s = Strip {}
+    let c = open_strip(mut s)
+    let cases: [controls.LevelMeter; 4] = [
+        controls.LevelMeter { level: 1.0, peak: 1.0, clipped: true },
+        controls.LevelMeter { level: 1.0, peak: 1.0, clipped: true, segments: 1000, vertical: false },
+        controls.LevelMeter { level: std.f32.NAN, peak: -2.0, warn_from: 2.0, bad_from: -1.0 },
+        controls.LevelMeter { level: 0.4, peak: 0.9, segments: 38 },
+    ]
+    for m in cases {
+        s.meter = m.clone()
+        c.turn(mut s)
+        assert ui.lint_layout(c.w, ui.LayoutLintConfig {}).is_empty()
+    }
+}
