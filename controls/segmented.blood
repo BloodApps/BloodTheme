@@ -1,0 +1,75 @@
+/// A few choices side by side in one track, with a thumb that slides to the chosen one.
+///
+/// It only draws and says which one was pressed; the app holds the choice.
+///
+/// ```blood
+/// controls.segmented(mut v, "view", ["Day", "Week"], s.view, look, width) { at => .Show { at } }
+/// ```
+// Behaviour and design after the component SegmentedControl in Beautiful UI
+// (https://www.beautifului.dev/), MIT License, Copyright (c) 2026 Shane Levine.
+// Written anew in Blood; see beautiful_ui_LICENSE-MIT.txt.
+namespace controls
+
+priv const SEGMENTED_HIGH: f32 = 32.0
+priv const SEGMENTED_EDGE: f32 = 2.0
+
+/// Segments of equal width in a track `width` points wide. `chosen` counts from 0; past the last
+/// one, none is chosen. A press sends what `send` makes of the place of the segment.
+pub fn segmented<Msg>(mut v: ui.View<Msg>, key: str, labels: Vec<str>, chosen: u64, look: controls.Look, width: f32, send: |u64| -> Msg) {
+    let p = look.p
+    let count = labels.len()
+    if count == 0 { return }
+    let wide = std.f32.max((width - SEGMENTED_EDGE * 2.0) / count.to_f32(), 1.0)
+    let high = SEGMENTED_HIGH - SEGMENTED_EDGE * 2.0
+    let text = font(look.strong, look.d.text_size.small, 1.3)
+    let track = v.style(ui.Style {
+        bg: .Some(ink(p.raised))
+        radius: std.f32.min(look.d.corners.round.to_f32(), SEGMENTED_HIGH / 2.0)
+    })
+    v.stack(key, ui.Box { w: .Fixed(width), h: .Fixed(SEGMENTED_HIGH), style: track, pad: ui.Insets { left: SEGMENTED_EDGE, top: SEGMENTED_EDGE, right: SEGMENTED_EDGE, bottom: SEGMENTED_EDGE } }) { mut v =>
+        let radius = std.f32.min(look.d.corners.round.to_f32(), high / 2.0)
+        if chosen < count {
+            v.row("under", ui.Box { w: .Fill, h: .Fixed(high) }) { mut v =>
+                v.decorative()
+                v.spacer("lead", .Fixed(chosen.to_f32() * wide), .Fixed(high))
+                // Lighter than the track in both modes.
+                let lighter = contrast(p.panel, 0x000000) > contrast(p.raised, 0x000000)
+                let thumb = v.style(ui.Style {
+                    bg: .Some(if lighter { ink(p.panel) } else { mix(p.raised, p.text, 0.08) })
+                    border: .Some(ink(p.quiet).with_alpha(0.4))
+                    border_w: look.d.line_width.to_f32()
+                    radius
+                    shadow_blur: 3.0
+                    shadow_dy: 1.0
+                    shadow_alpha: 0.12
+                    animate: !look.less_motion
+                })
+                v.col("thumb", ui.Box { w: .Fixed(wide), h: .Fixed(high), style: thumb }) { mut _v => }
+            }
+        }
+        v.row("segments", ui.Box { w: .Fill, h: .Fixed(high) }) { mut v =>
+            for ix in 0..count {
+                v.stack_at("segment", ix, ui.Box { w: .Fixed(wide), h: .Fixed(high) }) { mut v =>
+                    let label = labels[ix].clone()
+                    let style = v.style(ui.Style {
+                        bg: .Some(ui.Color.clear())
+                        pressed_border: .Some(ink(p.text))
+                        border: .Some(ui.Color.clear())
+                        border_w: look.d.line_width.to_f32()
+                        radius
+                        pad: ui.Insets.zero()
+                        focus_for: v.scope_id().child("action")
+                    })
+                    v.button_box("action", "", .Fill, .Fill, style, send(ix))
+                    v.describe_label(label)
+                    v.describe_radio(ix == chosen)
+                    v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                        v.decorative()
+                        let room = std.f32.max(wide - look.d.space.s.to_f32() * 2.0, 1.0)
+                        write_cut(mut v, "text", label, text, if ix == chosen { p.text } else { p.quiet }, room)
+                    }
+                }
+            }
+        }
+    }
+}
