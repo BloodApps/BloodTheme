@@ -113,6 +113,10 @@ namespace theme
     open_distance: u32,
     /// Size of a part while it is pressed, in percent.
     press_scale: u32,
+    /// How far a switch or a part that appears swings past its end, as `bounce` of a spring of
+    /// Blood's package `motion` in hundredths. 0 stops without swinging. It is for apps that move
+    /// with springs, where `curve` is for CSS.
+    bounce: u32,
 }
 
 /// What a progress bar looks like.
@@ -335,6 +339,7 @@ priv fn vein() -> Theme {
                 curve: .Bezier { x1: 30, y1: 70, x2: 20, y2: 100 },
                 open_distance: 8,
                 press_scale: 98,
+                bounce: 0,
             },
             progress: .CalmLiquid,
             loading: .SwayingGlass,
@@ -416,6 +421,7 @@ priv fn arterial() -> Theme {
                 curve: .Bezier { x1: 20, y1: 150, x2: 40, y2: 100 },
                 open_distance: 14,
                 press_scale: 96,
+                bounce: 35,
             },
             progress: .PulsingLiquid,
             loading: .BeatingDrop,
@@ -497,6 +503,7 @@ priv fn plasma() -> Theme {
                 curve: .Bezier { x1: 30, y1: 135, x2: 45, y2: 100 },
                 open_distance: 18,
                 press_scale: 94,
+                bounce: 28,
             },
             progress: .ThickLiquid,
             loading: .StretchingDrops,
@@ -578,6 +585,7 @@ priv fn oxygen() -> Theme {
                 curve: .Bezier { x1: 16, y1: 100, x2: 30, y2: 100 },
                 open_distance: 28,
                 press_scale: 98,
+                bounce: 0,
             },
             progress: .ThinLiquid,
             loading: .RisingRings,
@@ -659,6 +667,7 @@ priv fn monitor() -> Theme {
                 curve: .Steps { count: 3 },
                 open_distance: 0,
                 press_scale: 100,
+                bounce: 0,
             },
             progress: .EcgLine,
             loading: .RunningEcg,
@@ -740,6 +749,7 @@ priv fn xray() -> Theme {
                 curve: .Linear,
                 open_distance: 0,
                 press_scale: 100,
+                bounce: 0,
             },
             progress: .MarkedFill,
             loading: .CountingFields,
@@ -821,6 +831,7 @@ priv fn rescue() -> Theme {
                 curve: .Bezier { x1: 30, y1: 0, x2: 10, y2: 100 },
                 open_distance: 16,
                 press_scale: 99,
+                bounce: 0,
             },
             progress: .Stripes,
             loading: .TurningBeacons,

@@ -54,7 +54,7 @@ A `theme.Theme` has `id`, `name`, `about`, `dark`, `light`, `dark_shadows`, `lig
 | `corners` | `small`, `medium`, `large`. `medium` is the `radius` of the palette. `round` is for switches, thin bars and round buttons: 999 means fully round, and X-ray has a small radius |
 | `line_width`, `card_line` | width of borders, and whether a card has one |
 | `control_height` | height of buttons and fields. On touch screens use at least 44 |
-| `motion` | `press_ms`, `switch_ms`, `open_ms`, `move_ms`, `curve`, `open_distance`, `press_scale` |
+| `motion` | `press_ms`, `switch_ms`, `open_ms`, `move_ms`, `curve`, `open_distance`, `press_scale`, `bounce`. [How things move](docs/motion.md) says what each is for |
 | `progress`, `loading` | which kind of progress bar and loading sign the theme has |
 
 `dark_shadows` and `light_shadows` hold the shadow of a `card` and of a `window` (dialogs, menus, messages). A shadow with `alpha` 0 means none.
@@ -85,6 +85,10 @@ The package [`signin/`](signin) makes the page the browser shows after a sign-in
 The package [`controls/`](controls) has ready controls for Blood's window library in the look of the chosen theme, with `caps: []`. An app gets it with [`ui.sh`](ui.sh), together with `ui` and `theme` ([the guide](docs/window.md)). `blood pkg add` does not work for it.
 
 They include a music player bar, rows of a list of songs, a filter bar, menus, cards, tables, the parts of a window frame, sign-in buttons and the components for apps with an assistant. They only draw and say what the user wants. What happens then stays in the app.
+
+### Movement
+
+[How things move](docs/motion.md) has the rules for every app: six movements with the times of the theme, and what stays still. `controls.presence` lets a dialog, a message or a player bar come and go by them, and `controls.movement_token` gives the springs for everything else.
 
 ### Sign-in
 

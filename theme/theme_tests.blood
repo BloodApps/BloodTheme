@@ -84,6 +84,16 @@ test "keeps the picked values of Vein and Monitor" {
     assert monitor.dark_shadows.window.alpha == 45
 }
 
+test "only themes whose curve swings have a bounce" {
+    for t in all() {
+        let m = t.design.motion
+        let swings = match m.curve { .Bezier { y1, .. } => y1 > 100, _ => false }
+        assert (m.bounce > 0) == swings
+        assert m.bounce < 50
+        assert m.press_ms <= m.switch_ms && m.switch_ms <= m.open_ms
+    }
+}
+
 test "replaces single values and keeps the rest" {
     let t = find("vein")
     let d = Design { control_height: 56, ..t.design }

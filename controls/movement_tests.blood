@@ -1,0 +1,103 @@
+/// Movement with the speeds of the themes, without a window.
+namespace controls
+
+priv const TICK: u64 = 10_000_000
+
+priv struct Coming {
+    look: controls.Look
+    open: bool = false
+}
+
+// The opacity is read back as the height of a spacer, and whether it is drawn as the spacer's presence.
+priv fn draw_coming(s: Coming, mut v: ui.View<bool>) {
+    v.col("root", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        let at = controls.presence(mut v, "it", s.open, .Edge, s.look)
+        if at.shown { v.spacer("it", .Fixed(10.0), .Fixed(at.opacity * 100.0)) }
+    }
+}
+
+priv fn on_coming(mut s: Coming, move msg: bool, move cmds: ui.Cmds<bool>) -> ui.Cmds<bool> {
+    s.open = msg
+    move cmds
+}
+
+priv fn coming_at(mut w: ui.Scene<bool>, mut s: Coming, tick: u64) -> Option<f32> {
+    w.input_with(mut s, .Tick { now_ns: tick * TICK }, draw_coming, on_coming)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_coming)
+    match w.rect_of(ui.Id.root().child("root").child("it")) { .Some(r) => .Some(r.h), .None => .None }
+}
+
+priv fn come(mut w: ui.Scene<bool>, mut s: Coming, open: bool) { ui.dispatch_with(mut w, mut s, open, draw_coming, on_coming) }
+
+priv fn look_of(id: str) -> controls.Look { controls.Look.of(theme.find(id), false) }
+
+test "every theme moves with its own times and leaves faster than it comes" {
+    for t in theme.all() {
+        let look = controls.Look.of(t, false)
+        for kind in [controls.Movement.Press, .Switch, .Open, .Edge, .Room] {
+            let ms: u32 = match kind { .Press => t.design.motion.press_ms, .Switch => t.design.motion.switch_ms, .Open => t.design.motion.open_ms, _ => t.design.motion.move_ms }
+            match controls.movement_token(kind, look) {
+                .None => assert ms == 0
+                .Some(token) => {
+                    assert token.enter.duration == ms.to_f32() / 1000.0
+                    if kind == .Open || kind == .Edge {
+                        assert token.exit.duration < token.enter.duration * 0.7
+                        assert token.exit.bounce == 0.0
+                    }
+                    if kind == .Press || kind == .Edge || kind == .Room { assert token.enter.bounce == 0.0 }
+                }
+            }
+        }
+    }
+}
+
+test "only Arterial and Plasma swing" {
+    for t in theme.all() {
+        let swings = match controls.movement_token(.Open, controls.Look.of(t, false)) { .Some(token) => token.enter.bounce > 0.0, .None => false }
+        assert swings == (t.id == "arterial" || t.id == "plasma")
+    }
+}
+
+test "comes, turns around halfway without a jump and is gone at the end" {
+    let w = ui.Scene.open<bool>(64, 200.0, 200.0)
+    let s = Coming { look: look_of("vein") }
+    assert coming_at(mut w, mut s, 1) is .None
+    come(mut w, mut s, true)
+    let last: f32 = 0.0
+    for i in 2..9u64 {
+        let now = match coming_at(mut w, mut s, i) { .Some(h) => h, .None => 0.0 }
+        assert now >= last
+        last = now
+    }
+    assert last > 20.0 && last < 90.0
+    come(mut w, mut s, false)
+    let .Some(turned) = coming_at(mut w, mut s, 9) else { assert false; return }
+    assert (turned - last).abs() < 15.0
+    for i in 10..120u64 { let _ = coming_at(mut w, mut s, i) }
+    assert coming_at(mut w, mut s, 121) is .None
+    assert !w.wants_frame_now()
+}
+
+test "with less motion it is there and gone at once" {
+    let w = ui.Scene.open<bool>(64, 200.0, 200.0)
+    let s = Coming { look: controls.Look { less_motion: true, ..look_of("vein") } }
+    assert coming_at(mut w, mut s, 1) is .None
+    come(mut w, mut s, true)
+    assert coming_at(mut w, mut s, 2) == .Some(100.0)
+    come(mut w, mut s, false)
+    assert coming_at(mut w, mut s, 3) is .None
+}
+
+test "Monitor comes in three steps" {
+    let w = ui.Scene.open<bool>(64, 200.0, 200.0)
+    let s = Coming { look: look_of("monitor") }
+    let _ = coming_at(mut w, mut s, 1)
+    come(mut w, mut s, true)
+    for i in 2..60u64 {
+        let h = match coming_at(mut w, mut s, i) { .Some(h) => h, .None => 0.0 }
+        let third = h * 3.0 / 100.0
+        assert (third - third.round()).abs() < 0.01
+    }
+    assert coming_at(mut w, mut s, 60) == .Some(100.0)
+}
