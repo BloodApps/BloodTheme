@@ -4,10 +4,14 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [0.3.0] - 2027-01-01
+
 ### Added
 
+- `Window.frame` in the patched `ui`, on Linux, Windows and macOS: an app can take the system's frame away and move, minimize and maximize its window; the edges resize it. On macOS the system's buttons stay, and `controls.WindowBar` leaves room for them with `system: true`.
+- `controls.window_title_tall` and `controls.WindowBar.tall`: a higher title and window bar, for a column next to a bar with tabs.
 - `controls.card`, `controls.list_row`, `controls.caption`, `controls.empty_card` and `controls.button`: a card with rows of a sign, a name, a second line and a state, its empty state, and a primary or secondary button with a word.
-- `controls.Icon` has the signs `.Home`, `.Key`, `.Drop`, `.Apps`, `.Plug` and `.Gear`. An app that matches every sign adds these.
+- `controls.Icon` has the signs `.Home`, `.Key`, `.Drop`, `.Apps`, `.Plug`, `.Gear`, `.Right`, `.Drum`, `.Note`, `.Keys`, `.Microphone`, `.Wave`, `.Layers` and `.Curve`.
 - `controls.sidebar_nav` can show an account line at the foot (`NavWords.account`, `account_kind`), and leaves its head out when there is no name and `fold` is empty, to sit under a window title.
 - `web/`: the template for the websites of the apps. It builds an English and a German page from the
   texts and pictures of one app, with the theme Vein, the menu with the animated logos of all apps,
@@ -28,10 +32,11 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 - `controls.value_curve`: a value over time as a curve through points that are added, moved and removed with the mouse and the keyboard, following a zoomed and scrolled view.
 - `controls.waveform`: a sound drawn as a waveform, with a selection, numbered cut marks and fade handles at both ends, for the mouse, the keyboard and screen readers, and `controls.Peaks`, which keeps long sounds quick to draw.
 - `controls.piano_roll`: notes on a grid of pitches and time that are drawn, selected, moved, stretched and removed with the mouse or the keyboard, with a strip below for the strength of each note. `controls.PianoRoll` holds the notes, and many of them stay quick to draw.
-- `controls.timeline`: tracks in foldable, coloured groups with clips that are placed, moved, trimmed, faded and cut along a ruler with named sections and a playhead, with lanes for values over time, for the mouse, the keyboard and screen readers. `controls.Timeline` holds the tracks and clips, and large projects stay quick to draw. `controls.icon` has new signs for it.
+- `controls.timeline`: tracks in foldable, coloured groups with clips that are placed, moved, trimmed, faded and cut along a ruler with named sections and a playhead, with lanes for values over time, for the mouse, the keyboard and screen readers. `controls.Timeline` holds the tracks and clips, and large projects stay quick to draw.
 
 ### Changed
 
+- **Breaking:** a `match` over these needs new cases: `controls.Icon` (the new signs listed under Added) and `controls.WindowAction` (`Drag`, which asks the app to move its window).
 - Showcase: the menu and footer of all BloodApps websites, with the logos of the apps, Bloody and the
   same blood between the pages.
 
@@ -53,8 +58,7 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 - Small parts in `controls`: a token chip, value pill, status pill and entity chip, a switch, a segmented control, a progress ring and a text row.
 - The controls for an assistant can do more, such as: several answers to a question, why a request is asked and "Undo" after answering, evidence beside an ask, details of tasks and tool calls, a list of sources, a pager, legend and shares for findings, and filter chips with counts. The [README](README.md#controls) lists each.
-- `controls.window_title` and `controls.window_bar`: the parts of a window frame of your own, with window buttons and buttons that show and hide a left and a right side area.
-- `Window.frame` in the patched `ui`: an app can take the system's frame away and move, minimize and maximize its window; the edges resize it. On macOS the system's buttons stay, and `controls.WindowBar` leaves room for them with `system: true`.
+- `controls.window_title` and `controls.window_bar`: the parts of a window frame of your own, with window buttons and buttons that show and hide a left and a right side area. Taking the system's frame away is not included yet.
 - `Look.shadows`, which `Look.of` takes from the theme.
 - [How the controls compare](docs/beautiful-ui.md) with the [reference repository of Beautiful UI](https://github.com/slev12397/beautiful-ui).
 
@@ -109,7 +113,8 @@ The first release.
 - The fonts of every theme with their licences in `theme/fonts/`, `theme.heading_font` for headings with letters that a font lacks, and an example that loads the fonts into a window.
 - `ui.sh`, which puts Blood's window library `ui`, with a patch for text and input methods on Linux, and `theme` into the build folder of an app. [The guide](docs/window.md) says what an app has to do.
 
-[Unreleased]: https://github.com/BloodApps/BloodTheme/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/BloodApps/BloodTheme/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/BloodApps/BloodTheme/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/BloodApps/BloodTheme/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/BloodApps/BloodTheme/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/BloodApps/BloodTheme/releases/tag/v0.1.0
