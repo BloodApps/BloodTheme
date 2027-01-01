@@ -2,41 +2,49 @@
 namespace controls
 
 @derive(Copy)
-priv enum FlowMsg { Insight { card: u64 }, Step { step: u64 }, Part { part: u64 } }
+priv enum FlowMsg { Insight { act: controls.InsightAct }, Step { step: u64 }, Part { part: u64 }, Turn }
 
 priv struct Flows {
     look: controls.Look = controls.Look.of(theme.find("vein"), false)
     width: f32 = 420.0
     got: Vec<str> = []
+    shown: u64 = 0
+    on: bool = false
 }
 
 priv fn draw_flows(s: Flows, mut v: ui.View<FlowMsg>) {
     v.scroll("root", ui.Box { w: .Fill, h: .Fill, gap: 8.0 }) { mut v =>
         let found: Vec<controls.Insight> = [
-            controls.Insight { title: "Plays this month", value: "1 204", change: "+12 %", trend: .Up, course: [3.0, 4.0, 3.5, 6.0] },
-            controls.Insight { title: "Songs without a cover", value: "7", change: "+2", trend: .Up, bad: true },
+            controls.Insight { title: "Plays this month", value: "1 204", change: "+12 %", trend: .Up, course: [3.0, 4.0, 3.5, 6.0], compared: [2.0, 3.0, 3.0, 4.0], course_name: "This month", compared_name: "Last month", limit: .Some(5.0) },
+            controls.Insight { title: "Songs without a cover", value: "7", change: "+2", trend: .Up, bad: true, suggestion: "Look for covers", shares: [controls.InsightShare { name: "Albums", percent: 70.0 }, controls.InsightShare { name: "Singles", percent: 30.0 }] },
         ]
-        controls.insight_cards(mut v, "found", found, s.look, s.width) { card => .Insight { card } }
+        controls.insight_cards(mut v, "found", found, s.shown, s.look, s.width) { act => .Insight { act } }
         let steps: Vec<controls.FlowStep> = [
-            controls.FlowStep { title: "A song is added", detail: "to the library" },
+            controls.FlowStep { title: "A song is added", detail: "to the library", kind: "Trigger", sign: .Some(.File), selected: true },
             controls.FlowStep { title: "Look for its cover", branches: ["Found", "Missing"] },
         ]
         controls.flowchart(mut v, "flow", steps, s.look, s.width) { step => .Step { step } }
         let parts: Vec<controls.SentencePart> = [
             controls.SentencePart { text: "When" },
-            controls.SentencePart { text: "a song is added", choose: true },
+            controls.SentencePart { text: "a song is added", choose: true, sign: .Some(.File) },
             controls.SentencePart { text: "then" },
             controls.SentencePart { text: "look for a cover and tell me if there is none", choose: true },
         ]
         controls.automation_sentence(mut v, "rule", parts, s.look, s.width) { part => .Part { part } }
+        controls.automation_switch(mut v, "rule_on", "Turn on", s.on, s.look, .Turn)
     }
 }
 
 priv fn on_flows(mut s: Flows, move msg: FlowMsg, move cmds: ui.Cmds<FlowMsg>) -> ui.Cmds<FlowMsg> {
     match move msg {
-        .Insight { card } => s.got.push("card $card"),
+        .Insight { act } => match act {
+            .Press { card } => s.got.push("card $card"),
+            .Show { card } => s.shown = card,
+            .Suggest { card } => s.got.push("suggest $card"),
+        },
         .Step { step } => s.got.push("step $step"),
         .Part { part } => s.got.push("part $part"),
+        .Turn => s.on = !s.on,
     }
     move cmds
 }
@@ -73,19 +81,42 @@ priv fn flows_root() -> ui.Id { ui.Id.root().child("root") }
 test "cards, steps and parts of a rule say which one was pressed" {
     let s = Flows {}
     let c = open_flows(mut s)
+    c.press(mut s, controls.insight_card_id(flows_root(), "found", 0))
+    c.press(mut s, controls.insight_step_id(flows_root(), "found", true))
+    assert s.shown == 1
     c.press(mut s, controls.insight_card_id(flows_root(), "found", 1))
+    c.press(mut s, controls.insight_suggestion_id(flows_root(), "found", 1))
+    c.press(mut s, controls.insight_step_id(flows_root(), "found", true))
+    assert s.shown == 0
+    c.press(mut s, controls.insight_step_id(flows_root(), "found", false))
+    assert s.shown == 1
     c.press(mut s, controls.flow_step_id(flows_root(), "flow", 0))
     c.press(mut s, controls.sentence_part_id(flows_root(), "rule", 1))
-    assert s.got == ["card 1", "step 0", "part 1"]
+    assert s.got == ["card 0", "card 1", "suggest 1", "step 0", "part 1"]
 }
 
 test "in every theme, wide and on a phone, findings and flows stay inside" {
     for t in theme.all() {
         for width in [288.0f32, 560.0] {
-            let s = Flows { look: controls.Look.of(t, false), width }
-            let c = open_flows(mut s)
-            let found = ui.lint_layout(c.w, ui.LayoutLintConfig {})
-            assert found.is_empty()
+            for shown in [0u64, 1] {
+                let s = Flows { look: controls.Look.of(t, false), width, shown }
+                let c = open_flows(mut s)
+                let found = ui.lint_layout(c.w, ui.LayoutLintConfig {})
+                assert found.is_empty()
+            }
         }
     }
+}
+
+test "the words of a rule wrap, and its switch turns it on and off" {
+    let s = Flows { width: 288.0 }
+    let c = open_flows(mut s)
+    let .Some(first) = c.w.rect_of(controls.sentence_part_id(flows_root(), "rule", 1)) else { assert false; return }
+    let .Some(last) = c.w.rect_of(controls.sentence_part_id(flows_root(), "rule", 3)) else { assert false; return }
+    assert last.y > first.y
+    assert last.x >= 0.0 && last.x + last.w <= 288.5
+    c.press(mut s, controls.automation_switch_id(flows_root(), "rule_on"))
+    assert s.on
+    c.press(mut s, controls.automation_switch_id(flows_root(), "rule_on"))
+    assert !s.on
 }

@@ -1,10 +1,13 @@
-/// An automation written as a sentence, with the parts that can be changed as buttons in it.
+/// An automation written as a sentence that wraps like text, with the parts that can be changed as
+/// tinted buttons in it, and a switch that turns it on.
 ///
 /// It only draws and says which part was pressed. The app opens the choices (`controls.choice_menu`).
+/// The sentence cannot be typed into.
 ///
 /// ```blood
 /// let words = [controls.SentencePart { text: "When" }, controls.SentencePart { text: "a song is added", choose: true }]
 /// controls.automation_sentence(mut v, "rule", words, look, width) { part => .Rule { part } }
+/// controls.automation_switch(mut v, "rule_on", "Turn on", on, look, .Turn)
 /// ```
 // Behaviour and design after the component of the same name in Beautiful UI
 // (https://www.beautifului.dev/), MIT License, Copyright (c) 2026 Shane Levine.
@@ -16,13 +19,20 @@ pub struct SentencePart {
     pub text: str,
     /// Can be changed: it is a button.
     pub choose: bool = false,
+    /// A sign before the text of a part that can be changed.
+    pub sign: Option<controls.Icon> = .None,
 }
 
 /// The `ui` id of the button of the part `part`.
-pub fn sentence_part_id(scope: ui.Id, key: str, part: u64) -> ui.Id { scope.child(key).child("part$part").child("action") }
+pub fn sentence_part_id(scope: ui.Id, key: str, part: u64) -> ui.Id { scope.child(key).child("at$part").child("chip").child("action") }
 
-/// The sentence, `width` points wide: each part that can be changed stands on a line of its own,
-/// with the words before it, so that nothing is cut off on a phone. `send` gets the place of the part.
+/// The `ui` id of the switch drawn by `automation_switch`.
+pub fn automation_switch_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("switch").child("action") }
+
+priv const SENTENCE_SIGN: f32 = 16.0
+
+/// The sentence, `width` points wide. The words wrap, and a part that can be changed stays in one
+/// piece, cut with "…" if it is wider than a line. `send` gets the place of the part.
 pub fn automation_sentence<Msg>(
     mut v: ui.View<Msg>,
     key: str,
@@ -33,13 +43,97 @@ pub fn automation_sentence<Msg>(
 ) {
     let p = look.p
     let body = font(look.text, look.d.text_size.body, 1.4)
-    v.col(key, ui.Box { w: .Fixed(width), h: .Hug, gap: look.d.space.xs.to_f32() }) { mut v =>
-        for i in 0..parts.len() {
-            if parts[i].choose {
-                card_button(mut v, "part$i", parts[i].text.clone(), look, false, width, send(i))
-            } else {
-                card_text(mut v, "part$i", parts[i].text.clone(), body, p.text, width)
+    let strong = font(look.strong, look.d.text_size.body, 1.3)
+    let high = look.d.control_height.to_f32()
+    let between = look.d.space.xs.to_f32()
+    let pad = look.d.space.s.to_f32()
+    let below = high + look.d.space.xs.to_f32()
+
+    // Where every word and every chip goes: its part, its text, the place and the width.
+    let pieces: Vec<(u64, str, f32, f32, f32)> = []
+    let x: f32 = 0.0
+    let y: f32 = 0.0
+    for i in 0..parts.len() {
+        let words: Vec<str> = []
+        if parts[i].choose {
+            words.push(parts[i].text.clone())
+        } else {
+            for word in parts[i].text.replace("\n", " ").split(" ") {
+                if !word.is_empty() { words.push(word.clone()) }
             }
         }
+        let extra: f32 = 0.0
+        if parts[i].choose {
+            extra = pad * 2.0
+            if parts[i].sign is .Some(_) { extra += SENTENCE_SIGN + between }
+        }
+        for word in words {
+            let f = if parts[i].choose { strong } else { body }
+            let wide = std.f32.min(std.f32.ceil(v.measure_text(word, f)) + 1.0 + extra, width)
+            if x > 0.0 && x + wide > width {
+                x = 0.0
+                y += below
+            }
+            pieces.push((i, word.clone(), x, y, wide))
+            x += wide + between
+        }
+    }
+    let total: f32 = if pieces.is_empty() { 0.0 } else { y + high }
+
+    v.stack(key, ui.Box { w: .Fixed(width), h: .Fixed(total) }) { mut v =>
+        for n in 0..pieces.len() {
+            let (i, word, left, top, wide) = (pieces[n].0, pieces[n].1.clone(), pieces[n].2, pieces[n].3, pieces[n].4)
+            let at = if parts[i].choose { "at$i" } else { "word$n" }
+            v.col(at, ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left, top, right: 0.0, bottom: 0.0 } }) { mut v =>
+                if parts[i].choose {
+                    v.stack("chip", ui.Box { w: .Fixed(wide), h: .Fixed(high) }) { mut v =>
+                        let style = v.style(ui.Style {
+                            bg: .Some(mix(p.panel, p.accent, 0.14))
+                            hover_bg: .Some(mix(p.panel, p.accent, 0.24))
+                            pressed_bg: .Some(mix(p.panel, p.accent, 0.32))
+                            border_w: look.d.line_width.to_f32()
+                            border: .Some(ink(p.accent_text))
+                            pressed_border: .Some(ink(p.text))
+                            radius: std.f32.min(look.d.corners.small.to_f32(), high / 2.0)
+                            pad: ui.Insets.zero()
+                            focus_for: v.scope_id().child("action")
+                        })
+                        v.button_box("action", "", .Fill, .Fill, style, send(i))
+                        v.describe_label(word)
+                        v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: between }) { mut v =>
+                            v.decorative()
+                            let room = wide - pad * 2.0
+                            if parts[i].sign is .Some(sign) {
+                                icon(mut v, "sign", sign, SENTENCE_SIGN, ink(p.text))
+                                room -= SENTENCE_SIGN + between
+                            }
+                            let shown = std.f32.min(std.f32.ceil(v.measure_text(word, strong)) + 1.0, std.f32.max(room, 1.0))
+                            write_cut(mut v, "text", word, strong, p.text, shown)
+                        }
+                    }
+                } else {
+                    v.row("text", ui.Box { w: .Fixed(wide), h: .Fixed(high), align: .Center }) { mut v =>
+                        write_cut(mut v, "word", word, body, p.text, wide)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A switch with `label` beside it, which turns an automation on or off. `msg` says that it was
+/// pressed, the app keeps whether it is `on`.
+pub fn automation_switch<Msg>(mut v: ui.View<Msg>, key: str, label: str, on: bool, look: controls.Look, move msg: Msg) {
+    let gap = look.d.space.s.to_f32()
+    let high = look.d.control_height.to_f32()
+    let strong = font(look.strong, look.d.text_size.body, 1.3)
+    let text_wide = std.f32.ceil(v.measure_text(label, strong)) + 1.0
+    v.row(key, ui.Box { w: .Hug, h: .Fixed(high), align: .Center, gap }) { mut v =>
+        // The switch carries the name for screen readers.
+        v.row("name", ui.Box { w: .Hug, h: .Hug }) { mut v =>
+            v.decorative()
+            write_cut(mut v, "text", label, strong, look.p.text, text_wide)
+        }
+        toggle_switch(mut v, "switch", label, on, look, move msg)
     }
 }
