@@ -314,6 +314,7 @@ The moving signs move by themselves and stand still with `Look.less_motion`.
 | `controls.segmented` | a few choices in one track, with a thumb that slides to the chosen one |
 | `controls.option_tiles` | one choice from a grid of tiles with a title and two short lines, which wraps by the width it gets; a tile that does not fit says why (`controls.Tile.unfit`) |
 | `controls.progress_ring` | a small ring with a short text in it |
+| `controls.bar_chart` | a row of bars with a label under each and one marked, such as costs per day; Enter, the arrows, Home, End or a press read a bar (`controls.BarChart`, `controls.ChartBar`) |
 | `controls.text_row` | a label on the left and its value on the right |
 
 ### Approvals and questions
