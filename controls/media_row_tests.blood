@@ -496,6 +496,44 @@ test "the button of a version to keep says whether it is kept, with title and le
     assert c.tells("Keep this version: Paper Boats") && !c.tells("Keep this version: Paper Boats, ")
 }
 
+test "the heart says whether the row is liked and sends Like, with mouse and keyboard" {
+    for (liked, said) in [(false, "Like: Paper Boats, button"), (true, "Liked: Paper Boats, button")] {
+        for wide in [MEDIA_ROW_MIN_WIDTH, 360.0, MEDIA_ROW_WIDE] {
+            let s = table(.Ready)
+            s.m.like = .Some(liked)
+            s.wide = wide
+            let c = open_rows(s)
+            let _ = c.tab(mut s)
+            let r = c.tab(mut s)
+            assert c.w.focused() == controls.media_like_id(ui.Id.root().child("list"), "row")
+            assert c.said() == said
+            c.click(mut s, r)
+            c.key(mut s, .Enter)
+            assert s.got.len() == 2
+            for a in s.got { assert a == controls.RowAction.Like }
+        }
+    }
+}
+
+test "a row with a heart and versions keeps its title and stays inside, also in X-ray" {
+    for wide in [MEDIA_ROW_MIN_WIDTH, 360.0, MEDIA_ROW_NARROW, MEDIA_ROW_WIDE] {
+        for look in ["vein", "xray"] {
+            let s = table(.Ready)
+            s.look = controls.Look.of(theme.find(look), false)
+            s.words = controls.RowWords { delete: .Some("Delete") }
+            s.wide = wide
+            s.m.link = true
+            s.m.like = .Some(true)
+            s.m.mark = .Some(controls.RowMark { text: "WW" })
+            s.m.fold = .Some(controls.RowFold { count: 2 })
+            let c = open_rows(s)
+            assert title_fault(c) == ""
+            assert overflows(c) == ""
+            assert c.tells("Liked: Paper Boats") && c.tells("Show versions: Paper Boats")
+        }
+    }
+}
+
 test "a screen reader hears the mark of a version, in wide and narrow rows" {
     for wide in [MEDIA_ROW_MIN_WIDTH, MEDIA_ROW_NARROW, MEDIA_ROW_WIDE] {
         for kind in 0..5u64 {
