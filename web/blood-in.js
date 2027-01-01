@@ -1,6 +1,8 @@
 // Runs before the first paint. Who arrives from another page of BloodApps, also with back or forward, starts in blood, and
-// blood.js lets it gather in Bloody. The other pages have these lines in their head; here, no script may stand in the page.
+// blood.js lets it gather in Bloody. bloodapps.org and BloodCode have these lines in their head; here, no script may stand
+// in the page. The class `js` tells shell.css that the buttons of the menu work.
 "use strict";
+document.documentElement.classList.add("js");
 {
   const { blood, away } = history.state ?? {}, arrived = location.hash === "#blood-in";
   const back = performance.getEntriesByType("navigation")[0]?.type === "back_forward";

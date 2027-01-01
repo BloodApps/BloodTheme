@@ -10,7 +10,7 @@ All themes but X-ray have calm, nearly neutral surfaces with a slight tint, and 
 
 Every theme has a dark and a light version with 15 colours each, and its own sizes, corners, shadows and movement. The tests keep all text at a contrast of at least 4.5:1 (WCAG 2.2), and 7:1 for X-ray.
 
-See them all on the showcase page: **[bloodtheme.bloodapps.org](https://bloodtheme.bloodapps.org/)**. Its source is in [`site/`](site); `site/build.sh <folder>` puts it together with the themes and fonts. `site/blood.js`, `site/blood-logos.js` and `site/bloody/` (the blood between the pages, the moving logos, and our mascot) are the same as in [BloodApps.github.io](https://github.com/BloodApps/BloodApps.github.io) and BloodCode, so change them in all three.
+See them all on the showcase page: **[bloodtheme.bloodapps.org](https://bloodtheme.bloodapps.org/)**. Its source is in [`site/`](site); `site/build.sh <folder>` puts it together with the themes, the fonts and the shared parts of [`web/`](web). [`web/`](web) is also the template for the website of every app, see [its guide](web/README.md).
 
 | Id | Name | Look |
 |---|---|---|
