@@ -31,6 +31,7 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
   be dragged to another place, a drag in the lane marks a part, and three buttons comment, love and choose what is
   shown. All of it comes as `PlayerAction.Mark`, so a `match` over `PlayerAction` needs it, and one over `Icon` needs
   the new `.CommentFull` and `.Eye`. `controls.player_island_height` says how high such an island is.
+- `controls.tag_menu`: the tags that fit what is being typed, in groups, as a card at the caret of a text field.
 - `controls.media_row` can show a picture, such as the cover of a song: `MediaRow.picture` fills the button
   before the title, and its sign lies on the dimmed picture.
 - `controls.music_player` and `controls.player_island` have a small size (`MusicPlayer.compact`): the button and
