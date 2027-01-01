@@ -15,11 +15,14 @@ priv struct Cards {
     expired: bool = false
     open: bool = false
     got: Vec<str> = []
+    multi: bool = false
+    picked: Vec<u64> = []
+    sent: bool = false
 }
 
 priv fn draw_cards(s: Cards, mut v: ui.View<CardsMsg>) {
     v.scroll("root", ui.Box { w: .Fill, h: .Fill, gap: 8.0 }) { mut v =>
-        let q = controls.Question { question: "How many songs should the next release have?", options: ["Three", "Five", "Just one"], chosen: s.chosen, other: .Some(""), step: 1, steps: 3 }
+        let q = controls.Question { question: "How many songs should the next release have?", options: ["Three", "Five", "Just one"], chosen: s.chosen, multi: s.multi, picked: s.picked.clone(), other: .Some(""), step: 1, steps: 3, sent: s.sent }
         controls.question_card(mut v, "ask", q, controls.QuestionWords {}, s.look, s.width) { move action => .Ask { action } }
         let state: controls.RequestState = if s.expired { .Expired } else { .Waiting { left_s: 10 } }
         let r = controls.Request { question: "Send the order to the print shop?", detail: "12 posters, 8 covers", why: "Only 2 posters are left.", asked: "14:41", state }
@@ -35,12 +38,19 @@ priv fn on_cards(mut s: Cards, move msg: CardsMsg, move cmds: ui.Cmds<CardsMsg>)
     match move msg {
         .Ask { action } => match action {
             .Pick { option } => {
+                if s.multi {
+                    if s.picked.contains(option) { s.picked.retain(|i| i != option) } else { s.picked.push(option) }
+                }
                 s.chosen = .Some(option)
                 s.got.push("pick $option")
             }
             .Continue => s.got.push("continue"),
             .Skip => s.got.push("skip"),
             .Close => s.got.push("close"),
+            .Restart => {
+                s.sent = false
+                s.got.push("restart")
+            }
             _ => {}
         },
         .Order { action } => s.got.push(if action == .Approve { "approve" } else if action == .AskAgain { "again" } else { "decline" }),
@@ -59,7 +69,7 @@ priv struct CardsShown {
 }
 
 priv fn open_cards(mut s: Cards) -> CardsShown {
-    let c = CardsShown { w: ui.Scene.open<CardsMsg>(512, 600.0, 1400.0), sh: ui.FakeShell {} }
+    let c = CardsShown { w: ui.Scene.open<CardsMsg>(512, 600.0, 2000.0), sh: ui.FakeShell {} }
     c.turn(mut s)
     c
 }
@@ -112,6 +122,22 @@ test "an ask and a recommendation say which button was pressed" {
     c.press(mut s, controls.recommendation_button_id(cards_root(), "tip", "others"))
     assert s.open
     assert s.got == ["later", "others"]
+}
+
+test "several lines can be ticked, and sent answers can be started over" {
+    let s = Cards { multi: true }
+    let c = open_cards(mut s)
+    let go_on = controls.question_button_id(cards_root(), "ask", "go_on")
+    assert c.w.rect_of(go_on) is .None
+    c.press(mut s, controls.question_option_id(cards_root(), "ask", 0))
+    c.press(mut s, controls.question_option_id(cards_root(), "ask", 2))
+    assert s.picked == [0, 2]
+    c.press(mut s, go_on)
+    s.sent = true
+    c.turn(mut s)
+    assert c.w.rect_of(go_on) is .None
+    c.press(mut s, controls.question_button_id(cards_root(), "ask", "restart"))
+    assert !s.sent
 }
 
 test "in every theme, wide and on a phone, the cards stay inside and their texts fit" {
