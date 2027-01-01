@@ -100,7 +100,8 @@ const STYLE = `
 }
 
 @media (max-width: 60rem) {
-  [data-blood-menu] .bm-head { order: -1; width: 100%; }
+  [data-blood-menu] .bm-head { order: -1; flex: 1 1 auto; }
+  [data-blood-menu] .bm-brand { margin-right: auto; }
   [data-blood-menu] .bm-fold { display: none; }
   header[data-blood-menu] .bm-nav { display: none; order: 4; width: 100%; }
   header[data-blood-menu].bm-open-list .bm-nav { display: block; }
