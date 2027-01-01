@@ -470,7 +470,7 @@ th, td { padding: var(--space-xs) var(--space-s); height: var(--control-height);
 .wfmark b { width: 18px; height: 16px; background: var(--raised); color: var(--text); border-radius: var(--radius-s); font-size: var(--text-small); line-height: 16px; text-align: center; }
 .wfmark.on b { background: var(--accent); color: var(--on-accent); }
 .wfedge { bottom: 2px; height: 28px; z-index: 2; align-items: center; }
-.wfedge::after, .wffade::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--accent-text); box-shadow: 0 0 0 1px var(--panel); }
+.wfedge::after, .wffade::after { content: ""; flex: none; pointer-events: none; translate: var(--off, 0) 0; width: 10px; height: 10px; border-radius: 50%; background: var(--accent-text); box-shadow: 0 0 0 1px var(--panel); }
 .wffade { top: 13px; height: 24px; z-index: 3; align-items: center; }
 .wffade::after { width: 14px; height: 14px; background: var(--text); }
 .wf [hidden] { display: none; }

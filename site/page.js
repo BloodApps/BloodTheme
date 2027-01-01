@@ -432,27 +432,50 @@ function waveformDemo() {
     box.insertBefore(element, before);
     return element;
   };
-  // A press that does not travel is a tap, as in the control.
-  const hold = (element, drag, tap) => {
+  // A press that does not travel is no drag, as in the control. `drag` is told how far the pointer has
+  // gone, and 0 once it is back where it started.
+  const hold = (element, drag, press = () => {}, tap = null) => {
     let from = null;
     let moved = false;
+    const gone = (event) => (Math.abs(event.clientX - from) < 3 ? 0 : event.clientX - from);
     element.addEventListener("pointerdown", (event) => {
       if (event.button !== 0) return;
       element.setPointerCapture(event.pointerId);
       from = event.clientX;
       moved = false;
+      press();
     });
     element.addEventListener("pointermove", (event) => {
-      if (from === null || (!moved && Math.abs(event.clientX - from) < 3)) return;
+      if (from === null || (!moved && !gone(event))) return;
       moved = true;
-      drag(at(event), at({ clientX: from }));
+      drag(event, from, gone(event));
       render();
     });
-    element.addEventListener("pointerup", () => {
-      if (from !== null && !moved && tap) { tap(at({ clientX: from })); render(); }
+    element.addEventListener("pointerup", (event) => {
+      if (from !== null && tap && !gone(event)) { tap(at({ clientX: from })); render(); }
       from = null;
     });
     element.addEventListener("pointercancel", () => { from = null; });
+  };
+  // A handle goes as far as the pointer has gone, and back to where it was taken.
+  const handle = (element, value, to, turn = 1) => {
+    let taken = 0;
+    hold(element, (event, from, way) => to(taken + turn * Math.round((way / across()) * LENGTH)), () => { taken = value(); });
+  };
+  // The part that takes the mouse. Two handles closer than one is wide split at the middle between them.
+  const zone = (element, here, near, after) => {
+    let from = here - EDGE;
+    let to = here + EDGE;
+    if (near !== null && Math.abs(near - here) < 2 * EDGE) {
+      const middle = (here + near) / 2;
+      from = after ? middle - 2 * EDGE : middle;
+      to = from + 2 * EDGE;
+    }
+    from = Math.max(from, 0);
+    to = Math.min(to, box.clientWidth);
+    element.style.left = `${(from + to) / 2}px`;
+    element.style.width = `${to - from}px`;
+    element.style.setProperty("--off", `${here - (from + to) / 2}px`);
   };
   const keys = (element, press) => element.addEventListener("keydown", (event) => {
     const way = { ArrowLeft: -1, ArrowRight: 1 }[event.key] || 0;
@@ -462,7 +485,7 @@ function waveformDemo() {
   });
 
   const wave = part("wfwave");
-  hold(wave, (now, start) => select(start, now), point);
+  hold(wave, (event, from) => select(at({ clientX: from }), at(event)), undefined, point);
   wave.addEventListener("dblclick", (event) => { add(at(event)); render(); });
   keys(wave, (event, way) => {
     const from = take.cursor;
@@ -483,7 +506,7 @@ function waveformDemo() {
       const [a, b] = take.selection;
       select(side ? a : within(ms, 0, b - 1), side ? within(ms, a + 1, LENGTH) : b);
     };
-    hold(element, to);
+    handle(element, () => take.selection[side], to);
     keys(element, (event, way, by) => { if (!way) return false; to(take.selection[side] + way * by); });
     return element;
   });
@@ -495,10 +518,11 @@ function waveformDemo() {
     element.append(document.createElement("b"));
     const move = (ms) => { take.marks[index] = within(ms, 0, LENGTH); };
     const remove = () => { take.marks.splice(index, 1); wave.focus(); };
-    hold(element, move, () => point(take.marks[index]));
+    handle(element, () => take.marks[index], move);
     element.addEventListener("dblclick", () => { remove(); render(); });
     keys(element, (event, way, by) => {
       if (way) move(take.marks[index] + way * by);
+      else if (event.key === "Enter") point(take.marks[index]);
       else if (event.key === "Delete" || event.key === "Backspace") remove();
       else return false;
     });
@@ -511,7 +535,7 @@ function waveformDemo() {
     const most = () => LENGTH - take[key === "fadeIn" ? "fadeOut" : "fadeIn"];
     const turn = key === "fadeIn" ? 1 : -1;
     const to = (long) => { take[key] = within(long, 0, most()); };
-    hold(element, (ms) => to(key === "fadeIn" ? ms : LENGTH - ms));
+    handle(element, () => take[key], to, turn);
     keys(element, (event, way, by) => {
       if (way) to(take[key] + turn * way * by);
       else if (event.key === "Home") to(0);
@@ -543,10 +567,6 @@ function waveformDemo() {
     const middle = (top + high - 2) / 2;
     const room = high - 2 - top;
     const rect = (from, y, width, height, fill) => { c.fillStyle = fill; c.fillRect(from, y, width, height); };
-    if (take.selection) {
-      const [a, b] = take.selection;
-      rect(x(a), 0, x(b) - x(a), high, mix(colour("panel"), colour("accent-text"), 0.14));
-    }
     const count = Math.max(1, Math.floor(across() / 6));
     c.lineCap = "round";
     for (let i = 0; i < count; i++) {
@@ -572,6 +592,13 @@ function waveformDemo() {
       c.globalCompositeOperation = "source-over";
       line(c, [[x(full), crest], [x(end), middle], [x(full), foot]], colour("quiet"), 1.5);
     }
+    // The selection's ground goes behind everything, so that a fade dims towards it and leaves it whole.
+    if (take.selection) {
+      const [a, b] = take.selection;
+      c.globalCompositeOperation = "destination-over";
+      rect(x(a), 0, x(b) - x(a), high, mix(colour("panel"), colour("accent-text"), 0.14));
+      c.globalCompositeOperation = "source-over";
+    }
     rect(x(take.cursor) - 0.75, 16, 1.5, high - 16, colour("text"));
     for (const ms of take.marks) rect(x(ms) - 1, 1, 2, high - 1, colour("text"));
     for (const ms of take.selection || []) rect(x(ms) - 1, 16, 2, high - 16, colour("accent-text"));
@@ -592,12 +619,18 @@ function waveformDemo() {
     });
     edges.forEach((element, side) => {
       element.hidden = !take.selection;
-      if (take.selection) slider(element, side ? w.end : w.start, take.selection[side], LENGTH, x(take.selection[side]));
+      if (!take.selection) return;
+      slider(element, side ? w.end : w.start, take.selection[side], LENGTH, null);
+      zone(element, x(take.selection[side]), x(take.selection[1 - side]), !side);
     });
-    for (const { element, key, most } of fades) {
-      const long = take[key];
-      slider(element, w[key], long, most(), x(key === "fadeIn" ? long : LENGTH - long));
-    }
+    const spots = [x(take.fadeIn), x(LENGTH - take.fadeOut)];
+    const both = take.fadeIn < LENGTH && take.fadeOut < LENGTH;
+    fades.forEach(({ element, key, most }, side) => {
+      slider(element, w[key], take[key], most(), null);
+      zone(element, spots[side], both ? spots[1 - side] : null, !side);
+      // A handle that cannot move lies under the other one, which then is on the same spot.
+      element.style.zIndex = most() ? "3" : "2";
+    });
     document.getElementById("wfsay").textContent = picked ? picked[0].toUpperCase() + picked.slice(1) : `${w.cursor} ${time(take.cursor)}`;
     draw();
   }
