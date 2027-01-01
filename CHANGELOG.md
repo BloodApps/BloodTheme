@@ -8,6 +8,10 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 - `controls.media_row` can show a picture, such as the cover of a song: `MediaRow.picture` fills the button
   before the title, and its sign lies on the dimmed picture.
+- `controls.music_player` and `controls.player_island` have a small size (`MusicPlayer.compact`): the button and
+  the names, without the progress. The island grows and shrinks from one size to the other. With
+  `MusicPlayer.folds` it has a button that sends `.Fold`, named by `PlayerWords.show_progress` and
+  `hide_progress`. A `match` over `PlayerAction` needs `.Fold`, and one over `Icon` needs the new `.Left`.
 
 ## [0.4.0] - 2027-01-01
 
