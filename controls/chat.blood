@@ -19,6 +19,12 @@ pub struct ChatMessage {
     pub mine: bool = false,
     /// A quieter line above an answer, such as "Thought for 4 seconds".
     pub note: str = "",
+    /// Who or what answered, such as "Sales history". Heads the answer.
+    pub from: str = "",
+    /// A quiet word behind `from`, such as "Flavor data".
+    pub detail: str = "",
+    /// Behind `detail`, such as "for 4s".
+    pub time: str = "",
 }
 
 /// What the chat shows.
@@ -27,25 +33,41 @@ pub struct Chat {
     /// The chosen tab.
     pub tab: u64 = 0
     pub messages: Vec<controls.ChatMessage> = []
+    /// Round buttons at the right of the tabs.
+    pub buttons: Vec<controls.ChatButton> = []
 }
+
+/// A button in the head of the chat.
+@derive(Copy, Eq, Show)
+pub enum ChatButton { New, History, More }
 
 /// What the user wants.
 @derive(Copy, Eq, Show)
-pub enum ChatAction { Tab { tab: u64 } }
+pub enum ChatAction { Tab { tab: u64 }, Button { button: controls.ChatButton } }
 
 /// The words for a screen reader, for an app in another language.
 pub struct ChatWords {
     pub you: str = "You"
     pub assistant: str = "Assistant"
+    pub new_chat: str = "New chat"
+    pub history: str = "History"
+    pub more: str = "More"
 }
 
 /// The `ui` id of the tab `tab`.
-pub fn chat_tab_id(scope: ui.Id, key: str, tab: u64) -> ui.Id { scope.child(key).child("tabs").child("tab$tab").child("action") }
+pub fn chat_tab_id(scope: ui.Id, key: str, tab: u64) -> ui.Id { scope.child(key).child("head").child("tab$tab").child("action") }
+
+priv fn chat_button_name(button: controls.ChatButton) -> str {
+    match button { .New => "new", .History => "history", .More => "more" }
+}
+
+/// The `ui` id of the button `button` in the head.
+pub fn chat_button_id(scope: ui.Id, key: str, button: controls.ChatButton) -> ui.Id { scope.child(key).child("head").child(chat_button_name(button)).child("action") }
 
 /// The `ui` id of the messages, which scroll.
 pub fn chat_list_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("list") }
 
-/// The chat, `width` by `height` points.
+/// The chat as a card, `width` by `height` points.
 pub fn chat<Msg>(
     mut v: ui.View<Msg>,
     key: str,
@@ -58,32 +80,64 @@ pub fn chat<Msg>(
 ) {
     let p = look.p
     let gap = look.d.space.s.to_f32()
+    let edge = gap + look.d.line_width.to_f32()
+    let inner = std.f32.max(width - edge * 2.0, 1.0)
     let high = look.d.control_height.to_f32()
     let body = font(look.text, look.d.text_size.body, 1.4)
     let small = font(look.text, look.d.text_size.small, 1.3)
-    let tabs = !c.tabs.is_empty()
-    let list = std.f32.max(height - (if tabs { high + gap } else { 0.0 }), 1.0)
-    v.col(key, ui.Box { w: .Fixed(width), h: .Fixed(height), gap }) { mut v =>
-        if tabs {
-            // All tabs share the width.
-            let each = std.f32.max((width - gap * (c.tabs.len() - 1).to_f32()) / c.tabs.len().to_f32(), 1.0)
-            v.row("tabs", ui.Box { w: .Fixed(width), h: .Fixed(high), gap }) { mut v =>
+    let strong = font(look.strong, look.d.text_size.small, 1.3)
+    let head = !c.tabs.is_empty() || !c.buttons.is_empty()
+    let line = look.d.line_width.to_f32()
+    let taken = if head { high + gap + line } else { 0.0 }
+    let list = std.f32.max(height - taken - edge * 2.0, 1.0)
+    let card = card_style(mut v, look)
+    v.col(key, ui.Box { w: .Fixed(width), h: .Fixed(height), pad: ui.Insets.all(edge), style: card }) { mut v =>
+        if head {
+            v.row("head", ui.Box { w: .Fixed(inner), h: .Fixed(high), align: .Center }) { mut v =>
+                // Each tab is as wide as its name, or they all share the room that is left.
+                let room = std.f32.max(inner - c.buttons.len().to_f32() * high, 1.0)
+                let wides: Vec<f32> = []
+                let total: f32 = 0.0
+                for tab in c.tabs {
+                    let wide = std.f32.ceil(v.measure_text(tab, strong)) + gap * 2.0 + 2.0
+                    wides.push(wide)
+                    total += wide
+                }
+                let each = room / std.f32.max(c.tabs.len().to_f32(), 1.0)
                 for i in 0..c.tabs.len() {
-                    card_tab(mut v, "tab$i", c.tabs[i], c.tab == i, look, each, send(.Tab { tab: i }))
+                    card_tab(mut v, "tab$i", c.tabs[i], c.tab == i, look, if total > room { each } else { wides[i] }, send(.Tab { tab: i }))
+                }
+                v.col("space", ui.Box { w: .Fill }) { mut _v => }
+                for button in c.buttons {
+                    let (name, sign): (str, RoundSign) = match button {
+                        .New => (words.new_chat.clone(), .Plus),
+                        .History => (words.history.clone(), .History),
+                        .More => (words.more.clone(), .More),
+                    }
+                    chat_round(mut v, chat_button_name(button), name, sign, .Quiet, look, .Some(send(.Button { button })))
                 }
             }
+            let rule = v.style(ui.Style { bg: .Some(ink(p.line)) })
+            v.col("rule", ui.Box { w: .Fixed(inner), h: .Fixed(line), style: rule }) { mut _v => }
+            v.col("under", ui.Box { w: .Fixed(inner), h: .Fixed(gap) }) { mut _v => }
         }
-        v.scroll("list", ui.Box { w: .Fixed(width), h: .Fixed(list), gap }) { mut v =>
+        v.scroll("list", ui.Box { w: .Fixed(inner), h: .Fixed(list), gap }) { mut v =>
             for i in 0..c.messages.len() {
                 let mine = c.messages[i].mine
                 let pad = if mine { gap * 1.5 } else { 0.0 }
-                let most = std.f32.max(if mine { width * 0.8 } else { width } - pad * 2.0, 1.0)
+                let most = std.f32.max(if mine { inner * 0.8 } else { inner } - pad * 2.0, 1.0)
                 // A bubble is only as wide as a short message needs.
                 let wide = if mine { std.f32.min(std.f32.ceil(v.measure_text(c.messages[i].text, body)) + 1.0, most) } else { most }
                 let justify: ui.Justify = if mine { .End } else { .Start }
-                v.row("message$i", ui.Box { w: .Fixed(width), h: .Hug, justify }) { mut v =>
+                // A new message fades in from below.
+                let enter = v.style(ui.Style { fade_enter: !look.less_motion, enter_dy: if look.less_motion { 0.0 } else { gap } })
+                v.row("message$i", ui.Box { w: .Fixed(inner), h: .Hug, justify, style: enter }) { mut v =>
                     let style = v.style(ui.Style { bg: .Some(if mine { ink(p.raised) } else { ui.Color.clear() }), radius: look.d.corners.medium.to_f32() })
-                    v.col("bubble", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets.xy(pad, pad / 2.0), style }) { mut v =>
+                    v.col("bubble", ui.Box { w: .Hug, h: .Hug, gap: look.d.space.xs.to_f32(), pad: ui.Insets.xy(pad, pad / 2.0), style }) { mut v =>
+                        if !c.messages[i].from.is_empty() {
+                            let from = "${c.messages[i].from} ${c.messages[i].detail} ${c.messages[i].time}"
+                            write_cut(mut v, "from", "${from.trim()}", strong, p.quiet, wide)
+                        }
                         if !c.messages[i].note.is_empty() { card_text(mut v, "note", c.messages[i].note, small, p.quiet, wide) }
                         card_text(mut v, "text", c.messages[i].text, body, p.text, wide)
                         v.describe_label("${if mine { words.you.clone() } else { words.assistant.clone() }}: ${c.messages[i].text}")
