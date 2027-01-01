@@ -815,6 +815,98 @@ function faders() {
   }
 }
 
+// controls.step_row and controls.step_levels as controls/steps.blood behaves.
+function steps() {
+  const box = document.getElementById("steps");
+  const rows = [
+    { name: "Kick", colour: "var(--accent-text)", every: 4, at: 0 },
+    { name: "Snare", colour: "var(--warn)", every: 8, at: 4 },
+    { name: "Hat", colour: "var(--ok)", every: 2, at: 0 },
+  ].map((row) => ({ ...row, on: Array.from({ length: 64 }, (_, i) => i % row.every === row.at), level: Array(64).fill(1), cursor: 0 }));
+  let count = 16;
+  const make = (row, strip) => {
+    const line = document.createElement("div");
+    line.className = strip ? "stepstrip" : "steprow";
+    line.tabIndex = 0;
+    line.setAttribute("role", "slider");
+    line.style.setProperty("--step", row.colour);
+    let last = null;
+    let paint = false;
+    const draw = () => {
+      row.cursor = Math.min(row.cursor, count - 1);
+      while (line.children.length < count) line.append(document.createElement("i"));
+      while (line.children.length > count) line.lastChild.remove();
+      [...line.children].forEach((step, i) => {
+        step.classList.toggle("on", row.on[i]);
+        step.classList.toggle("here", i === row.cursor);
+        step.style.setProperty("--level", row.level[i]);
+      });
+      const i = row.cursor;
+      const percent = strip && row.on[i] && row.level[i] < 1 ? `, ${Math.round(row.level[i] * 100)} %` : "";
+      line.setAttribute("aria-label", strip ? say(`Strength of ${row.name}`, `Stärke von ${row.name}`) : row.name);
+      line.setAttribute("aria-valuemin", "1");
+      line.setAttribute("aria-valuemax", String(count));
+      line.setAttribute("aria-valuenow", String(i + 1));
+      line.setAttribute("aria-valuetext", `${say("Step", "Schritt")} ${i + 1} ${say("of", "von")} ${count}, ${row.on[i] ? say("on", "an") : say("off", "aus")}${percent}`);
+    };
+    const place = (event) => {
+      let at = 0;
+      [...line.children].forEach((step, i) => { if (event.clientX >= step.getBoundingClientRect().left) at = i; });
+      return at;
+    };
+    const height = (event) => {
+      const area = line.getBoundingClientRect();
+      return Math.min(Math.max((area.bottom - event.clientY) / area.height, 0), 1);
+    };
+    const across = (to, event) => {
+      for (let i = Math.min(last, to); i <= Math.max(last, to); i++) {
+        if (!strip) row.on[i] = paint;
+        else if (row.on[i]) row.level[i] = height(event);
+      }
+      last = row.cursor = to;
+      all();
+    };
+    line.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      line.setPointerCapture(event.pointerId);
+      last = place(event);
+      paint = !row.on[last];
+      across(last, event);
+    });
+    line.addEventListener("pointermove", (event) => {
+      if (line.hasPointerCapture(event.pointerId) && last !== null) across(place(event), event);
+    });
+    line.addEventListener("keydown", (event) => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const i = row.cursor;
+      const moved = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: count - 1 }[event.key];
+      const louder = strip ? { ArrowUp: 0.1, ArrowDown: -0.1, PageUp: 0.5, PageDown: -0.5 }[event.key] : undefined;
+      if (moved !== undefined) row.cursor = Math.min(Math.max(moved, 0), count - 1);
+      else if (louder !== undefined) { if (row.on[i]) row.level[i] = Math.min(Math.max(row.level[i] + louder, 0), 1); }
+      else if (!strip && (event.key === "Enter" || event.key === " ")) row.on[i] = !row.on[i];
+      else return;
+      event.preventDefault();
+      all();
+    });
+    box.append(line);
+    return draw;
+  };
+  const drawn = [...rows.map((row) => make(row, false)), make(rows[0], true)];
+  const all = () => {
+    box.style.setProperty("--count", count);
+    drawn.forEach((draw) => draw());
+  };
+  // The texts for screen readers follow the language of the page.
+  new MutationObserver(all).observe(root, { attributeFilter: ["lang"] });
+  document.getElementById("stepcount").addEventListener("click", (event) => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    count = Number(button.textContent);
+    all();
+  });
+  all();
+}
+
 // controls.level_meter with a made-up signal. With reduced motion it stands still.
 function meters() {
   const levels = [...document.querySelectorAll(".level")].map((box) => ({ box, peak: 0, held: 0, clipped: 0 }));
@@ -854,6 +946,7 @@ controls();
 knobs();
 faders();
 meters();
+steps();
 const [wanted, mode] = location.hash.slice(1).split("-");
 const dark = matchMedia("(prefers-color-scheme: dark)").matches;
 show(ids.includes(wanted) ? wanted : ids[0], mode === "light" || mode === "dark" ? mode : dark ? "dark" : "light");
