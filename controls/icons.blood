@@ -58,6 +58,10 @@ pub enum Icon {
     Heart,
     /// Liked: a full heart.
     HeartFull,
+    /// A star of a rating that is not given: an outline.
+    Star,
+    /// A star of a rating: a full one.
+    StarFull,
     /// A speech bubble, for comments.
     Comment,
     /// A full speech bubble, for a place that has a comment.
@@ -133,6 +137,8 @@ pub fn icon<Msg>(mut v: ui.View<Msg>, key: str, which: controls.Icon, size: f32,
             }
             .Heart => heart(mut c, z, false, colour, pen),
             .HeartFull => heart(mut c, z, true, colour, pen),
+            .Star => star(mut c, z, false, colour, pen),
+            .StarFull => star(mut c, z, true, colour, pen),
             .CommentFull => {
                 let points: Vec<(f32, f32)> = [(1.5, 4.5), (2.2, 2.7), (4.0, 2.0), (12.0, 2.0), (13.8, 2.7), (14.5, 4.5), (14.5, 8.5), (13.8, 10.3), (12.0, 11.0), (8.0, 11.0), (4.8, 14.0), (4.8, 11.0), (4.0, 11.0), (2.2, 10.3), (1.5, 8.5), (1.5, 4.5)]
                 for i in 1..points.len() {
@@ -238,6 +244,20 @@ priv fn path(mut c: ui.canvas.Ctx, z: f32, points: Vec<(f32, f32)>, pen: ui.canv
 // The outline of a heart, from its tip and back to it. Seen from the middle no part of it hides
 // another, so the triangles from there fill it.
 const HEART_LINE: [(f32, f32); 15] = [(8.0, 14.0), (2.8, 9.0), (1.6, 7.0), (1.5, 5.0), (2.8, 3.2), (4.6, 2.5), (6.6, 3.1), (8.0, 4.8), (9.4, 3.1), (11.4, 2.5), (13.2, 3.2), (14.5, 5.0), (14.4, 7.0), (13.2, 9.0), (8.0, 14.0)]
+
+// Five points around the middle, as an outline or filled from the middle out.
+priv fn star(mut c: ui.canvas.Ctx, z: f32, full: bool, colour: ui.Color, pen: ui.canvas.StrokeStyle) {
+    let points: Vec<(f32, f32)> = [(8.0, 1.4), (9.9, 5.8), (14.7, 6.2), (11.1, 9.4), (12.2, 14.1), (8.0, 11.6), (3.8, 14.1), (4.9, 9.4), (1.3, 6.2), (6.1, 5.8), (8.0, 1.4)]
+    if full {
+        for i in 1..points.len() {
+            let ((x0, y0), (x1, y1)) = (points[i - 1], points[i])
+            c.tri_solid(at(z, 8.0, 8.6), at(z, x0, y0), at(z, x1, y1), colour, 0u32)
+        }
+        path(mut c, z, points, ui.canvas.StrokeStyle { width: 0.8 * z, ink: colour })
+    } else {
+        path(mut c, z, points, pen)
+    }
+}
 
 priv fn heart(mut c: ui.canvas.Ctx, z: f32, full: bool, colour: ui.Color, pen: ui.canvas.StrokeStyle) {
     let points: Vec<(f32, f32)> = []

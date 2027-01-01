@@ -1,0 +1,66 @@
+/// Five stars that rate something, such as a version of a song. A press on a star gives that many; a
+/// press on the last of the given ones takes the rating away.
+///
+/// It only draws and says what the user wants: the app keeps the rating.
+namespace controls
+
+/// How many points wide one star with its button is.
+pub const STAR_WIDTH: f32 = 28.0
+
+/// The stars. `rating` is from 1 to 5, and 0 is not rated. `name` says what is rated, such as
+/// "Rate version 1", and `words` is said after it with the number: "Rate version 1: 3 of 5 stars".
+/// `send` gets the new rating, 0 for none. The row is `5 * STAR_WIDTH` wide and as high as a control.
+///
+/// ```blood
+/// controls.star_rating(mut v, "stars", version.rating, "Rate version 1", controls.StarWords {}, look) { n => .Rate { n } }
+/// ```
+pub fn star_rating<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    key: str,
+    rating: u8,
+    name: str,
+    words: controls.StarWords,
+    look: controls.Look,
+    send: |u8| -> Msg,
+) {
+    let p = look.p
+    let high = look.d.control_height.to_f32()
+    let clear = ui.Color.clear()
+    v.row(key, ui.Box { w: .Fixed(STAR_WIDTH * 5.0), h: .Fixed(high) }) { mut v =>
+        for i in 0..5u64 {
+            let n = i.to_u8() + 1
+            let given = n <= rating
+            v.stack("star$n", ui.Box { w: .Fixed(STAR_WIDTH), h: .Fixed(high) }) { mut v =>
+                let style = v.style(ui.Style {
+                    bg: .Some(clear)
+                    hover_bg: .Some(ink(p.raised))
+                    pressed_bg: .Some(ink(p.raised))
+                    border_w: look.d.line_width.to_f32()
+                    border: .Some(clear)
+                    pressed_border: .Some(ink(p.text))
+                    radius: look.d.corners.small.to_f32()
+                    pad: ui.Insets.zero()
+                    focus_for: v.scope_id().child("action")
+                })
+                v.button_box("action", "", .Fill, .Fill, style, send(if n == rating { 0 } else { n }))
+                v.describe_label("$name: $n ${words.of_five}")
+                v.describe_radio(n == rating)
+                v.col("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                    v.decorative()
+                    let sign: controls.Icon = if given { .StarFull } else { .Star }
+                    icon(mut v, "sign", sign, 18.0, ink(if given { p.accent_text } else { p.quiet }))
+                }
+            }
+        }
+    }
+}
+
+/// The words of the stars, for an app in another language.
+pub struct StarWords {
+    /// Said after the number of a star.
+    pub of_five: str = "of 5 stars"
+}
+
+/// The `ui` id of the button of the star `n`, from 1 to 5, for an app that moves the keyboard itself.
+/// `scope` is `v.scope_id()` where the stars are drawn.
+pub fn star_id(scope: ui.Id, key: str, n: u8) -> ui.Id { scope.child(key).child("star$n").child("action") }

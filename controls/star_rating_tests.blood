@@ -1,0 +1,55 @@
+/// The stars as they are used, without a window: a mouse from the test.
+namespace controls
+
+priv struct Score {
+    look: controls.Look = controls.Look.of(theme.find("vein"), false)
+    rating: u8 = 0
+    got: Vec<u8> = []
+}
+
+@derive(Copy)
+priv enum ScoreMsg { Rate { n: u8 } }
+
+priv fn draw_score(s: Score, mut v: ui.View<ScoreMsg>) {
+    v.col("root", ui.Box { h: .Fill }) { mut v =>
+        controls.star_rating(mut v, "stars", s.rating, "Rate it", controls.StarWords {}, s.look) { n => .Rate { n } }
+    }
+}
+
+priv fn on_score(mut s: Score, move msg: ScoreMsg, move cmds: ui.Cmds<ScoreMsg>) -> ui.Cmds<ScoreMsg> {
+    match msg {
+        .Rate { n } => {
+            s.rating = n
+            s.got.push(n)
+        }
+    }
+    move cmds
+}
+
+priv fn turn_score(mut s: Score, mut w: ui.Scene<ScoreMsg>, mut sh: ui.FakeShell) {
+    for _i in 0..3u64 {
+        w.invalidate()
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_score)
+    }
+}
+
+priv fn press_star(mut s: Score, mut w: ui.Scene<ScoreMsg>, mut sh: ui.FakeShell, n: u8) {
+    let id = controls.star_id(ui.Id.root().child("root"), "stars", n)
+    let .Some(r) = w.rect_of(id) else { assert false; return }
+    let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    for ev in [ui.Input.Move { x, y }, ui.Input.Down { x, y }, ui.Input.Up { x, y }] {
+        w.input_with(mut s, ev, draw_score, on_score)
+        turn_score(mut s, mut w, mut sh)
+    }
+}
+
+test "a press gives that many stars, and the same press again takes them away" {
+    let s = Score {}
+    let w: ui.Scene<ScoreMsg> = ui.Scene.open<ScoreMsg>(256, 400.0, 200.0)
+    let sh = ui.FakeShell {}
+    turn_score(mut s, mut w, mut sh)
+    press_star(mut s, mut w, mut sh, 4)
+    press_star(mut s, mut w, mut sh, 2)
+    press_star(mut s, mut w, mut sh, 2)
+    assert s.got == [4u8, 2, 0] && s.rating == 0
+}
