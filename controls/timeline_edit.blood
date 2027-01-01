@@ -1,0 +1,920 @@
+/// The tracks and clips of a timeline and everything that changes them. `controls.timeline` draws them.
+///
+/// Times are whole numbers in any unit of the app, here called ticks, counted from the start.
+namespace controls
+
+/// A short dash in the picture of a clip, such as one note.
+@derive(Copy, Eq, Show)
+pub struct TimelineDash {
+    /// Where it starts, in ticks from the start of the clip's content.
+    pub at: u64
+    /// How long it is, in ticks.
+    pub length: u64
+    /// How high it stands in the picture, from 0 at the bottom to 1 at the top.
+    pub height: f32
+}
+
+/// A picture of dashes that clips can share.
+pub struct TimelinePattern {
+    pub dashes: Vec<controls.TimelineDash> = []
+}
+
+/// A sound that clips can show a part of.
+pub struct TimelineSound {
+    /// Built once with `Peaks.of` when the sound is loaded.
+    pub peaks: controls.Peaks
+    /// How long the whole sound lasts, in ticks. No clip of it is pulled out further.
+    pub length: u64
+}
+
+/// What is pictured in a clip. The number is a place in `Timeline.patterns` or `Timeline.sounds`.
+@derive(Copy, Eq, Show)
+pub enum TimelineContent {
+    /// Only the title.
+    Empty
+    Notes { pattern: u64 }
+    Sound { sound: u64 }
+}
+
+/// A stretch of a track with something on it.
+pub struct TimelineClip {
+    /// Its number, which no other clip has. The control keeps it while the clip moves.
+    pub id: u32
+    /// The `id` of its track.
+    pub track: u32
+    /// Where it starts, in ticks.
+    pub start: u64
+    /// How long it is, in ticks.
+    pub length: u64
+    pub name: str = ""
+    pub content: controls.TimelineContent = .Empty
+    /// How far into its content the clip starts, in ticks. Below 0 the clip starts before its content, which
+    /// a sound does not.
+    pub offset: i64 = 0
+    /// How long it fades in at its start, in ticks.
+    pub fade_in: u64 = 0
+    /// How long it fades out at its end. Together with `fade_in` it is at most `length`.
+    pub fade_out: u64 = 0
+    /// Whether the next edit changes it. The control sets it, and the app may, too.
+    pub selected: bool = false
+}
+
+/// A value over time that folds out below a track.
+pub struct TimelineLane {
+    /// Its number, which no other lane of the track has.
+    pub id: u32
+    /// The points, their range, and in `label` the name of the lane. The timeline gives the curve its own
+    /// `view`, `length` and `step`, and the colour of the track where `colour` is `None`.
+    pub curve: controls.ValueCurve
+}
+
+/// One track.
+pub struct TimelineTrack {
+    /// Its number, which no other track has.
+    pub id: u32
+    pub name: str
+    /// The `id` of its group, or `None` for a track of its own.
+    pub group: Option<u32> = .None
+    pub icon: Option<controls.Icon> = .None
+    /// The colour of the track as `0xRRGGBB`. `None` is that of its group, and else the accent of the theme.
+    pub colour: Option<u32> = .None
+    pub muted: bool = false
+    pub solo: bool = false
+    /// The level, the held peak and clipping, as `LevelMeter` takes them.
+    pub level: f32 = 0.0
+    pub peak: f32 = 0.0
+    pub clipped: bool = false
+    pub lanes: Vec<controls.TimelineLane> = []
+    /// Whether the lanes below the track are folded away.
+    pub folded: bool = true
+}
+
+/// A group of tracks. Its row stands before the first of its tracks, and they all follow it.
+pub struct TimelineGroup {
+    /// Its number, which no other group has.
+    pub id: u32
+    pub name: str
+    pub icon: Option<controls.Icon> = .None
+    /// The colour of the group as `0xRRGGBB`. `None` is the accent of the theme.
+    pub colour: Option<u32> = .None
+    /// Whether its tracks are folded away.
+    pub folded: bool = false
+}
+
+/// A named part of the time, such as a verse.
+pub struct TimelineSection {
+    pub name: str
+    /// Where it starts, in ticks.
+    pub start: u64
+    /// How long it is, in ticks.
+    pub length: u64
+}
+
+/// What a press does: select and move clips, cut them apart, or draw new ones.
+@derive(Copy, Eq, Show)
+pub enum TimelineTool { Select, Cut, Draw }
+
+/// What of a clip the mouse takes.
+@derive(Copy, Eq, Show)
+pub enum TimelinePart {
+    Body
+    /// The left end, which trims the start.
+    Start
+    /// The right end, which trims the end.
+    End
+    /// The dot that sets the fade in.
+    FadeIn
+    /// The dot that sets the fade out.
+    FadeOut
+}
+
+/// A place in the time and on the tracks.
+@derive(Copy, Eq, Show)
+pub struct TimelineSpot {
+    /// The time there, in ticks.
+    pub tick: u64
+    /// The `id` of the track, or of the track whose lane it is. `None` on a group and below the last row.
+    pub track: Option<u32> = .None
+    /// The `id` of the clip there.
+    pub clip: Option<u32> = .None
+    pub part: controls.TimelinePart = .Body
+}
+
+/// How much room the rows have and how high each kind is, in points.
+@derive(Copy, Eq, Show)
+pub struct TimelineRoom {
+    pub high: f32
+    pub group: f32
+    pub track: f32
+    pub lane: f32
+}
+
+/// Where the keyboard is on the tracks.
+@derive(Copy, Eq, Show)
+pub struct TimelineCursor {
+    /// The `id` of the track. Where there is no such track in sight, it is the first one.
+    pub track: u32 = 0
+    /// The time, in ticks.
+    pub tick: u64 = 0
+    /// Whether it is drawn: after a key was used, until the mouse is.
+    pub shown: bool = false
+}
+
+/// A clip as it was when the mouse took it.
+@derive(Copy, Eq, Show)
+pub struct TimelineOrigin {
+    pub id: u32
+    pub start: u64
+    pub length: u64
+    pub offset: i64
+    pub fade_in: u64
+    pub fade_out: u64
+    /// The place of its track among the tracks in sight, if it is on one.
+    pub row: Option<u64>
+}
+
+/// What the mouse is doing while it is held. Set and read by `apply`.
+@derive(Eq, Show)
+pub enum TimelineDrag {
+    /// A new clip is being drawn from `cell` on.
+    Draw { clip: u32, cell: u64, moved: bool },
+    /// The selected clips are being moved, taken by `clip` at `tick` on the track in place `row`. With
+    /// `alone`, letting go without a move selects only that clip.
+    Move { clip: u32, tick: u64, row: u64, rows: i64, moved: bool, alone: bool, origins: Vec<controls.TimelineOrigin> },
+    /// The selected clips are being trimmed at their start or their end, taken by `clip` at `tick`.
+    Trim { clip: u32, tick: u64, start: bool, moved: bool, alone: bool, origins: Vec<controls.TimelineOrigin> },
+    /// A fade of `clip`, which was `from` long, is being set.
+    Fade { clip: u32, tick: u64, out: bool, from: u64 },
+    /// The playhead is being pulled along the ruler.
+    Scrub
+}
+
+/// Tracks in groups, the clips on them, and what the user sees of them.
+///
+/// The app keeps it, gives it every action of `controls.timeline` and reads from it. Nothing the user does
+/// changes clips of tracks that are not in sight, such as those of a folded group.
+pub struct Timeline {
+    pub tracks: Vec<controls.TimelineTrack> = []
+    pub groups: Vec<controls.TimelineGroup> = []
+    pub clips: Vec<controls.TimelineClip> = []
+    pub sections: Vec<controls.TimelineSection> = []
+    pub patterns: Vec<controls.TimelinePattern> = []
+    pub sounds: Vec<controls.TimelineSound> = []
+    /// How long the timeline is, in ticks.
+    pub length: u64 = 0
+    /// Ticks from one line of the grid to the next, which clips snap to. 0 is a single tick.
+    pub snap: u64 = 1
+    /// Ticks of one beat, for how times are named. 0 for none.
+    pub beat: u64 = 0
+    /// Ticks of one bar, which the ruler numbers. 0 for none.
+    pub bar: u64 = 0
+    /// Where what is shown starts, in ticks.
+    pub view_from: u64 = 0
+    /// How many ticks are shown. 0 shows all of them.
+    pub view_length: u64 = 0
+    /// The first row shown, counting the rows of groups, tracks and lanes.
+    pub top: u64 = 0
+    /// Where the play position is.
+    pub playhead: Option<u64> = .None
+    pub tool: controls.TimelineTool = .Select
+    /// How long a clip is that is drawn with a press. 0 is one bar, and one step of the grid without bars.
+    pub new_length: u64 = 0
+    /// Where the keyboard is.
+    pub cursor: controls.TimelineCursor = controls.TimelineCursor {}
+    /// What the held mouse is doing. `.None` while it is not.
+    pub drag: Option<controls.TimelineDrag> = .None
+    /// The part of a row that the wheel has turned but not yet moved. Set and read by `apply`.
+    pub wheel_rows: f32 = 0.0
+    /// The part of a tick that the wheel has turned but not yet moved. Set and read by `apply`.
+    pub wheel_ticks: f32 = 0.0
+}
+
+/// What the user wants. Give it to [`Timeline.apply`].
+@derive(Copy, Eq, Show)
+pub enum TimelineAction {
+    /// The mouse was pressed on the tracks.
+    Press { at: controls.TimelineSpot, shift: bool },
+    /// It moved while held.
+    Drag { at: controls.TimelineSpot },
+    /// It was let go, on the tracks or on the ruler.
+    Release,
+    /// The mouse was pressed or pulled on the ruler: move the playhead, until it is let go.
+    Scrub { tick: u64 },
+    /// Move the playhead.
+    Seek { tick: u64 },
+    /// A clip was opened, by a double click or by the keyboard. `apply` only selects it; what opening
+    /// means is the app's.
+    Open { clip: u32 },
+    /// The wheel turned by so many rows and ticks, which may be parts of one.
+    Wheel { rows: f32, ticks: f32, room: controls.TimelineRoom },
+    /// Show `factor` times as many ticks, with `at` staying where it is.
+    Zoom { factor: f32, at: u64 },
+    /// Move the cursor by tracks and steps of the grid.
+    Cursor { tracks: i64, steps: i64, room: controls.TimelineRoom },
+    /// What the tool does, at the cursor: select the clip there, cut it, or draw one.
+    Enter,
+    /// Select or drop the clip at the cursor and keep the others.
+    Toggle,
+    /// Move the selected clips, or the one at the cursor, by tracks and steps.
+    Move { tracks: i64, steps: i64, room: controls.TimelineRoom },
+    /// Move their starts and their ends by steps.
+    Trim { start: i64, end: i64 },
+    /// Make their fades longer or shorter by steps.
+    Fade { fade_in: i64, fade_out: i64 },
+    /// Remove the selected clips, or the one at the cursor.
+    Remove,
+    /// Select every clip in sight.
+    SelectAll,
+    /// Select none.
+    Deselect,
+    FoldGroup { group: u32 },
+    /// Fold the lanes of a track away or out.
+    FoldTrack { track: u32 },
+    Mute { track: u32 },
+    Solo { track: u32 },
+    /// Something was done to the curve of a lane.
+    Curve { track: u32, lane: u32, action: controls.CurveAction },
+}
+
+/// Takes over what the user did.
+pub fn Timeline.apply(mut t: controls.Timeline, action: controls.TimelineAction) {
+    match action {
+        .Press { at, shift } => timeline_pressed(mut t, at, shift),
+        .Drag { at } => timeline_dragged(mut t, at),
+        .Release => timeline_released(mut t),
+        .Scrub { tick } => {
+            t.playhead = .Some(std.num.min(tick, t.length))
+            t.drag = .Some(.Scrub)
+        }
+        .Seek { tick } => t.playhead = .Some(std.num.min(tick, t.length)),
+        .Open { clip } => {
+            if timeline_clip_at(t, clip) is .Some(i) { timeline_select_only(mut t, i) }
+        }
+        .Wheel { rows, ticks, room } => timeline_wheel(mut t, rows, ticks, room),
+        .Zoom { factor, at } => timeline_zoom(mut t, factor, at),
+        .Cursor { tracks, steps, room } => timeline_step_cursor(mut t, tracks, steps, room),
+        .Enter => timeline_enter(mut t),
+        .Toggle => {
+            timeline_show_cursor(mut t)
+            if timeline_under_cursor(t) is .Some(i) { t.clips[i].selected = !t.clips[i].selected }
+        }
+        .Move { tracks, steps, room } => timeline_move_keys(mut t, tracks, steps, room),
+        .Trim { start, end } => timeline_trim_keys(mut t, start, end),
+        .Fade { fade_in, fade_out } => timeline_fade_keys(mut t, fade_in, fade_out),
+        .Remove => {
+            let gone = timeline_targets(t)
+            timeline_remove(mut t, gone)
+        }
+        .SelectAll => {
+            let open = timeline_open(t)
+            for i in 0..t.clips.len() { t.clips[i].selected = timeline_row_of(t, open, t.clips[i].track) is .Some(_) }
+        }
+        .Deselect => {
+            for i in 0..t.clips.len() { t.clips[i].selected = false }
+        }
+        .FoldGroup { group } => {
+            for i in 0..t.groups.len() { if t.groups[i].id == group { t.groups[i].folded = !t.groups[i].folded } }
+        }
+        .FoldTrack { track } => if timeline_track_at(t, track) is .Some(i) { t.tracks[i].folded = !t.tracks[i].folded },
+        .Mute { track } => if timeline_track_at(t, track) is .Some(i) { t.tracks[i].muted = !t.tracks[i].muted },
+        .Solo { track } => if timeline_track_at(t, track) is .Some(i) { t.tracks[i].solo = !t.tracks[i].solo },
+        .Curve { track, lane, action: done } => {
+            let .Some(i) = timeline_track_at(t, track) else { return }
+            for k in 0..t.tracks[i].lanes.len() {
+                if t.tracks[i].lanes[k].id == lane { t.tracks[i].lanes[k].curve.apply(done) }
+            }
+        }
+    }
+}
+
+// What the rows are.
+
+/// What a row shows.
+@derive(Copy, Eq, Show)
+enum TimelineRowKind { Group, Track, Lane }
+
+/// One row of the timeline. `index` is a place in `groups` for a group and in `tracks` else.
+@derive(Copy, Eq, Show)
+struct TimelineRow {
+    kind: controls.TimelineRowKind
+    index: u64
+    lane: u64 = 0
+}
+
+/// The rows from the top down: each group before its tracks, and each unfolded track's lanes below it.
+fn timeline_rows(t: controls.Timeline) -> Vec<controls.TimelineRow> {
+    let places: Map<u32, u64> = Map.new<u32, u64>()
+    let members: Vec<Vec<u64>> = []
+    for g in 0..t.groups.len() {
+        places.insert(t.groups[g].id, g)
+        members.push([])
+    }
+    let homes: Vec<Option<u64>> = []
+    for i in 0..t.tracks.len() {
+        let home: Option<u64> = if t.tracks[i].group is .Some(id) { places.lookup(id) } else { .None }
+        homes.push(home)
+        if home is .Some(g) { members[g].push(i) }
+    }
+    let rows: Vec<controls.TimelineRow> = []
+    let done: Vec<bool> = []
+    for _g in 0..t.groups.len() { done.push(false) }
+    for i in 0..t.tracks.len() {
+        let .Some(g) = homes[i] else {
+            timeline_track_rows(mut rows, t, i)
+            continue
+        }
+        if done[g] { continue }
+        done[g] = true
+        rows.push(controls.TimelineRow { kind: .Group, index: g })
+        if t.groups[g].folded { continue }
+        for j in members[g] { timeline_track_rows(mut rows, t, j) }
+    }
+    for g in 0..t.groups.len() {
+        if !done[g] { rows.push(controls.TimelineRow { kind: .Group, index: g }) }
+    }
+    rows
+}
+
+priv fn timeline_track_rows(mut rows: Vec<controls.TimelineRow>, t: controls.Timeline, i: u64) {
+    rows.push(controls.TimelineRow { kind: .Track, index: i })
+    if t.tracks[i].folded { return }
+    for lane in 0..t.tracks[i].lanes.len() { rows.push(controls.TimelineRow { kind: .Lane, index: i, lane }) }
+}
+
+/// How high a row of this kind is.
+fn timeline_high(kind: controls.TimelineRowKind, room: controls.TimelineRoom) -> f32 {
+    match kind {
+        .Group => room.group,
+        .Track => room.track,
+        .Lane => room.lane,
+    }
+}
+
+/// How many whole rows fit from the row `top` on, and one where none does.
+fn timeline_fit(rows: Vec<controls.TimelineRow>, top: u64, room: controls.TimelineRoom) -> u64 {
+    let used: f32 = 0.0
+    let n: u64 = 0
+    while top + n < rows.len() {
+        used += timeline_high(rows[top + n].kind, room)
+        if used > room.high && n > 0 { break }
+        n += 1
+    }
+    n
+}
+
+/// The first row of the last page: from there on everything fits.
+fn timeline_most_top(rows: Vec<controls.TimelineRow>, room: controls.TimelineRoom) -> u64 {
+    let used: f32 = 0.0
+    let top = rows.len()
+    while top > 0 {
+        used += timeline_high(rows[top - 1].kind, room)
+        if used > room.high { break }
+        top -= 1
+    }
+    // A last row that is higher than the room is still a page.
+    if top == rows.len() && top > 0 { top - 1 } else { top }
+}
+
+// The places in `tracks` of the tracks in sight, from the top down.
+fn timeline_open(t: controls.Timeline) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for r in timeline_rows(t) { if r.kind is .Track { out.push(r.index) } }
+    out
+}
+
+// Where the track `id` stands among those in sight.
+fn timeline_row_of(t: controls.Timeline, open: Vec<u64>, id: u32) -> Option<u64> {
+    for row in 0..open.len() { if t.tracks[open[row]].id == id { return .Some(row) } }
+    .None
+}
+
+priv fn timeline_track_at(t: controls.Timeline, id: u32) -> Option<u64> {
+    for i in 0..t.tracks.len() { if t.tracks[i].id == id { return .Some(i) } }
+    .None
+}
+
+priv fn timeline_clip_at(t: controls.Timeline, id: u32) -> Option<u64> {
+    for i in 0..t.clips.len() { if t.clips[i].id == id { return .Some(i) } }
+    .None
+}
+
+/// The colour of the track in place `i`: its own, else that of its group.
+fn timeline_colour(t: controls.Timeline, i: u64) -> Option<u32> {
+    let track = t.tracks[i].colour
+    if track is .Some(_) { return track }
+    let .Some(id) = t.tracks[i].group else { return .None }
+    for g in t.groups { if g.id == id { return g.colour } }
+    .None
+}
+
+// The time.
+
+/// Ticks from one line of the grid to the next.
+fn timeline_step(t: controls.Timeline) -> u64 { std.num.max(t.snap, 1) }
+
+/// The part of the time that is shown, as its first tick and how many ticks it is, at least one.
+fn timeline_view(t: controls.Timeline) -> (u64, u64) {
+    let whole = std.num.max(t.length, 1)
+    let span = if t.view_length == 0 { whole } else { std.num.min(t.view_length, whole) }
+    (std.num.min(t.view_from, whole - span), span)
+}
+
+/// The time of a tick as bar, beat and step, each counted from 1.
+fn timeline_time(t: controls.Timeline, tick: u64) -> str {
+    let step = timeline_step(t)
+    if t.beat == 0 { return "${tick / step + 1}" }
+    if t.bar == 0 { return "${tick / t.beat + 1}.${tick % t.beat / step + 1}" }
+    let rest = tick % t.bar
+    "${tick / t.bar + 1}.${rest / t.beat + 1}.${rest % t.beat / step + 1}"
+}
+
+priv fn timeline_floor(t: controls.Timeline, tick: u64) -> u64 { tick / timeline_step(t) * timeline_step(t) }
+
+priv fn timeline_round(t: controls.Timeline, tick: i64) -> i64 {
+    if tick <= 0 { return 0 }
+    timeline_floor(t, tick.to_u64() + timeline_step(t) / 2).to_i64()
+}
+
+// Where the last step of the grid starts.
+priv fn timeline_last_cell(t: controls.Timeline) -> u64 { timeline_floor(t, std.num.max(t.length, 1) - 1) }
+
+priv fn timeline_ticks(t: controls.Timeline, steps: i64) -> i64 {
+    // Bounded, so that a long way does not overflow.
+    let most = t.length.to_i64()
+    std.num.max(std.num.min(steps, most), 0 - most) * timeline_step(t).to_i64()
+}
+
+// `at` moved by `by`, which stays in `0..=most`.
+priv fn timeline_shift(at: u64, by: i64, most: u64) -> u64 {
+    let to = at.to_i64() + by
+    if to <= 0 { 0 } else { std.num.min(to.to_u64(), most) }
+}
+
+priv fn timeline_less(a: u64, b: u64) -> u64 { if a > b { a - b } else { 0 } }
+
+priv fn timeline_within(x: i64, low: i64, high: i64) -> i64 { std.num.max(std.num.min(x, high), low) }
+
+// The keyboard's place.
+
+// The track of the cursor among those in sight, and the first one where its own is not there.
+fn timeline_cursor_row(t: controls.Timeline, open: Vec<u64>) -> u64 {
+    timeline_row_of(t, open, t.cursor.track) ?? 0
+}
+
+// Puts the cursor onto a track in sight and into the time, and shows it.
+priv fn timeline_show_cursor(mut t: controls.Timeline) {
+    let open = timeline_open(t)
+    if !open.is_empty() { t.cursor.track = t.tracks[open[timeline_cursor_row(t, open)]].id }
+    t.cursor.tick = std.num.min(t.cursor.tick, timeline_less(t.length, 1))
+    t.cursor.shown = true
+}
+
+// The clip the keyboard is on: one that covers the cursor, a selected one first, and of two the later.
+fn timeline_under_cursor(t: controls.Timeline) -> Option<u64> {
+    let open = timeline_open(t)
+    if open.is_empty() { return .None }
+    let track = t.tracks[open[timeline_cursor_row(t, open)]].id
+    let tick = t.cursor.tick
+    let found: Option<u64> = .None
+    for i in 0..t.clips.len() {
+        if t.clips[i].track != track || tick < t.clips[i].start || tick >= t.clips[i].start + t.clips[i].length { continue }
+        if found is .Some(before) && t.clips[before].selected && !t.clips[i].selected { continue }
+        found = .Some(i)
+    }
+    found
+}
+
+// What an edit changes: the selected clips in sight, or the one at the cursor.
+fn timeline_targets(t: controls.Timeline) -> Vec<u64> {
+    let open = timeline_open(t)
+    let out: Vec<u64> = []
+    for i in 0..t.clips.len() {
+        if t.clips[i].selected && timeline_row_of(t, open, t.clips[i].track) is .Some(_) { out.push(i) }
+    }
+    if out.is_empty() {
+        if timeline_under_cursor(t) is .Some(i) { out.push(i) }
+    }
+    out
+}
+
+// Scrolls so that the cursor is shown.
+priv fn timeline_follow(mut t: controls.Timeline, room: controls.TimelineRoom) {
+    let rows = timeline_rows(t)
+    let open = timeline_open(t)
+    if !open.is_empty() {
+        let index = open[timeline_cursor_row(t, open)]
+        let row: u64 = 0
+        for i in 0..rows.len() { if rows[i].kind is .Track && rows[i].index == index { row = i } }
+        t.top = std.num.min(t.top, timeline_most_top(rows, room))
+        if row < t.top {
+            t.top = row
+        } else {
+            while row >= t.top + timeline_fit(rows, t.top, room) && t.top < row { t.top += 1 }
+        }
+    }
+    let (from, span) = timeline_view(t)
+    let end = std.num.min(t.cursor.tick + timeline_step(t), t.length)
+    t.view_from = if t.cursor.tick < from {
+        t.cursor.tick
+    } else if end > from + span {
+        std.num.min(timeline_less(end, span), timeline_less(t.length, span))
+    } else {
+        from
+    }
+}
+
+priv fn timeline_step_cursor(mut t: controls.Timeline, tracks: i64, steps: i64, room: controls.TimelineRoom) {
+    if t.length == 0 { return }
+    timeline_show_cursor(mut t)
+    let open = timeline_open(t)
+    if open.is_empty() { return }
+    let row = timeline_shift(timeline_cursor_row(t, open), tracks, open.len() - 1)
+    t.cursor.track = t.tracks[open[row]].id
+    t.cursor.tick = timeline_shift(t.cursor.tick, timeline_ticks(t, steps), timeline_last_cell(t))
+    timeline_follow(mut t, room)
+}
+
+priv fn timeline_enter(mut t: controls.Timeline) {
+    if t.length == 0 { return }
+    timeline_show_cursor(mut t)
+    let here = timeline_under_cursor(t)
+    match t.tool {
+        .Cut => if here is .Some(i) { timeline_cut(mut t, i, t.cursor.tick) },
+        .Select => if here is .Some(i) { timeline_select_only(mut t, i) },
+        .Draw => {
+            if here is .Some(i) {
+                timeline_select_only(mut t, i)
+            } else if !timeline_open(t).is_empty() {
+                let _ = timeline_add(mut t, t.cursor.track, timeline_floor(t, t.cursor.tick))
+            }
+        }
+    }
+}
+
+priv fn timeline_select_only(mut t: controls.Timeline, only: u64) {
+    for i in 0..t.clips.len() { t.clips[i].selected = i == only }
+}
+
+priv fn timeline_next_id(t: controls.Timeline) -> u32 {
+    let most: u32 = 0
+    for c in t.clips { most = std.num.max(most, c.id) }
+    most + 1
+}
+
+// A new clip on `track` from `start` on, selected alone. It ends where the timeline does at the latest.
+priv fn timeline_add(mut t: controls.Timeline, track: u32, start: u64) -> u32 {
+    let long = if t.new_length > 0 { t.new_length } else if t.bar > 0 { t.bar } else { timeline_step(t) }
+    for i in 0..t.clips.len() { t.clips[i].selected = false }
+    let id = timeline_next_id(t)
+    t.clips.push(controls.TimelineClip { id, track, start, length: std.num.min(long, t.length - start), selected: true })
+    id
+}
+
+// Splits the clip in place `i` at the line of the grid next to `tick`. Each half keeps the fade of its end.
+priv fn timeline_cut(mut t: controls.Timeline, i: u64, tick: u64) {
+    let at = timeline_round(t, tick.to_i64()).to_u64()
+    let (start, long) = (t.clips[i].start, t.clips[i].length)
+    if at <= start || at >= start + long { return }
+    let left = at - start
+    let c = t.clips[i].clone()
+    let right = controls.TimelineClip {
+        id: timeline_next_id(t),
+        start: at,
+        length: long - left,
+        offset: if c.content is .Empty { c.offset } else { c.offset + left.to_i64() },
+        fade_in: 0,
+        fade_out: std.num.min(c.fade_out, long - left),
+        ..c
+    }
+    t.clips[i].length = left
+    t.clips[i].fade_out = 0
+    t.clips[i].fade_in = std.num.min(t.clips[i].fade_in, left)
+    t.clips.push(right)
+}
+
+priv fn timeline_remove(mut t: controls.Timeline, gone: Vec<u64>) {
+    if gone.is_empty() { return }
+    // `gone` is in the order of the clips.
+    let left: Vec<controls.TimelineClip> = []
+    let next: u64 = 0
+    for i in 0..t.clips.len() {
+        if next < gone.len() && gone[next] == i {
+            next += 1
+            continue
+        }
+        left.push(t.clips[i].clone())
+    }
+    t.clips = left
+    t.drag = .None
+}
+
+// How long the sound of a clip is, for a clip that has one.
+priv fn timeline_sound_length(t: controls.Timeline, content: controls.TimelineContent) -> Option<u64> {
+    let .Sound { sound } = content else { return .None }
+    if sound < t.sounds.len() { .Some(t.sounds[sound].length) } else { .None }
+}
+
+priv fn timeline_origin(t: controls.Timeline, open: Vec<u64>, i: u64) -> controls.TimelineOrigin {
+    controls.TimelineOrigin {
+        id: t.clips[i].id,
+        start: t.clips[i].start,
+        length: t.clips[i].length,
+        offset: t.clips[i].offset,
+        fade_in: t.clips[i].fade_in,
+        fade_out: t.clips[i].fade_out,
+        row: timeline_row_of(t, open, t.clips[i].track),
+    }
+}
+
+// Puts the start of the clip in place `i` `by_start` and its end `by_end` ticks away from where they were
+// in `was`, no further than it can go. Fades give way where the clip gets too short for them.
+priv fn timeline_trim(mut t: controls.Timeline, i: u64, was: controls.TimelineOrigin, by_start: i64, by_end: i64) {
+    let content = t.clips[i].content
+    let sound = timeline_sound_length(t, content)
+    let (start, long) = (was.start.to_i64(), was.length.to_i64())
+    // No clip gets shorter than a step, or than it already is.
+    let least = std.num.min(long, timeline_step(t).to_i64())
+    let from = 0 - start
+    let from = if sound is .Some(_) { std.num.max(from, 0 - was.offset) } else { from }
+    let d = timeline_within(by_start, std.num.min(from, 0), long - least)
+    let (start, long, offset) = (start + d, long - d, if content is .Empty { was.offset } else { was.offset + d })
+    let most = t.length.to_i64() - start
+    let most = if sound is .Some(length) { std.num.min(most, length.to_i64() - offset) } else { most }
+    let long = timeline_within(long + by_end, least, std.num.max(most, long))
+    let long = long.to_u64()
+    let fade_in = std.num.min(was.fade_in, long)
+    t.clips[i].start = start.to_u64()
+    t.clips[i].length = long
+    t.clips[i].offset = offset
+    t.clips[i].fade_in = fade_in
+    t.clips[i].fade_out = std.num.min(was.fade_out, long - fade_in)
+}
+
+priv fn timeline_trim_keys(mut t: controls.Timeline, start: i64, end: i64) {
+    let picked = timeline_targets(t)
+    let under = timeline_under_cursor(t)
+    let open = timeline_open(t)
+    for i in picked {
+        let was = timeline_origin(t, open, i)
+        timeline_trim(mut t, i, was, timeline_ticks(t, start), timeline_ticks(t, end))
+    }
+    // The cursor stays in the clip it was on.
+    if under is .Some(i) && t.cursor.shown {
+        let (from, long) = (t.clips[i].start, t.clips[i].length)
+        if t.cursor.tick < from { t.cursor.tick = from }
+        if t.cursor.tick >= from + long { t.cursor.tick = std.num.max(timeline_floor(t, from + long - 1), from) }
+    }
+}
+
+priv fn timeline_fade_keys(mut t: controls.Timeline, fade_in: i64, fade_out: i64) {
+    for i in timeline_targets(t) {
+        let long = t.clips[i].length
+        let first = std.num.min(t.clips[i].fade_out, long)
+        t.clips[i].fade_in = timeline_shift(t.clips[i].fade_in, timeline_ticks(t, fade_in), long - first)
+        t.clips[i].fade_out = timeline_shift(first, timeline_ticks(t, fade_out), long - t.clips[i].fade_in)
+    }
+}
+
+// Moves the clips of `origins` together from where they were, by `rows` tracks and `ticks`, no further than
+// the tracks and the time go, and says by how many.
+priv fn timeline_move(mut t: controls.Timeline, origins: Vec<controls.TimelineOrigin>, rows: i64, ticks: i64) -> (i64, i64) {
+    if origins.is_empty() { return (0, 0) }
+    let open = timeline_open(t)
+    let (up, down) = (open.len().to_i64(), open.len().to_i64())
+    let (left, right) = (t.length.to_i64(), t.length.to_i64())
+    for o in origins {
+        left = std.num.min(left, o.start.to_i64())
+        right = std.num.min(right, timeline_less(t.length, o.start + o.length).to_i64())
+        if o.row is .Some(row) {
+            up = std.num.min(up, row.to_i64())
+            down = std.num.min(down, open.len().to_i64() - 1 - row.to_i64())
+        }
+    }
+    let dr = timeline_within(rows, 0 - up, std.num.max(down, 0 - up))
+    // A move that an edge cuts short is still one of whole steps.
+    let step = timeline_step(t).to_i64()
+    let dt = if ticks > right { right / step * step } else if ticks < 0 - left { 0 - left / step * step } else { ticks }
+    for o in origins {
+        let .Some(i) = timeline_clip_at(t, o.id) else { continue }
+        t.clips[i].start = (o.start.to_i64() + dt).to_u64()
+        if o.row is .Some(row) {
+            let to = row.to_i64() + dr
+            if to >= 0 && to.to_u64() < open.len() { t.clips[i].track = t.tracks[open[to.to_u64()]].id }
+        }
+    }
+    (dr, dt)
+}
+
+priv fn timeline_move_keys(mut t: controls.Timeline, tracks: i64, steps: i64, room: controls.TimelineRoom) {
+    if t.length == 0 { return }
+    let picked = timeline_targets(t)
+    if picked.is_empty() { return }
+    let open = timeline_open(t)
+    let origins: Vec<controls.TimelineOrigin> = []
+    for i in picked { origins.push(timeline_origin(t, open, i)) }
+    let (rows, ticks) = timeline_move(mut t, origins, tracks, timeline_ticks(t, steps))
+    timeline_show_cursor(mut t)
+    let row = timeline_shift(timeline_cursor_row(t, open), rows, timeline_less(open.len(), 1))
+    if !open.is_empty() { t.cursor.track = t.tracks[open[row]].id }
+    t.cursor.tick = timeline_shift(t.cursor.tick, ticks, timeline_last_cell(t))
+    timeline_follow(mut t, room)
+}
+
+// The mouse.
+
+priv fn timeline_pressed(mut t: controls.Timeline, at: controls.TimelineSpot, shift: bool) {
+    t.drag = .None
+    if t.length == 0 { return }
+    let tick = std.num.min(at.tick, t.length - 1)
+    t.cursor.shown = false
+    if at.track is .Some(track) {
+        t.cursor.track = track
+        t.cursor.tick = timeline_floor(t, tick)
+    }
+    let open = timeline_open(t)
+    if at.clip is .Some(id) && timeline_clip_at(t, id) is .Some(i) {
+        if t.tool is .Cut {
+            timeline_cut(mut t, i, tick)
+            return
+        }
+        let selected = t.clips[i].selected
+        if shift && selected {
+            t.clips[i].selected = false
+            return
+        }
+        let alone = !shift && selected
+        if !shift && !selected { timeline_select_only(mut t, i) }
+        t.clips[i].selected = true
+        let origins: Vec<controls.TimelineOrigin> = []
+        for j in timeline_targets(t) { origins.push(timeline_origin(t, open, j)) }
+        let long = t.clips[i].length
+        t.drag = .Some(match at.part {
+            .Body => {
+                let row = timeline_row_of(t, open, at.track ?? t.clips[i].track) ?? 0
+                .Move { clip: id, tick, row, rows: 0, moved: false, alone, origins }
+            }
+            .Start => .Trim { clip: id, tick, start: true, moved: false, alone, origins },
+            .End => .Trim { clip: id, tick, start: false, moved: false, alone, origins },
+            .FadeIn => .Fade { clip: id, tick, out: false, from: std.num.min(t.clips[i].fade_in, long) },
+            .FadeOut => .Fade { clip: id, tick, out: true, from: std.num.min(t.clips[i].fade_out, long) },
+        })
+        return
+    }
+    if t.tool is .Draw && at.track is .Some(track) && timeline_row_of(t, open, track) is .Some(_) {
+        let cell = timeline_floor(t, tick)
+        let clip = timeline_add(mut t, track, cell)
+        t.drag = .Some(.Draw { clip, cell, moved: false })
+        return
+    }
+    if !shift {
+        for i in 0..t.clips.len() { t.clips[i].selected = false }
+    }
+}
+
+priv fn timeline_dragged(mut t: controls.Timeline, at: controls.TimelineSpot) {
+    if t.length == 0 { return }
+    let step = timeline_step(t).to_i64()
+    // Where the mouse is, in the time there is.
+    let now = std.num.min(at.tick, t.length).to_i64()
+    match t.drag {
+        .None => {}
+        .Some(.Scrub) => {}
+        .Some(.Draw { clip, cell, moved }) => {
+            let .Some(i) = timeline_clip_at(t, clip) else { return }
+            let here = timeline_floor(t, std.num.min(at.tick, t.length - 1))
+            if !moved && here == cell { return }
+            let start = t.clips[i].start
+            if start >= t.length { return }
+            let end = std.num.min(here + timeline_step(t), t.length)
+            t.clips[i].length = if end > start + timeline_step(t) { end - start } else { std.num.min(timeline_step(t), t.length - start) }
+            t.drag = .Some(.Draw { clip, cell, moved: true })
+        }
+        .Some(.Move { clip, tick, row, rows, moved, alone, origins }) => {
+            let raw = now - tick.to_i64()
+            let steady = std.num.max(raw, 0 - raw) * 2 < step
+            let open = timeline_open(t)
+            // Over a group there is no track, so the clips stay where they last were.
+            let to_rows = if at.track is .Some(id) && timeline_row_of(t, open, id) is .Some(there) {
+                there.to_i64() - row.to_i64()
+            } else {
+                rows
+            }
+            if !moved && steady && to_rows == 0 { return }
+            let dt = if steady {
+                0
+            } else {
+                let start: i64 = 0
+                for o in origins { if o.id == clip { start = o.start.to_i64() } }
+                timeline_round(t, start + raw) - start
+            }
+            let _ = timeline_move(mut t, origins, to_rows, dt)
+            t.drag = .Some(.Move { clip, tick, row, rows: to_rows, moved: true, alone, origins: origins.clone() })
+        }
+        .Some(.Trim { clip, tick, start, moved, alone, origins }) => {
+            let raw = now - tick.to_i64()
+            let steady = std.num.max(raw, 0 - raw) * 2 < step
+            if !moved && steady { return }
+            let d = if steady {
+                0
+            } else {
+                let edge: i64 = 0
+                for o in origins { if o.id == clip { edge = (if start { o.start } else { o.start + o.length }).to_i64() } }
+                timeline_round(t, edge + raw) - edge
+            }
+            for o in origins {
+                let .Some(i) = timeline_clip_at(t, o.id) else { continue }
+                timeline_trim(mut t, i, o, if start { d } else { 0 }, if start { 0 } else { d })
+            }
+            t.drag = .Some(.Trim { clip, tick, start, moved: true, alone, origins: origins.clone() })
+        }
+        .Some(.Fade { clip, tick, out, from }) => {
+            let .Some(i) = timeline_clip_at(t, clip) else { return }
+            let long = t.clips[i].length
+            let other = if out { t.clips[i].fade_in } else { t.clips[i].fade_out }
+            let by = now - tick.to_i64()
+            let to = timeline_shift(from, if out { 0 - by } else { by }, timeline_less(long, other))
+            if out { t.clips[i].fade_out = to } else { t.clips[i].fade_in = to }
+        }
+    }
+}
+
+priv fn timeline_released(mut t: controls.Timeline) {
+    match t.drag {
+        .Some(.Move { clip, moved, alone, .. }) => if alone && !moved && timeline_clip_at(t, clip) is .Some(i) { timeline_select_only(mut t, i) },
+        .Some(.Trim { clip, moved, alone, .. }) => if alone && !moved && timeline_clip_at(t, clip) is .Some(i) { timeline_select_only(mut t, i) },
+        _ => {}
+    }
+    t.drag = .None
+}
+
+// What is shown.
+
+priv fn timeline_wheel(mut t: controls.Timeline, rows: f32, ticks: f32, room: controls.TimelineRoom) {
+    if !std.f32.is_finite(rows) || !std.f32.is_finite(ticks) { return }
+    let all = timeline_rows(t)
+    let most_rows = all.len().to_f32()
+    let most_ticks = t.length.to_f32()
+    let down = std.f32.clamp(t.wheel_rows + rows, 0.0 - most_rows, most_rows)
+    let along = std.f32.clamp(t.wheel_ticks + ticks, 0.0 - most_ticks, most_ticks)
+    // Only whole rows and ticks move; the rest waits for the next turn.
+    let (whole_rows, whole_ticks) = (down.to_i64(), along.to_i64())
+    t.wheel_rows = down - whole_rows.to_f32()
+    t.wheel_ticks = along - whole_ticks.to_f32()
+    let most_top = timeline_most_top(all, room)
+    t.top = timeline_shift(std.num.min(t.top, most_top), whole_rows, most_top)
+    let (from, span) = timeline_view(t)
+    t.view_from = timeline_shift(from, whole_ticks, timeline_less(t.length, span))
+}
+
+priv fn timeline_zoom(mut t: controls.Timeline, factor: f32, at: u64) {
+    if t.length == 0 || !std.f32.is_finite(factor) || factor <= 0.0 { return }
+    let (from, span) = timeline_view(t)
+    // No closer than four steps of the grid.
+    let least = std.num.min(timeline_step(t) * 4, t.length)
+    let wanted = std.f64.round(std.f64.min(span.to_f64() * factor.to_f64(), t.length.to_f64())).to_u64()
+    let to = std.num.max(wanted, least)
+    let here = std.num.max(std.num.min(at, from + span), from)
+    let before = std.f64.round((here - from).to_f64() / span.to_f64() * to.to_f64()).to_u64()
+    t.view_from = std.num.min(timeline_less(here, before), t.length - to)
+    t.view_length = if to == t.length { 0 } else { to }
+}

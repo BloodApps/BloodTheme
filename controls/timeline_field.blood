@@ -1,0 +1,614 @@
+/// The tracks of `controls.timeline`: the clips as they are drawn, and what the mouse and the keys on
+/// them say.
+namespace controls
+
+// How far from an end of a clip the mouse trims it, and from its dot and its top the mouse sets a fade.
+priv const TIMELINE_GRIP: f32 = 6.0
+priv const TIMELINE_DOT_REACH: f32 = 8.0
+priv const TIMELINE_DOT_ZONE: f32 = 12.0
+// Clips narrower than this have no dots, and narrower than the next no title or picture.
+priv const TIMELINE_DOTS_FROM: f32 = 24.0
+priv const TIMELINE_TITLE_FROM: f32 = 30.0
+// How far clips reach past the field, so that one that goes on is not rounded off at its edge.
+priv const TIMELINE_OVER: f32 = 10.0
+// A bar of a waveform, and from one to the next.
+priv const TIMELINE_SOUND_BAR: f32 = 3.0
+priv const TIMELINE_SOUND_PITCH: f32 = 5.0
+// A wheel notch is about 24 points and moves two rows.
+priv const TIMELINE_NOTCH_ROW: f32 = 12.0
+// The most fades one canvas draws: it takes 128 triangles.
+priv const TIMELINE_MAX_FADES: u64 = 120
+
+/// The colours of one track, as `0xRRGGBB`.
+@derive(Copy)
+struct TimelineInk {
+    /// The ground of a clip, its edge, its title and what is pictured in it.
+    fill: u32
+    edge: u32
+    title: u32
+    mark: u32
+    /// The bar of the colour at the left, and the icon of a track.
+    bar: u32
+    /// The ground of the name of a group, that name, and the ground of its row.
+    head: u32
+    name: u32
+    ground: u32
+}
+
+// `colour` moved towards `toward` until it stands `want` to 1 out from `ground`.
+fn timeline_seen(colour: u32, ground: u32, toward: u32, want: f32) -> u32 {
+    let out = colour
+    for i in 1..=10u64 {
+        if contrast(out, ground) >= want { break }
+        out = wave_blend(colour, toward, i.to_f32() / 10.0)
+    }
+    out
+}
+
+fn timeline_ink(p: theme.Palette, colour: Option<u32>, faint: bool) -> controls.TimelineInk {
+    let base = colour ?? p.accent_text
+    // The tint is taken back where the title would be hard to read on it.
+    let part: f32 = if faint { 0.1 } else { 0.24 }
+    let fill = wave_blend(p.panel, base, part)
+    while contrast(p.text, fill) < 4.5 && part > 0.02 {
+        part -= 0.02
+        fill = wave_blend(p.panel, base, part)
+    }
+    let mark = timeline_seen(base, fill, p.text, 3.0)
+    let head = wave_blend(p.panel, base, 0.14)
+    controls.TimelineInk {
+        fill
+        edge: wave_blend(fill, base, if faint { 0.25 } else { 0.6 })
+        title: if faint { timeline_seen(p.quiet, fill, p.text, 4.5) } else { p.text }
+        mark: if faint { wave_blend(fill, mark, 0.55) } else { mark }
+        bar: timeline_seen(base, p.panel, p.text, 3.0)
+        head
+        name: timeline_seen(base, head, p.text, 4.5)
+        ground: wave_blend(p.bg, base, 0.09)
+    }
+}
+
+/// The colour of the playhead: the accent, or its darker or lighter form where that is too pale.
+fn timeline_needle(p: theme.Palette) -> u32 { if contrast(p.accent, p.bg) >= 3.0 { p.accent } else { p.accent_text } }
+
+// The colour of the lines between rows and bars. Where `line` is the accent, as in X-ray, it would shout.
+fn timeline_grid(p: theme.Palette) -> u32 { if p.line == p.accent { wave_blend(p.bg, p.quiet, 0.35) } else { p.line } }
+
+/// Whether the track in place `index` is drawn fainter: it is muted, or another one is solo and it is not.
+fn timeline_faint(t: controls.Timeline, index: u64) -> bool {
+    if t.tracks[index].muted { return true }
+    if t.tracks[index].solo { return false }
+    for track in t.tracks { if track.solo { return true } }
+    false
+}
+
+/// A clip as it is drawn.
+@derive(Copy)
+struct TimelineBox {
+    /// Its place in `clips`, and that of its row among those in sight.
+    clip: u64
+    line: u64
+    /// What is painted, which ends just outside the field where the clip goes on.
+    at: ui.Rect
+    /// Where its start and its end are, also outside the field.
+    from: f32
+    to: f32
+}
+
+/// The clips in sight, the selected ones last so that they lie on top. Of the clips too narrow to see
+/// apart, one is drawn per point and row, however many there are.
+fn timeline_boxes(t: controls.Timeline, p: controls.TimelinePlaces, lines: Vec<controls.TimelineLine>) -> Vec<controls.TimelineBox> {
+    let rows: Map<u32, u64> = Map.new<u32, u64>()
+    for i in 0..lines.len() {
+        if lines[i].row.kind is .Track { rows.insert(t.tracks[lines[i].row.index].id, i) }
+    }
+    let columns = std.f32.ceil(std.f32.max(p.field, 1.0) + TIMELINE_OVER * 2.0).to_u64() + 1
+    let out: Vec<controls.TimelineBox> = []
+    for picked in [false, true] {
+        let taken: Vec<bool> = []
+        for _i in 0..lines.len() * columns { taken.push(false) }
+        for i in 0..t.clips.len() {
+            if t.clips[i].selected != picked { continue }
+            let .Some(line) = rows.lookup(t.clips[i].track) else { continue }
+            let from = timeline_x(p, t.clips[i].start)
+            let to = timeline_x(p, t.clips[i].start + t.clips[i].length)
+            if to <= 0.0 || from >= p.field { continue }
+            let left = std.f32.max(from + 0.5, 0.0 - TIMELINE_OVER)
+            let wide = std.f32.max(std.f32.min(to - 0.5, p.field + TIMELINE_OVER) - left, 2.0)
+            if wide <= 2.0 {
+                let slot = line * columns + std.num.min(std.f32.max(left + TIMELINE_OVER, 0.0).to_u64(), columns - 1)
+                if taken[slot] { continue }
+                taken[slot] = true
+            }
+            let at = ui.Rect.new(left, lines[line].y + 3.0, wide, lines[line].h - 7.0)
+            out.push(controls.TimelineBox { clip: i, line, at, from, to })
+        }
+    }
+    out
+}
+
+/// The filled parts that picture what is in a clip: dashes for notes, bars for a sound. Nothing is outside
+/// the clip, and there is at most one part per point for each of a few heights.
+fn timeline_picture(t: controls.Timeline, p: controls.TimelinePlaces, b: controls.TimelineBox) -> Vec<ui.Rect> {
+    let out: Vec<ui.Rect> = []
+    let left = std.f32.max(b.at.x + 4.0, 0.0)
+    let right = std.f32.min(b.at.right() - 4.0, p.field)
+    // The title is above.
+    let top = b.at.y + std.f32.floor(b.at.h * 0.46)
+    let bottom = b.at.bottom() - 3.0
+    if right - left < 4.0 || bottom - top < 6.0 { return out }
+    let start = t.clips[b.clip].start
+    let end = start + t.clips[b.clip].length
+    // The time at which the content of the clip begins.
+    let origin = start.to_f64() - t.clips[b.clip].offset.to_f64()
+    match t.clips[b.clip].content {
+        .Empty => {}
+        .Notes { pattern } => {
+            if pattern >= t.patterns.len() { return out }
+            let columns = std.f32.ceil(right - left).to_u64() + 1
+            let taken: Vec<bool> = []
+            for _i in 0..columns * 8 { taken.push(false) }
+            for dash in t.patterns[pattern].dashes {
+                let from = origin + dash.at.to_f64()
+                let to = from + dash.length.to_f64()
+                if to <= start.to_f64() || from >= end.to_f64() { continue }
+                let x = std.f32.max(timeline_x_at(p, from), left)
+                let far = std.f32.min(timeline_x_at(p, to) - 2.0, right)
+                if x > right - 2.0 || timeline_x_at(p, to) <= left { continue }
+                let height = ui.clamp01(dash.height)
+                let slot = std.num.min((x - left).to_u64(), columns - 1) * 8 + (height * 7.0).to_u64()
+                if taken[slot] { continue }
+                taken[slot] = true
+                out.push(ui.Rect.new(x, bottom - 3.0 - height * (bottom - top - 3.0), std.f32.max(far - x, 2.0), 3.0))
+            }
+        }
+        .Sound { sound } => {
+            if sound >= t.sounds.len() || t.sounds[sound].length == 0 { return out }
+            let length = t.sounds[sound].length.to_f64()
+            let values = t.sounds[sound].peaks.len()
+            if values == 0 { return out }
+            // Bar `k` covers the same time of the sound wherever the clip and the view are.
+            let each = (TIMELINE_SOUND_PITCH / p.wide).to_f64() * p.span.to_f64()
+            let first = p.from.to_f64() + ((left - controls.TIMELINE_EDGE) / p.wide).to_f64() * p.span.to_f64() - origin
+            let k = if first > 0.0 { std.f64.ceil(first / each - 0.000001).to_u64() } else { 0 }
+            let per_tick = values.to_f64() / length
+            let middle = (top + bottom) / 2.0
+            loop {
+                let at = k.to_f64() * each
+                let x = timeline_x_at(p, origin + at)
+                if x > right - TIMELINE_SOUND_BAR || at >= length { break }
+                if x >= left {
+                    let a = std.num.min(std.f64.floor(at * per_tick + 0.000001).to_u64(), values - 1)
+                    let z = std.f64.ceil((at + each) * per_tick - 0.000001).to_u64()
+                    let high = std.f32.max(t.sounds[sound].peaks.max(a, std.num.max(z, a + 1)) * (bottom - top), 2.0)
+                    out.push(ui.Rect.new(x, middle - high / 2.0, TIMELINE_SOUND_BAR, high))
+                }
+                k += 1
+            }
+        }
+    }
+    out
+}
+
+// Where the dot of a fade stands: where the fade ends, and inside the clip.
+priv fn timeline_dot(t: controls.Timeline, p: controls.TimelinePlaces, b: controls.TimelineBox, out: bool) -> f32 {
+    let start = t.clips[b.clip].start
+    let long = t.clips[b.clip].length
+    let x = if out {
+        timeline_x(p, start + long - std.num.min(t.clips[b.clip].fade_out, long))
+    } else {
+        timeline_x(p, start + std.num.min(t.clips[b.clip].fade_in, long))
+    }
+    std.f32.max(std.f32.min(x, b.to - TIMELINE_GRIP), b.from + TIMELINE_GRIP)
+}
+
+// What of the clip at `b` is `x`, `y`.
+priv fn timeline_part(t: controls.Timeline, p: controls.TimelinePlaces, b: controls.TimelineBox, x: f32, y: f32) -> controls.TimelinePart {
+    // The cut tool cuts wherever it is pressed.
+    if t.tool is .Cut { return .Body }
+    let wide = b.to - b.from
+    if wide >= TIMELINE_DOTS_FROM && y - b.at.y <= TIMELINE_DOT_ZONE {
+        let first = std.f32.abs(x - timeline_dot(t, p, b, false))
+        let second = std.f32.abs(x - timeline_dot(t, p, b, true))
+        if first <= TIMELINE_DOT_REACH && first <= second { return .FadeIn }
+        if second <= TIMELINE_DOT_REACH { return .FadeOut }
+    }
+    // The ends take the mouse, but leave at least half of a narrow clip to move it.
+    let grip = std.f32.min(TIMELINE_GRIP, wide / 4.0)
+    if wide < 12.0 { return .Body }
+    if x - b.from <= grip { return .Start }
+    if b.to - x <= grip { return .End }
+    .Body
+}
+
+/// What is at `x`, `y` of the field.
+fn timeline_hit(
+    t: controls.Timeline,
+    p: controls.TimelinePlaces,
+    lines: Vec<controls.TimelineLine>,
+    x: f32,
+    y: f32,
+) -> controls.TimelineSpot {
+    let spot = controls.TimelineSpot { tick: timeline_tick(p, x) }
+    for i in 0..lines.len() {
+        if y < lines[i].y || y >= lines[i].y + lines[i].h { continue }
+        if lines[i].row.kind is .Group { return spot }
+        spot.track = .Some(t.tracks[lines[i].row.index].id)
+        if !(lines[i].row.kind is .Track) { return spot }
+        for b in timeline_boxes(t, p, lines) {
+            if b.line != i || y < b.at.y || y >= b.at.bottom() { continue }
+            // At least a few points of a very narrow one can be hit.
+            if x < b.at.x - 1.0 || x > std.f32.max(b.at.right(), b.at.x + 4.0) { continue }
+            // The last one drawn lies on top.
+            spot.clip = .Some(t.clips[b.clip].id)
+            spot.part = timeline_part(t, p, b, x, y)
+        }
+    }
+    spot
+}
+
+// What the wheel says: rows, time, or with Ctrl or Cmd the zoom. `None` where there is nowhere to go, so
+// that the page around the timeline scrolls.
+fn timeline_wheel_said(
+    t: controls.Timeline,
+    p: controls.TimelinePlaces,
+    room: controls.TimelineRoom,
+    e: ui.InputEvent,
+) -> Option<controls.TimelineAction> {
+    let .Wheel { dx, dy, precise } = e.kind else { return .None }
+    if e.mods.ctrl || e.mods.cmd {
+        let turn = if dy != 0.0 { dy } else { dx }
+        if turn == 0.0 { return .None }
+        let by = 1.0 + std.f32.min(std.f32.abs(turn), 48.0) / 96.0
+        return .Some(.Zoom { factor: if turn > 0.0 { by } else { 1.0 / by }, at: timeline_tick(p, e.x) })
+    }
+    let (across, down) = if e.mods.shift { (dx + dy, 0.0f32) } else { (dx, dy) }
+    let rows = timeline_rows(t)
+    let most = timeline_most_top(rows, room)
+    let along = (across > 0.0 && p.from + p.span < p.length) || (across < 0.0 && p.from > 0)
+    let up = (down > 0.0 && t.top < most) || (down < 0.0 && t.top > 0 && most > 0)
+    if !up && !along { return .None }
+    let turned = if !up { 0.0 } else { down / (if precise { room.track } else { TIMELINE_NOTCH_ROW }) }
+    let ticks = if along { across / p.wide * p.span.to_f32() } else { 0.0 }
+    .Some(.Wheel { rows: turned, ticks, room })
+}
+
+// What the mouse on the tracks says. `None` leaves the event to the page around the timeline.
+fn timeline_mouse(
+    t: controls.Timeline,
+    p: controls.TimelinePlaces,
+    lines: Vec<controls.TimelineLine>,
+    room: controls.TimelineRoom,
+    held: bool,
+    e: ui.InputEvent,
+) -> Option<controls.TimelineAction> {
+    match e.kind {
+        .Down { button, clicks } => {
+            if !(button is .Left) { return .None }
+            let at = timeline_hit(t, p, lines, e.x, e.y)
+            if clicks == 2 && !e.mods.shift && !(t.tool is .Cut) && at.clip is .Some(clip) { return .Some(.Open { clip }) }
+            .Some(.Press { at, shift: e.mods.shift })
+        }
+        .Move => if held { .Some(.Drag { at: timeline_hit(t, p, lines, e.x, e.y) }) } else { .None },
+        .Up { .. } => .Some(.Release),
+        .Cancel => .Some(.Release),
+        .Wheel { .. } => timeline_wheel_said(t, p, room, e),
+        _ => .None,
+    }
+}
+
+// A length as steps of the grid, at least one.
+priv fn timeline_steps(t: controls.Timeline, ticks: u64) -> u64 {
+    std.num.max((ticks + timeline_step(t) / 2) / timeline_step(t), 1)
+}
+
+// What a screen reader hears about the place of the cursor.
+priv fn timeline_said(t: controls.Timeline, words: controls.TimelineWords, open: Vec<u64>) -> str {
+    let count: u64 = 0
+    for c in t.clips { if c.selected { count += 1 } }
+    if open.is_empty() { return words.empty.clone() }
+    let tick = std.num.min(t.cursor.tick, t.length - 1)
+    let said = "${t.tracks[open[timeline_cursor_row(t, open)]].name}, ${timeline_time(t, tick)}"
+    let here = false
+    if timeline_under_cursor(t) is .Some(i) {
+        if !t.clips[i].name.is_empty() { said = "$said, ${t.clips[i].name}" }
+        let (start, long) = (t.clips[i].start, t.clips[i].length)
+        said = "$said, ${timeline_time(t, start)} ${words.to} ${timeline_time(t, start + long)}"
+        if t.clips[i].fade_in > 0 { said = "$said, ${words.fade_in} ${timeline_steps(t, t.clips[i].fade_in)}" }
+        if t.clips[i].fade_out > 0 { said = "$said, ${words.fade_out} ${timeline_steps(t, t.clips[i].fade_out)}" }
+        here = t.clips[i].selected
+    } else {
+        said = "$said, ${words.empty}"
+    }
+    if here { said = "$said, ${words.selected}" }
+    // How many are selected elsewhere, or with this one.
+    if count > (if here { 1 } else { 0 }) { said = "$said, $count ${words.selected}" }
+    said
+}
+
+// The clips, their grounds and their pictures.
+priv fn timeline_ground<Msg>(
+    mut v: ui.View<Msg>,
+    t: controls.Timeline,
+    look: controls.Look,
+    places: controls.TimelinePlaces,
+    lines: Vec<controls.TimelineLine>,
+    boxes: Vec<controls.TimelineBox>,
+) {
+    let wide = places.field
+    let radius = std.f32.min(look.d.corners.small.to_f32(), 8.0)
+    let grid = timeline_grid(look.p)
+    let colours: Vec<controls.TimelineInk> = []
+    for line in lines {
+        let group = line.row.kind is .Group
+        let colour = if group { t.groups[line.row.index].colour } else { timeline_colour(t, line.row.index) }
+        let faint = line.row.kind is .Track && timeline_faint(t, line.row.index)
+        let shades = timeline_ink(look.p, colour, faint)
+        if group { timeline_fill(mut v, 0.0, line.y, wide, line.h, shades.ground, 0.0) }
+        timeline_fill(mut v, 0.0, line.y + line.h - 1.0, wide, 1.0, grid, 0.0)
+        colours.push(shades)
+    }
+    for b in boxes {
+        let shades = colours[b.line]
+        let _ = v.paint_rect(ui.PaintRect {
+            at: b.at,
+            fill: ink(shades.fill),
+            radius: std.f32.min(radius, b.at.w / 2.0),
+            border_w: 1.0,
+            border_color: ink(shades.edge),
+        })
+        for part in timeline_picture(t, places, b) { timeline_fill(mut v, part.x, part.y, part.w, part.h, shades.mark, 1.0) }
+    }
+}
+
+// One fade in a row: from its end of the clip to where it is over.
+@derive(Copy)
+priv struct TimelineRamp {
+    end: f32
+    full: f32
+    top: f32
+    bottom: f32
+    colour: u32
+}
+
+// The fades: what is above the line from nothing to all is dimmed. One canvas per row that has any.
+priv fn timeline_fades<Msg>(
+    mut v: ui.View<Msg>,
+    t: controls.Timeline,
+    look: controls.Look,
+    places: controls.TimelinePlaces,
+    lines: Vec<controls.TimelineLine>,
+    boxes: Vec<controls.TimelineBox>,
+) {
+    let wide = places.field
+    for row in 0..lines.len() {
+        if !(lines[row].row.kind is .Track) { continue }
+        let shades = timeline_ink(look.p, timeline_colour(t, lines[row].row.index), timeline_faint(t, lines[row].row.index))
+        let ramps: Vec<TimelineRamp> = []
+        for b in boxes {
+            if b.line != row || ramps.len() >= TIMELINE_MAX_FADES { continue }
+            let long = t.clips[b.clip].length
+            let (top, bottom) = (b.at.y - lines[row].y, b.at.bottom() - lines[row].y)
+            let first = std.num.min(t.clips[b.clip].fade_in, long)
+            let second = std.num.min(t.clips[b.clip].fade_out, long - first)
+            let sides: [(f32, f32, u64); 2] = [
+                (b.from, timeline_x(places, t.clips[b.clip].start + first), first),
+                (b.to, timeline_x(places, t.clips[b.clip].start + long - second), second),
+            ]
+            for (end, full, fades) in sides {
+                // Too short to see, or out of sight.
+                if fades == 0 || std.f32.abs(full - end) < 3.0 { continue }
+                if std.f32.max(end, full) <= 0.0 || std.f32.min(end, full) >= wide { continue }
+                ramps.push(TimelineRamp { end, full, top, bottom, colour: shades.mark })
+            }
+        }
+        if ramps.is_empty() { continue }
+        let shade = ui.Color.from_rgb(look.p.bg, 0.55)
+        v.col_at("fade", row, timeline_put(0.0, lines[row].y)) { mut v =>
+            v.canvas("fade", ui.Size { w: wide, h: lines[row].h }) { mut c, _time =>
+                for r in ramps {
+                    c.tri_solid(pt(r.end, r.top + 1.0), pt(r.full, r.top + 1.0), pt(r.end, r.bottom - 1.0), shade, 0u32)
+                    c.line(pt(r.end, r.bottom - 1.0), pt(r.full, r.top + 1.0), ui.canvas.StrokeStyle { width: 1.5, ink: ink(r.colour), caps: ui.CAP_ROUND })
+                }
+            }
+            v.decorative()
+        }
+    }
+}
+
+// Where the title of the clip at `b` starts: at its left end, or left of the field in sight of it, and
+// after the dot of a fade in that stands where the title would begin.
+fn timeline_title_x(t: controls.Timeline, p: controls.TimelinePlaces, b: controls.TimelineBox) -> f32 {
+    let x = std.f32.max(b.from, 0.0) + 12.0
+    if t.tool is .Cut || t.clips[b.clip].fade_in == 0 || b.to - b.from < TIMELINE_DOTS_FROM { return x }
+    let dot = timeline_dot(t, p, b, false)
+    if dot - b.from < (b.to - b.from) / 2.0 { std.f32.max(x, dot + 8.0) } else { x }
+}
+
+// The titles of the clips, which lie over their fades.
+priv fn timeline_titles<Msg>(
+    mut v: ui.View<Msg>,
+    t: controls.Timeline,
+    look: controls.Look,
+    places: controls.TimelinePlaces,
+    lines: Vec<controls.TimelineLine>,
+    boxes: Vec<controls.TimelineBox>,
+) {
+    let face = font(look.strong, look.d.text_size.small, 1.2)
+    for b in boxes {
+        if b.at.w < TIMELINE_TITLE_FROM || t.clips[b.clip].name.is_empty() { continue }
+        let x = timeline_title_x(t, places, b)
+        let room = std.f32.min(b.at.right(), places.field) - x - 6.0
+        if room < 12.0 { continue }
+        let name = t.clips[b.clip].name.replace("\n", " ")
+        let shown = if v.measure_text(name, face) <= room { name.clone() } else { cut(mut v, name, face, room) }
+        let faint = lines[b.line].row.kind is .Track && timeline_faint(t, lines[b.line].row.index)
+        let shades = timeline_ink(look.p, timeline_colour(t, lines[b.line].row.index), faint)
+        let _ = v.paint_text(shown, ui.PaintText { at: ui.Rect.new(x, b.at.y + 1.0, room + 1.0, face.line_height), color: ink(shades.title), font: face })
+    }
+}
+
+// The frames of the selected clips, the dots of the fades, and the frame around what the keyboard is on.
+// All lie over the fades.
+priv fn timeline_dots<Msg>(
+    mut v: ui.View<Msg>,
+    t: controls.Timeline,
+    look: controls.Look,
+    places: controls.TimelinePlaces,
+    lines: Vec<controls.TimelineLine>,
+    boxes: Vec<controls.TimelineBox>,
+) {
+    let radius = std.f32.min(look.d.corners.small.to_f32(), 8.0)
+    for b in boxes {
+        if !t.clips[b.clip].selected { continue }
+        let _ = v.paint_rect(ui.PaintRect {
+            at: b.at,
+            fill: ui.Color.clear(),
+            radius: std.f32.min(radius, b.at.w / 2.0),
+            border_w: 2.0,
+            border_color: ink(look.p.text),
+        })
+    }
+    if !(t.tool is .Cut) {
+        for b in boxes {
+            if b.to - b.from < TIMELINE_DOTS_FROM { continue }
+            for out in [false, true] {
+                let x = timeline_dot(t, places, b, out)
+                if x < 0.0 || x > places.field { continue }
+                let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x - 3.5, b.at.y + 2.0, 7.0, 7.0), fill: ink(look.p.text), radius: 3.5 })
+            }
+        }
+    }
+    if !t.cursor.shown { return }
+    let open = timeline_open(t)
+    if open.is_empty() { return }
+    let index = open[timeline_cursor_row(t, open)]
+    let (from, long) = if timeline_under_cursor(t) is .Some(i) {
+        (t.clips[i].start, t.clips[i].length)
+    } else {
+        (std.num.min(t.cursor.tick, t.length - 1), timeline_step(t))
+    }
+    for line in lines {
+        if !(line.row.kind is .Track) || line.row.index != index { continue }
+        let left = std.f32.max(timeline_x(places, from), 0.0)
+        let right = std.f32.min(timeline_x(places, from + long), places.field)
+        if right <= 0.0 || left >= places.field { continue }
+        let _ = v.paint_rect(ui.PaintRect {
+            at: ui.Rect.new(std.f32.max(left - 2.0, 0.0), line.y + 1.0, std.f32.max(right - left + 4.0, 6.0), line.h - 3.0),
+            fill: ui.Color.clear(),
+            radius: std.f32.min(look.d.corners.small.to_f32() + 2.0, 10.0),
+            border_w: 2.0,
+            border_color: ink(look.p.text),
+        })
+    }
+}
+
+fn timeline_field<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    t: controls.Timeline,
+    words: controls.TimelineWords,
+    look: controls.Look,
+    places: controls.TimelinePlaces,
+    lines: Vec<controls.TimelineLine>,
+    high: f32,
+) {
+    let wide = places.field
+    let boxes = timeline_boxes(t, places, lines)
+    let ground = v.style(ui.Style { bg: .Some(ink(look.p.bg)), clip_children: true })
+    let clip = v.style(ui.Style { clip_children: true })
+    let size = ui.Box { w: .Fixed(wide), h: .Fixed(high), style: clip }
+    v.stack("field", ui.Box { w: .Fixed(wide), h: .Fixed(high), style: ground }) { mut v =>
+        v.col("clips", size) { mut v => timeline_ground(mut v, t, look, places, lines, boxes) }
+        v.stack("fades", size) { mut v => timeline_fades(mut v, t, look, places, lines, boxes) }
+        v.col("titles", size) { mut v => timeline_titles(mut v, t, look, places, lines, boxes) }
+        v.col("dots", size) { mut v => timeline_dots(mut v, t, look, places, lines, boxes) }
+    }
+}
+
+// The part of the rows that takes the mouse, the wheel and the keyboard. It lies under the names as well
+// as under the time, which starts `before` points in. So the wheel works over both, and no part that only
+// hears the wheel has to stop the Tab key. The names lie over it and keep their own presses.
+fn timeline_reach<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    t: controls.Timeline,
+    words: controls.TimelineWords,
+    look: controls.Look,
+    places: controls.TimelinePlaces,
+    lines: Vec<controls.TimelineLine>,
+    room: controls.TimelineRoom,
+    before: f32,
+    wide: f32,
+    high: f32,
+    send: |controls.TimelineAction| -> Msg,
+) {
+    // The rows show the keyboard with a ring round the time, not with an edge of their own: see `timeline_ring`.
+    let clear = ui.Color.clear()
+    let reach = v.style(ui.Style { bg: .Some(clear), hover_bg: .Some(clear), pressed_bg: .Some(clear), pad: ui.Insets.zero() })
+    // No `on_click`: it would take Space, which belongs to the app.
+    v.rect("reach", ui.Box { w: .Fixed(wide), h: .Fixed(high), style: reach })
+    v.describe_label(words.timeline)
+    v.describe(0u8, timeline_said(t, words, timeline_open(t)))
+    let held = t.drag is .Some(_)
+    v.on_input(|move e: ui.InputEvent| -> ui.Reply<Msg> {
+        let at = e
+        at.x -= before
+        // A press beside the names says nothing; a pull that ends there goes on.
+        if at.kind is .Down { .. } && at.x < 0.0 { return .Pass }
+        if timeline_mouse(t, places, lines, room, held, at) is .Some(action) { .Send(send(action)) } else { .Pass }
+    })
+    timeline_keys(mut v, t, room, lines, send)
+}
+
+priv fn timeline_keys<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    t: controls.Timeline,
+    room: controls.TimelineRoom,
+    lines: Vec<controls.TimelineLine>,
+    send: |controls.TimelineAction| -> Msg,
+) {
+    let page = std.num.max(lines.len(), 1).to_i64()
+    let far = t.length.to_i64()
+    let moves: [(ui.KeyIn, i64, i64); 8] = [
+        (.Left, 0, -1), (.Right, 0, 1), (.Up, -1, 0), (.Down, 1, 0),
+        (.Home, 0, 0 - far), (.End, 0, far), (.PageUp, 0 - page, 0), (.PageDown, page, 0),
+    ]
+    for (key, tracks, steps) in moves {
+        v.on_key(key, ui.Mods {}, send(.Cursor { tracks, steps, room }))
+    }
+    v.on_key(.Enter, ui.Mods {}, send(.Enter))
+    v.on_key(.Enter, ui.Mods { shift: true }, send(.Toggle))
+    if timeline_under_cursor(t) is .Some(i) {
+        let clip = t.clips[i].id
+        v.on_key(.Enter, ui.Mods { ctrl: true }, send(.Open { clip }))
+        v.on_key(.Enter, ui.Mods { cmd: true }, send(.Open { clip }))
+    }
+    v.on_key(.Delete, ui.Mods {}, send(.Remove))
+    v.on_key(.Backspace, ui.Mods {}, send(.Remove))
+    // 'a'
+    v.on_key(.Char { ch: 97 }, ui.Mods { ctrl: true }, send(.SelectAll))
+    v.on_key(.Char { ch: 97 }, ui.Mods { cmd: true }, send(.SelectAll))
+    // Without a selection, Escape stays with the app, for example to close a dialog.
+    let any = false
+    for c in t.clips { if c.selected { any = true } }
+    if any { v.on_key(.Escape, ui.Mods {}, send(.Deselect)) }
+    let nudges: [(ui.KeyIn, i64, i64); 4] = [(.Left, 0, -1), (.Right, 0, 1), (.Up, -1, 0), (.Down, 1, 0)]
+    for (key, tracks, steps) in nudges {
+        v.on_key(key, ui.Mods { opt: true }, send(.Move { tracks, steps, room }))
+    }
+    let sides: [(ui.KeyIn, i64); 2] = [(.Left, -1), (.Right, 1)]
+    for (key, by) in sides {
+        v.on_key(key, ui.Mods { shift: true }, send(.Trim { start: 0, end: by }))
+        v.on_key(key, ui.Mods { opt: true, shift: true }, send(.Trim { start: by, end: 0 }))
+        // The dot goes the way of the arrow, so at the end Left makes the fade longer.
+        v.on_key(key, ui.Mods { ctrl: true }, send(.Fade { fade_in: by, fade_out: 0 }))
+        v.on_key(key, ui.Mods { cmd: true }, send(.Fade { fade_in: by, fade_out: 0 }))
+        v.on_key(key, ui.Mods { ctrl: true, shift: true }, send(.Fade { fade_in: 0, fade_out: 0 - by }))
+        v.on_key(key, ui.Mods { cmd: true, shift: true }, send(.Fade { fade_in: 0, fade_out: 0 - by }))
+    }
+    let at = t.cursor.tick
+    // '+', also without Shift as '=', and '-'.
+    let zooms: [(u32, bool, f32); 4] = [(43, false, 0.5), (43, true, 0.5), (61, false, 0.5), (45, false, 2.0)]
+    for (ch, shift, factor) in zooms {
+        v.on_key(.Char { ch }, ui.Mods { shift }, send(.Zoom { factor, at }))
+    }
+}
