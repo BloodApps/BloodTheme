@@ -1,0 +1,693 @@
+/// A timeline: tracks in coloured groups that fold, with clips on them along a ruler with named sections.
+///
+/// The app keeps a `controls.Timeline` with the tracks and clips and what is shown of them. The control
+/// draws it and says what the user wants, and the app hands that to `Timeline.apply`, which does it: clips
+/// snap to the grid and can be placed, moved, trimmed, faded and cut, several together.
+///
+/// ```blood
+/// controls.timeline(mut v, "arrange", s.timeline, controls.TimelineWords {}, look, width, 480.0) { action =>
+///     .Arrange { action }
+/// }
+/// // and where the message arrives:
+/// s.timeline.apply(action)
+/// ```
+///
+/// Only the rows and clips in sight are drawn, clips as plain filled parts and those too narrow to tell
+/// apart only once, so a large project stays quick.
+namespace controls
+
+/// The words of the timeline, for an app in another language.
+pub struct TimelineWords {
+    /// The name of the tracks for a screen reader.
+    pub timeline: str = "Timeline"
+    /// The name of the ruler, which moves the playhead.
+    pub playhead: str = "Playhead"
+    /// Said of a place on a track without a clip.
+    pub empty: str = "empty"
+    /// Said of a selected clip, and after the number of them.
+    pub selected: str = "selected"
+    /// Said between the start and the end of a clip.
+    pub to: str = "to"
+    /// Each comes before the length of a fade, in steps of the grid.
+    pub fade_in: str = "fade in"
+    pub fade_out: str = "fade out"
+    /// Said after the name of a track for its two switches.
+    pub mute: str = "Mute"
+    pub solo: str = "Solo"
+    /// What the two switches show.
+    pub mute_mark: str = "M"
+    pub solo_mark: str = "S"
+    /// Said after the name of a track for the button that folds its lanes.
+    pub lanes: str = "Lanes"
+    /// Said of a group or of lanes that are folded away, and of ones that are not.
+    pub folded: str = "folded"
+    pub unfolded: str = "unfolded"
+    /// Said after the name of a track for its level meter.
+    pub level: str = "Level"
+    /// Said of a level meter that clipped.
+    pub clipping: str = "Clipping"
+    /// Shown when there are no tracks or no time.
+    pub none: str = "No tracks."
+    /// The words of the curves in the lanes.
+    pub curve: controls.CurveWords = controls.CurveWords {}
+}
+
+/// The narrowest width the timeline is drawn at, in points.
+pub const TIMELINE_MIN_WIDTH: f32 = 320.0
+/// The lowest height the timeline is drawn at, in points.
+pub const TIMELINE_MIN_HEIGHT: f32 = 240.0
+/// The room left and right of the time shown, right of the names: an end of the view can be taken hold of.
+/// It is the room the curves of the lanes keep free.
+pub const TIMELINE_EDGE: f32 = 12.0
+
+// The column of the names: its part of the width and how narrow and wide it gets. Below
+// `TIMELINE_ROOMY` it leaves out the icon and the level of a track.
+priv const TIMELINE_HEAD_PART: f32 = 0.3
+priv const TIMELINE_HEAD_LEAST: f32 = 150.0
+priv const TIMELINE_HEAD_MOST: f32 = 260.0
+priv const TIMELINE_ROOMY: f32 = 200.0
+// The bar of the colour at the left edge, and the smallest part to press.
+priv const TIMELINE_BAR: f32 = 4.0
+priv const TIMELINE_HIT: f32 = 24.0
+// The level of a track.
+priv const TIMELINE_LEVEL: f32 = 36.0
+// Numbers of the ruler closer than this are left out, every second one first.
+priv const TIMELINE_NUMBER_ROOM: f32 = 28.0
+
+/// How high the rows of a theme are, with `high` points of room for them.
+fn timeline_room(look: controls.Look, high: f32) -> controls.TimelineRoom {
+    let control = look.d.control_height.to_f32()
+    let line = std.f32.ceil(look.d.text_size.small.to_f32() * 1.3)
+    controls.TimelineRoom {
+        high,
+        group: std.f32.max(control - 10.0, line + 8.0),
+        track: std.f32.max(control + 8.0, line + 26.0),
+        lane: std.f32.max(control * 2.0 - 6.0, 66.0),
+    }
+}
+
+/// A row in sight, `y` points below the top of the tracks and `h` high.
+@derive(Copy, Eq, Show)
+struct TimelineLine {
+    row: controls.TimelineRow
+    y: f32
+    h: f32
+}
+
+/// The rows in sight, from the top down.
+fn timeline_lines(t: controls.Timeline, room: controls.TimelineRoom) -> Vec<controls.TimelineLine> {
+    let rows = timeline_rows(t)
+    let top = std.num.min(t.top, timeline_most_top(rows, room))
+    let out: Vec<controls.TimelineLine> = []
+    let y: f32 = 0.0
+    for i in 0..timeline_fit(rows, top, room) {
+        let h = timeline_high(rows[top + i].kind, room)
+        out.push(controls.TimelineLine { row: rows[top + i], y, h })
+        y += h
+    }
+    out
+}
+
+/// Where the time is on a field `field` points wide: `span` ticks from `from`, with `TIMELINE_EDGE` points
+/// free left and right.
+@derive(Copy)
+struct TimelinePlaces {
+    from: u64
+    span: u64
+    length: u64
+    field: f32
+    wide: f32
+}
+
+fn timeline_places(t: controls.Timeline, field: f32) -> controls.TimelinePlaces {
+    let (from, span) = timeline_view(t)
+    controls.TimelinePlaces { from, span, length: t.length, field, wide: std.f32.max(field - controls.TIMELINE_EDGE * 2.0, 1.0) }
+}
+
+// Where a time is, which may be left or right of the field.
+fn timeline_x_at(p: controls.TimelinePlaces, tick: f64) -> f32 {
+    controls.TIMELINE_EDGE + ((tick - p.from.to_f64()) / p.span.to_f64()).to_f32() * p.wide
+}
+
+fn timeline_x(p: controls.TimelinePlaces, tick: u64) -> f32 { timeline_x_at(p, tick.to_f64()) }
+
+// The time at a place, which stays in the time there is. The little that is added keeps a rounding error
+// from giving the tick before.
+fn timeline_tick(p: controls.TimelinePlaces, x: f32) -> u64 {
+    let at = p.from.to_f64() + ((x - controls.TIMELINE_EDGE) / p.wide).to_f64() * p.span.to_f64() + 0.001
+    if !(at > 0.0) { return 0 }
+    std.num.min(std.f64.floor(at).to_u64(), p.length)
+}
+
+/// Room beside the lanes of an unfolded track, for controls of the app such as a fader.
+@derive(Copy)
+pub struct TimelineSlot {
+    /// The `id` of the track.
+    track: u32
+    /// Where the room is, from the top left corner of the timeline. It is as high as the lanes in sight.
+    at: ui.Rect
+}
+
+// How the parts of the card are laid out.
+@derive(Copy)
+priv struct TimelineFrame {
+    across: f32
+    down: f32
+    rule: f32
+    inner: f32
+    // The column of the names, and the tracks beside it.
+    head: f32
+    field: f32
+    // The two rows of the ruler, and everything below it.
+    sections: f32
+    numbers: f32
+    body: f32
+}
+
+priv fn timeline_frame(look: controls.Look, width: f32, height: f32) -> TimelineFrame {
+    let across = std.f32.max(width, controls.TIMELINE_MIN_WIDTH)
+    let down = std.f32.max(height, controls.TIMELINE_MIN_HEIGHT)
+    let rule = look.d.line_width.to_f32()
+    let inner = across - rule * 2.0
+    let head = std.f32.floor(std.f32.clamp(inner * TIMELINE_HEAD_PART, TIMELINE_HEAD_LEAST, TIMELINE_HEAD_MOST))
+    let line = std.f32.ceil(look.d.text_size.small.to_f32() * 1.3)
+    let (sections, numbers) = (line + 4.0, line + 3.0)
+    // A line between the names and the tracks, and one below the ruler.
+    TimelineFrame { across, down, rule, inner, head, field: inner - head - 1.0, sections, numbers, body: down - rule * 2.0 - sections - numbers - 1.0 }
+}
+
+/// Where `controls.timeline` with the same `t`, `look`, `width` and `height` has room beside the lanes of
+/// its unfolded tracks, for each such track in sight. The app lays its own controls there, over the
+/// timeline; they come after it in the order of the keyboard.
+///
+/// ```blood
+/// v.stack("arrange", ui.Box { w: .Fixed(width), h: .Fixed(480.0) }) { mut v =>
+///     controls.timeline(mut v, "timeline", s.timeline, words, look, width, 480.0) { action => .Arrange { action } }
+///     for slot in controls.timeline_slots(s.timeline, look, width, 480.0) {
+///         let pad = ui.Insets { left: slot.at.x, top: slot.at.y, right: 0.0, bottom: 0.0 }
+///         v.col_at("slot", slot.track.to_u64(), ui.Box { w: .Hug, h: .Hug, pad }) { mut v =>
+///             controls.fader(mut v, "volume", "Volume", controls.Fader { value: s.gain }, look, slot.at.h) { level => .Volume { level } }
+///         }
+///     }
+/// }
+/// ```
+pub fn timeline_slots(t: controls.Timeline, look: controls.Look, width: f32, height: f32) -> Vec<controls.TimelineSlot> {
+    let out: Vec<controls.TimelineSlot> = []
+    if t.length == 0 { return out }
+    let f = timeline_frame(look, width, height)
+    let lines = timeline_lines(t, timeline_room(look, f.body))
+    let left = f.rule + TIMELINE_BAR + TIMELINE_HIT
+    for i in 0..lines.len() {
+        let row = lines[i].row
+        if !(row.kind is .Lane) || (i > 0 && lines[i - 1].row.kind is .Lane && lines[i - 1].row.index == row.index) { continue }
+        let below = timeline_lanes_high(lines, i)
+        let at = ui.Rect.new(left, f.rule + f.sections + f.numbers + 1.0 + lines[i].y + 4.0, f.head - TIMELINE_BAR - TIMELINE_HIT - 6.0, below - 10.0)
+        out.push(controls.TimelineSlot { track: t.tracks[row.index].id, at })
+    }
+    out
+}
+
+// The height of the lanes of one track in sight, from the line `first` on.
+priv fn timeline_lanes_high(lines: Vec<controls.TimelineLine>, first: u64) -> f32 {
+    let high: f32 = 0.0
+    for i in first..lines.len() {
+        if !(lines[i].row.kind is .Lane) || lines[i].row.index != lines[first].row.index { break }
+        high += lines[i].h
+    }
+    high
+}
+
+/// The timeline `t` as a card, `width` points wide and `height` high, at least `TIMELINE_MIN_WIDTH` and
+/// `TIMELINE_MIN_HEIGHT`. It shows as many whole rows as fit. `send` turns what the user wants into a
+/// message of the app, which gives it to `Timeline.apply`.
+///
+/// With the mouse, `tool` on `.Select`: a press selects a clip, with Shift besides the others, and pulling
+/// it moves the selected clips in time and to other tracks. Pulling at an end trims them, and pulling a dot
+/// in a top corner sets how long the clip fades. With `.Cut` a press splits a clip, with `.Draw` a press on
+/// empty ground makes one, longer when pulled. A double click on a clip sends `.Open`. A press or pull on
+/// the ruler moves the playhead. The wheel scrolls the rows, with Shift along the time, and with Ctrl or
+/// Cmd it zooms.
+///
+/// With the keyboard on the tracks, the arrows move a cursor, Home and End go to the start and the end,
+/// Page Up and Page Down further up and down. Where groups or lanes lie between what is in sight and the
+/// next track, or there is no track further on, these first scroll the rows on, so that every row comes
+/// into sight and within reach of the Tab key. Enter does what the tool does there, with Shift it adds the
+/// clip to the selection or drops it, with Ctrl or Cmd it opens the clip. Ctrl or Cmd with A selects all,
+/// Escape drops that, Delete or Backspace removes. Alt with the arrows moves the selected clips, Shift
+/// with Left or Right moves their end, Alt and Shift their start. Ctrl or Cmd with Left or Right moves the
+/// dot of the fade in, with Shift besides that of the fade out. Plus and minus zoom. Where nothing is
+/// selected, these act on the clip at the cursor. On the ruler, Left and Right move the playhead by a beat,
+/// Page Up and Page Down by a section, Home and End to the start and the end. Space is never taken on the
+/// tracks or the ruler, so that it stays with the app, for example to play.
+pub fn timeline<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    key: str,
+    t: controls.Timeline,
+    words: controls.TimelineWords,
+    look: controls.Look,
+    width: f32,
+    height: f32,
+    send: |controls.TimelineAction| -> Msg,
+) {
+    let f = timeline_frame(look, width, height)
+    let (across, down, rule, inner, head_wide, field) = (f.across, f.down, f.rule, f.inner, f.head, f.field)
+    let (sections, numbers, body) = (f.sections, f.numbers, f.body)
+    let style = card_style(mut v, look)
+    v.col(key, ui.Box { w: .Fixed(across), h: .Fixed(down), pad: ui.Insets.all(rule), style }) { mut v =>
+        if t.length == 0 || (t.tracks.is_empty() && t.groups.is_empty()) {
+            v.col("none", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                write_cut(mut v, "text", words.none, font(look.text, look.d.text_size.body, 1.3), look.p.quiet, inner - 16.0)
+            }
+            return
+        }
+        let room = timeline_room(look, body)
+        let lines = timeline_lines(t, room)
+        let places = timeline_places(t, field)
+        let corners = v.style(ui.Style { radius: std.f32.max(look.d.corners.medium.to_f32() - rule, 0.0), clip_children: true })
+        let grid = v.style(ui.Style { bg: .Some(ink(timeline_grid(look.p))) })
+        v.col("in", ui.Box { w: .Fixed(inner), style: corners }) { mut v =>
+            v.row("top", ui.Box { w: .Fixed(inner), h: .Fixed(sections + numbers) }) { mut v =>
+                v.rect("corner", ui.Box { w: .Fixed(head_wide), h: .Fixed(sections + numbers) })
+                v.decorative()
+                v.rect("split", ui.Box { w: .Fixed(1.0), h: .Fixed(sections + numbers), style: grid })
+                v.decorative()
+                timeline_ruler(mut v, t, words, look, places, room, sections, numbers, send)
+            }
+            v.rect("rule", ui.Box { w: .Fixed(inner), h: .Fixed(1.0), style: grid })
+            v.decorative()
+            v.stack("body", ui.Box { w: .Fixed(inner), h: .Fixed(body) }) { mut v =>
+                timeline_reach(mut v, t, words, look, places, lines, room, head_wide + 1.0, inner, body, send)
+                v.row("rows", ui.Box { w: .Fixed(inner), h: .Fixed(body) }) { mut v =>
+                    timeline_heads(mut v, t, words, look, lines, head_wide, body, send)
+                    v.rect("split", ui.Box { w: .Fixed(1.0), h: .Fixed(body), style: grid })
+                    v.decorative()
+                    timeline_field(mut v, t, words, look, places, lines, body)
+                }
+                timeline_curves(mut v, t, words, look, places, lines, head_wide + 1.0, send)
+                timeline_ring(mut v, head_wide + 1.0, field, body)
+                if t.playhead is .Some(at) && at >= places.from && at <= places.from + places.span {
+                    let needle = v.style(ui.Style { bg: .Some(ink(timeline_needle(look.p))) })
+                    v.col("playhead", timeline_put(head_wide + 1.0 + timeline_x(places, at) - 1.0, 0.0)) { mut v =>
+                        v.rect("line", ui.Box { w: .Fixed(2.0), h: .Fixed(body), style: needle })
+                        v.decorative()
+                    }
+                }
+            }
+        }
+    }
+}
+
+// A box that puts what is in it `x` points from the left and `y` from the top of the one around it.
+fn timeline_put(x: f32, y: f32) -> ui.Box {
+    ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: std.f32.max(x, 0.0), top: y, right: 0.0, bottom: 0.0 } }
+}
+
+// A filled part drawn on the open box. It is no widget: very many of them cost little.
+fn timeline_fill<Msg>(mut v: ui.View<Msg>, x: f32, y: f32, wide: f32, high: f32, colour: u32, radius: f32) {
+    let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x, y, wide, high), fill: ink(colour), radius })
+}
+
+// What the ruler says: the time of the playhead and the section it is in.
+priv fn timeline_ruler_said(t: controls.Timeline, at: u64) -> str {
+    let said = timeline_time(t, at)
+    for s in t.sections {
+        if at >= s.start && at < timeline_end(s.start, s.length) { return "$said, ${s.name}" }
+    }
+    said
+}
+
+// Where Page Up and Page Down take the playhead: to the next section, and by a bar without sections.
+priv fn timeline_jump(t: controls.Timeline, at: u64, forward: bool) -> u64 {
+    if t.sections.is_empty() {
+        let by = if t.bar > 0 { t.bar } else { timeline_step(t) * 4 }
+        return if forward { std.num.min(at + by, t.length) } else if at > by { at - by } else { 0 }
+    }
+    let to = if forward { t.length } else { 0 }
+    for s in t.sections {
+        if forward && s.start > at { to = std.num.min(to, s.start) }
+        if !forward && s.start < at { to = std.num.max(to, s.start) }
+    }
+    to
+}
+
+// What the mouse on the ruler says. `None` leaves the event to the page around the timeline.
+fn timeline_ruler_mouse(
+    t: controls.Timeline,
+    p: controls.TimelinePlaces,
+    room: controls.TimelineRoom,
+    held: bool,
+    e: ui.InputEvent,
+) -> Option<controls.TimelineAction> {
+    // On the grid.
+    let step = timeline_step(t)
+    let tick = std.num.min((timeline_tick(p, e.x) + step / 2) / step * step, t.length)
+    match e.kind {
+        .Down { button, .. } => if button is .Left { .Some(.Scrub { tick }) } else { .None },
+        .Move => if held { .Some(.Scrub { tick }) } else { .None },
+        .Up { button } => if button is .Left { .Some(.Release) } else { .None },
+        .Cancel => .Some(.Release),
+        .Wheel { .. } => timeline_wheel_said(t, p, room, e),
+        _ => .None,
+    }
+}
+
+// The numbers on the ruler and where their lines are: of the bars, or of the beats or steps where there
+// are none, and only every second or fourth one where they would crowd each other.
+fn timeline_numbers(t: controls.Timeline, p: controls.TimelinePlaces) -> Vec<(u64, f32)> {
+    let unit = if t.bar > 0 { t.bar } else if t.beat > 0 { t.beat } else { timeline_step(t) }
+    let each = p.wide / p.span.to_f32() * unit.to_f32()
+    let every: u64 = 1
+    while every.to_f32() * each < TIMELINE_NUMBER_ROOM && every < 4_000_000_000_000_000_000 { every *= 2 }
+    let out: Vec<(u64, f32)> = []
+    let n = p.from / unit / every * every
+    while p.length > 0 && n <= (p.length - 1) / unit {
+        let x = timeline_x(p, n * unit)
+        // One at the right edge would be cut off.
+        if x > p.field - TIMELINE_NUMBER_ROOM + 4.0 { break }
+        if x >= 0.0 { out.push((n + 1, x)) }
+        if every > std.u64.MAX - n - 1 { break }
+        n += every
+    }
+    out
+}
+
+priv fn timeline_ruler<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    t: controls.Timeline,
+    words: controls.TimelineWords,
+    look: controls.Look,
+    places: controls.TimelinePlaces,
+    room: controls.TimelineRoom,
+    sections: f32,
+    numbers: f32,
+    send: |controls.TimelineAction| -> Msg,
+) {
+    let high = sections + numbers
+    let wide = places.field
+    let p = look.p
+    let radius = std.f32.min(look.d.corners.small.to_f32(), 6.0)
+    let small = font(look.strong, look.d.text_size.small, 1.3)
+    let digits = font(look.code, look.d.text_size.small, 1.3)
+    let clip = v.style(ui.Style { clip_children: true })
+    v.stack("ruler", ui.Box { w: .Fixed(wide), h: .Fixed(high), style: clip }) { mut v =>
+        v.col("marks", ui.Box { w: .Fixed(wide), h: .Fixed(high), style: clip }) { mut v =>
+            for s in t.sections {
+                let from = std.f32.max(timeline_x(places, s.start), 0.0)
+                let to = std.f32.min(timeline_x(places, timeline_end(s.start, s.length)), wide)
+                if to - from > 5.0 { timeline_fill(mut v, from, 2.0, to - from - 3.0, sections - 3.0, p.raised, radius) }
+            }
+            for (number, x) in timeline_numbers(t, places) {
+                timeline_fill(mut v, x, sections, 1.0, numbers, timeline_grid(p), 0.0)
+                let _ = v.paint_text("$number", ui.PaintText { at: ui.Rect.new(x + 5.0, sections + 2.0, TIMELINE_NUMBER_ROOM * 2.0, numbers - 2.0), color: ink(p.quiet), font: digits })
+            }
+        }
+        // The names of the sections are texts, so that a screen reader can read them.
+        for i in 0..t.sections.len() {
+            let s = t.sections[i]
+            let from = std.f32.max(timeline_x(places, s.start), 0.0)
+            let to = std.f32.min(timeline_x(places, timeline_end(s.start, s.length)), wide)
+            if to - from < 28.0 { continue }
+            v.col_at("section", i, timeline_put(from + 8.0, 2.0)) { mut v =>
+                write_cut(mut v, "name", s.name, small, p.text, to - from - 16.0)
+            }
+        }
+        let at = std.num.min(t.playhead ?? places.from, t.length)
+        if t.playhead is .Some(_) && at >= places.from && at <= places.from + places.span {
+            let needle = v.style(ui.Style { bg: .Some(ink(timeline_needle(p))) })
+            let head = v.style(ui.Style { bg: .Some(ink(timeline_needle(p))), radius: 2.0 })
+            let x = timeline_x(places, at)
+            v.col("playhead", timeline_put(x - 1.0, sections)) { mut v =>
+                v.rect("line", ui.Box { w: .Fixed(2.0), h: .Fixed(numbers), style: needle })
+                v.decorative()
+            }
+            v.col("playhead_head", timeline_put(x - 4.0, sections)) { mut v =>
+                v.rect("head", ui.Box { w: .Fixed(8.0), h: .Fixed(5.0), style: head })
+                v.decorative()
+            }
+        }
+        let reach = v.style(timeline_reach_style(p))
+        // No `on_click`: it would take Space, which belongs to the app.
+        v.rect("reach", ui.Box { w: .Fixed(wide), h: .Fixed(high), style: reach })
+        v.describe_label(words.playhead)
+        v.describe_range(at.to_f32(), 0.0, t.length.to_f32(), true, true)
+        v.describe(0u8, timeline_ruler_said(t, at))
+        let held = t.drag is .Some(.Scrub)
+        v.on_input(|move e: ui.InputEvent| -> ui.Reply<Msg> {
+            if timeline_ruler_mouse(t, places, room, held, e) is .Some(action) { .Send(send(action)) } else { .Pass }
+        })
+        let by = if t.beat > 0 { t.beat } else { timeline_step(t) }
+        let moves: [(ui.KeyIn, u64); 6] = [
+            (.Left, if at > by { at - by } else { 0 }), (.Right, std.num.min(at + by, t.length)),
+            (.PageUp, timeline_jump(t, at, false)), (.PageDown, timeline_jump(t, at, true)),
+            (.Home, 0), (.End, t.length),
+        ]
+        for (key, tick) in moves {
+            v.on_key(key, ui.Mods {}, send(.Seek { tick }))
+        }
+    }
+}
+
+// The look of a part that takes the mouse and the keyboard. Its edge is the sign that it has the keyboard.
+fn timeline_reach_style(p: theme.Palette) -> ui.Style {
+    let clear = ui.Color.clear()
+    ui.Style {
+        bg: .Some(clear)
+        hover_bg: .Some(clear)
+        pressed_bg: .Some(clear)
+        border_w: 2.0
+        border: .Some(clear)
+        pressed_border: .Some(ink(p.text))
+        pad: ui.Insets.zero()
+    }
+}
+
+// Where the keyboard's ring goes while the rows have it: round the time, over everything that is drawn there.
+priv fn timeline_ring<Msg>(mut v: ui.View<Msg>, before: f32, wide: f32, high: f32) {
+    let ring = v.style(ui.Style { focus_for: v.scope_id().child("reach") })
+    v.col("ring", timeline_put(before + 3.0, 3.0)) { mut v =>
+        v.rect("edge", ui.Box { w: .Fixed(std.f32.max(wide - 6.0, 1.0)), h: .Fixed(std.f32.max(high - 6.0, 1.0)), style: ring })
+        v.decorative()
+    }
+}
+
+// A button of the names, which fills the stack it is in. What it shows is put over it by the caller, in a
+// `face` row. `said` is its state for a screen reader.
+priv fn timeline_button<Msg>(
+    mut v: ui.View<Msg>,
+    label: str,
+    said: str,
+    look: controls.Look,
+    fill: ui.Color,
+    over: ui.Color,
+    move msg: Msg,
+) {
+    let style = v.style(ui.Style {
+        bg: .Some(fill)
+        hover_bg: .Some(over)
+        pressed_bg: .Some(over)
+        border_w: 2.0
+        border: .Some(ui.Color.clear())
+        pressed_border: .Some(ink(look.p.text))
+        radius: std.f32.min(look.d.corners.small.to_f32(), 6.0)
+        pad: ui.Insets.zero()
+        animate: !look.less_motion
+        focus_for: v.scope_id().child("action")
+    })
+    v.button_box("action", "", .Fill, .Fill, style, move msg)
+    v.describe_label(label)
+    if !said.is_empty() { v.describe(0u8, said) }
+}
+
+// The row over such a button for what it shows.
+priv fn timeline_face() -> ui.Box { ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center } }
+
+// The column of the names.
+priv fn timeline_heads<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    t: controls.Timeline,
+    words: controls.TimelineWords,
+    look: controls.Look,
+    lines: Vec<controls.TimelineLine>,
+    wide: f32,
+    high: f32,
+    send: |controls.TimelineAction| -> Msg,
+) {
+    let clip = v.style(ui.Style { clip_children: true })
+    v.stack("heads", ui.Box { w: .Fixed(wide), h: .Fixed(high), style: clip }) { mut v =>
+        v.col("names", ui.Box { w: .Fixed(wide), h: .Fixed(high), style: clip }) { mut v =>
+            for i in 0..lines.len() {
+                let row = lines[i].row
+                if row.kind is .Group {
+                    timeline_group_head(mut v, t.groups[row.index], words, look, wide, lines[i].h, send)
+                } else if row.kind is .Track {
+                    timeline_track_head(mut v, t, row.index, words, look, wide, lines[i].h, send)
+                } else if i == 0 || !(lines[i - 1].row.kind is .Lane) || lines[i - 1].row.index != row.index {
+                    // One ground beside all the lanes of a track, where the app may lay its controls.
+                    let below = timeline_lanes_high(lines, i)
+                    let shades = timeline_ink(look.p, timeline_colour(t, row.index), false)
+                    v.col_at("lanes", t.tracks[row.index].id.to_u64(), ui.Box { w: .Fixed(wide), h: .Fixed(below) }) { mut v =>
+                        timeline_fill(mut v, 0.0, 0.0, TIMELINE_BAR, below, shades.bar, 0.0)
+                        timeline_fill(mut v, 0.0, below - 1.0, wide, 1.0, timeline_grid(look.p), 0.0)
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn timeline_group_head<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    g: controls.TimelineGroup,
+    words: controls.TimelineWords,
+    look: controls.Look,
+    wide: f32,
+    high: f32,
+    send: |controls.TimelineAction| -> Msg,
+) {
+    let shades = timeline_ink(look.p, g.colour, false)
+    let face = font(look.strong, look.d.text_size.small, 1.2)
+    v.row_at("group", g.id.to_u64(), ui.Box { w: .Fixed(wide), h: .Fixed(high), pad: ui.Insets { left: TIMELINE_BAR, top: 0.0, right: 0.0, bottom: 1.0 } }) { mut v =>
+        timeline_fill(mut v, 0.0, 0.0, wide, high, shades.head, 0.0)
+        timeline_fill(mut v, 0.0, 0.0, TIMELINE_BAR, high, shades.bar, 0.0)
+        timeline_fill(mut v, 0.0, high - 1.0, wide, 1.0, timeline_grid(look.p), 0.0)
+        let said = if g.folded { words.folded } else { words.unfolded }
+        let over = mix(shades.head, look.p.text, 0.04)
+        v.stack("fold", ui.Box { w: .Fixed(wide - TIMELINE_BAR), h: .Fixed(high - 1.0) }) { mut v =>
+            timeline_button(mut v, g.name, said, look, ui.Color.clear(), over, send(.FoldGroup { group: g.id }))
+            v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center }) { mut v =>
+                v.decorative()
+                v.row("chevron", ui.Box { w: .Fixed(TIMELINE_HIT), align: .Center, justify: .Center }) { mut v =>
+                    controls.icon(mut v, "sign", if g.folded { .Right } else { .Down }, 12.0, ink(shades.name))
+                }
+                let used = TIMELINE_BAR + TIMELINE_HIT + 8.0
+                if g.icon is .Some(sign) {
+                    v.row("icon", ui.Box { w: .Fixed(22.0) }) { mut v => controls.icon(mut v, "sign", sign, 15.0, ink(shades.name)) }
+                    used += 22.0
+                }
+                v.col("name", ui.Box { w: .Fixed(std.f32.max(wide - used, 1.0)) }) { mut v =>
+                    write_cut(mut v, "text", g.name, face, shades.name, std.f32.max(wide - used, 1.0))
+                }
+            }
+        }
+    }
+}
+
+// One of the two switches of a track: filled with `on` while it is on.
+priv fn timeline_switch<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    label: str,
+    mark: str,
+    is_on: bool,
+    on: u32,
+    look: controls.Look,
+    move msg: Msg,
+) {
+    let fill = if is_on { on } else { look.p.raised }
+    let text = if is_on { look.p.bg } else { look.p.quiet }
+    let face = font(look.strong, look.d.text_size.small, 1.0)
+    v.stack(key, ui.Box { w: .Fixed(TIMELINE_HIT), h: .Fixed(TIMELINE_HIT) }) { mut v =>
+        timeline_button(mut v, label, "", look, ink(fill), mix(fill, look.p.text, 0.08), move msg)
+        v.describe_switch(is_on)
+        v.row("face", timeline_face()) { mut v =>
+            v.decorative()
+            write_cut(mut v, "mark", mark, face, text, TIMELINE_HIT - 4.0)
+        }
+    }
+}
+
+priv fn timeline_track_head<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    t: controls.Timeline,
+    index: u64,
+    words: controls.TimelineWords,
+    look: controls.Look,
+    wide: f32,
+    high: f32,
+    send: |controls.TimelineAction| -> Msg,
+) {
+    let track = t.tracks[index]
+    let faint = timeline_faint(t, index)
+    let shades = timeline_ink(look.p, timeline_colour(t, index), false)
+    let face = font(look.strong, look.d.text_size.small, 1.2)
+    let roomy = wide >= TIMELINE_ROOMY
+    let lead = if roomy { 20.0 } else { 2.0 }
+    let tail = if roomy { 6.0 + TIMELINE_LEVEL + 6.0 } else { 4.0 }
+    let name = std.f32.max(wide - TIMELINE_BAR - TIMELINE_HIT - lead - TIMELINE_HIT * 2.0 - 2.0 - tail - 4.0, 1.0)
+    let id = track.id
+    v.row_at("track", id.to_u64(), ui.Box { w: .Fixed(wide), h: .Fixed(high), align: .Center, pad: ui.Insets { left: TIMELINE_BAR, top: 0.0, right: 0.0, bottom: 1.0 } }) { mut v =>
+        timeline_fill(mut v, 0.0, 0.0, TIMELINE_BAR, high, shades.bar, 0.0)
+        timeline_fill(mut v, 0.0, high - 1.0, wide, 1.0, timeline_grid(look.p), 0.0)
+        if track.lanes.is_empty() {
+            v.rect("fold", ui.Box { w: .Fixed(TIMELINE_HIT), h: .Fixed(TIMELINE_HIT) })
+            v.decorative()
+        } else {
+            let said = if track.folded { words.folded } else { words.unfolded }
+            let label = "${track.name}: ${words.lanes}"
+            v.stack("fold", ui.Box { w: .Fixed(TIMELINE_HIT), h: .Fixed(TIMELINE_HIT) }) { mut v =>
+                timeline_button(mut v, label, said, look, ui.Color.clear(), ink(look.p.raised), send(.FoldTrack { track: id }))
+                v.row("face", timeline_face()) { mut v =>
+                    v.decorative()
+                    controls.icon(mut v, "sign", if track.folded { .Right } else { .Down }, 12.0, ink(look.p.quiet))
+                }
+            }
+        }
+        v.row("icon", ui.Box { w: .Fixed(lead), align: .Center }) { mut v =>
+            if roomy && track.icon is .Some(sign) { controls.icon(mut v, "sign", sign, 15.0, ink(shades.bar)) }
+        }
+        v.col("name", ui.Box { w: .Fixed(name) }) { mut v =>
+            write_cut(mut v, "text", track.name, face, if faint { look.p.quiet } else { look.p.text }, name)
+        }
+        v.rect("gap", ui.Box { w: .Fixed(4.0), h: .Fixed(1.0) })
+        v.decorative()
+        timeline_switch(mut v, "mute", "${track.name}: ${words.mute}", words.mute_mark, track.muted, look.p.warn, look, send(.Mute { track: id }))
+        v.rect("between", ui.Box { w: .Fixed(2.0), h: .Fixed(1.0) })
+        v.decorative()
+        timeline_switch(mut v, "solo", "${track.name}: ${words.solo}", words.solo_mark, track.solo, look.p.ok, look, send(.Solo { track: id }))
+        if roomy {
+            v.row("level", ui.Box { w: .Fixed(tail - 4.0), h: .Fixed(6.0), pad: ui.Insets { left: 6.0, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+                let level = controls.LevelMeter {
+                    level: track.level,
+                    peak: track.peak,
+                    clipped: track.clipped,
+                    clipped_word: words.clipping.clone(),
+                    vertical: false,
+                }
+                controls.level_meter(mut v, "meter", "${track.name}: ${words.level}", level, look, TIMELINE_LEVEL, 6.0)
+            }
+        }
+    }
+}
+
+// The curves of the lanes, over the tracks and on the same time.
+priv fn timeline_curves<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    t: controls.Timeline,
+    words: controls.TimelineWords,
+    look: controls.Look,
+    places: controls.TimelinePlaces,
+    lines: Vec<controls.TimelineLine>,
+    left: f32,
+    send: |controls.TimelineAction| -> Msg,
+) {
+    for line in lines {
+        if !(line.row.kind is .Lane) { continue }
+        let track = t.tracks[line.row.index]
+        let lane = track.lanes[line.row.lane]
+        let shades = timeline_ink(look.p, timeline_colour(t, line.row.index), false)
+        let frame = controls.CurveFrame {
+            length: t.length,
+            view: .Some(controls.CurveView { from: places.from, to: places.from + places.span }),
+            step: t.snap,
+            colour: .Some(lane.curve.colour ?? timeline_seen(shades.bar, look.p.bg, look.p.text, 3.0)),
+            said: timeline_time(t, std.num.min(lane.curve.cursor ?? places.from, t.length)),
+            of: track.id,
+            id: lane.id,
+        }
+        v.col_at("lane${track.id}", lane.id.to_u64(), timeline_put(left, line.y)) { mut v =>
+            curve_framed(mut v, "curve", lane.curve, frame, words.curve, look, places.field, line.h - 1.0) { of, id, action =>
+                send(.Curve { track: of, lane: id, action })
+            }
+        }
+    }
+}

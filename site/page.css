@@ -543,3 +543,28 @@ th, td { padding: var(--space-xs) var(--space-s); height: var(--control-height);
 .task { container-type: inline-size; }
 @container (max-width: 340px) { .task.failed .pill { display: none; } }
 @media (max-width: 600px) { .app { flex-direction: column; } aside { border-right: 0; } .app aside { width: auto; } .app aside.right, .app.noleft aside.left, .wintoggle[data-side="right"] { display: none; } .app .main .winbuttons, .app:not(.noright) .main .winbuttons { display: flex; } }
+
+/* controls.timeline. The page sets the height of each row and the colour of each track. */
+.tl { display: grid; grid-template-columns: clamp(150px, 30%, 240px) minmax(0, 1fr); border: 1px solid var(--line); border-radius: var(--radius-m); overflow: hidden; background: var(--panel); user-select: none; }
+.tlcorner { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.tlruler { display: block; width: 100%; height: 42px; border-bottom: 1px solid var(--line); touch-action: none; cursor: pointer; }
+.tlheads { border-right: 1px solid var(--line); min-width: 0; }
+.tlfield { position: relative; min-width: 0; background: var(--bg); }
+.tlfield canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.tlrow { position: relative; display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 6px 1px 8px; box-shadow: inset 0 -1px var(--line); min-width: 0; }
+.tlrow::before, .tllanes::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--track); }
+.tlrow.tlgroup { height: 26px; background: color-mix(in srgb, var(--track) 14%, var(--panel)); }
+.tllanes { position: relative; box-shadow: inset 0 -1px var(--line); }
+.tlrow button { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 24px; height: 24px; border: 2px solid transparent; border-radius: 6px; background: none; color: var(--quiet); font: var(--heading-weight) var(--text-small) var(--font-heading); cursor: pointer; }
+.tlrow button:focus-visible { outline: 0; border-color: var(--text); }
+.tlrow button[data-switch] { width: 26px; background: var(--raised); }
+.tlrow button[data-switch="mute"][aria-pressed="true"] { background: var(--warn); color: var(--bg); }
+.tlrow button[data-switch="solo"][aria-pressed="true"] { background: var(--ok); color: var(--bg); }
+.tlrow.tlgroup button { flex: 1; justify-content: flex-start; gap: 6px; min-width: 0; height: 100%; color: var(--name); }
+.tlrow .ic { color: var(--name); }
+.tlrow .gap { flex: none; width: 24px; }
+.tlrow .tlname { flex: 1; min-width: 0; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: var(--heading-weight) var(--text-small) var(--font-heading); }
+.tlrow.faint .tlname { color: var(--quiet); }
+.tlrow .tllevel { flex: none; width: 36px; height: 6px; margin-left: 2px; border-radius: 3px; background: linear-gradient(to right, var(--ok) var(--at), color-mix(in srgb, var(--quiet) 20%, var(--panel)) var(--at)); }
+@media (max-width: 520px) { .tlrow > .ic, .tlrow .tllevel { display: none; } }
+.tl canvas:focus-visible { outline-offset: -2px; }
