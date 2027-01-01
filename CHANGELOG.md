@@ -6,6 +6,10 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Added
 
+- `controls.player_island`: the music player as an island floating above the bottom edge, which is not drawn while
+  nothing is chosen and rises and fades in when something plays.
+- `controls.music_player`: the name of what plays and the second line can be pressed (`title_opens`,
+  `subtitle_opens`), such as to open the page of a song or an artist.
 - The websites move by the rules of [How things move](docs/motion.md): the menu folds smoothly, parts of a page appear when
   they are scrolled into view, the light of a choice glides, and light and dark fade into each other. It comes with the
   shared menu (`web/movement.js`), so a website needs no change for it.
@@ -45,9 +49,9 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 - Switches, choices, lists, tabs, the side bar and arriving cards move with the times of the chosen theme, where all
   themes had the same 0.4 seconds before. In X-ray and with `less_motion` they change at once. An app needs no change for it.
 - **Breaking:** an app that builds a `theme.Motion` itself has to set `bounce`.
-- **Breaking:** a `match` over these needs new cases: `controls.RowSound` (`.Elsewhere`) and
-  `controls.RowAction` (`.Fold`, `.Keep`, `.Like` and `.Comments`) and `controls.Icon` (`.Heart`,
-  `.HeartFull` and `.Comment`).
+- **Breaking:** a `match` over these needs new cases: `controls.RowSound` (`.Elsewhere`),
+  `controls.RowAction` (`.Fold`, `.Keep`, `.Like` and `.Comments`), `controls.Icon` (`.Heart`, `.HeartFull`
+  and `.Comment`) and `controls.PlayerAction` (`.Title` and `.Subtitle`).
 - BloodTheme now needs Blood 0.0.30, and its `ui` is the one of that release. An app sets `toolchain`
   to 0.0.30 when it takes this commit, and follows the `UPGRADE.md` of the releases from 0.0.27 on.
 - Linux: windows follow fractional scaling on Wayland.
