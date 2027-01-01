@@ -6,6 +6,8 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Added
 
+- `controls.order_list`: a list whose order the user sets by dragging a handle or with Up and Down, with a button
+  that takes a row out; `controls.order_move` moves the item in the list of the app.
 - `controls.media_row` can show the versions of a song, all off unless a row asks: a button that folds
   them open (`fold`, `.Fold`), rows that are indented under their song (`child`), a badge with letters
   (`mark`), a button for the version to keep (`keep`, `.Keep`), a sound that plays elsewhere

@@ -392,6 +392,7 @@ function controls() {
       button.setAttribute("aria-expanded", String(!folded));
     }
     if (button.matches("[data-remove]")) button.parentElement.hidden = true;
+    if (button.matches("[data-take]")) button.closest("li").remove();
     if (button.matches("[data-more]")) {
       const extra = button.parentElement.querySelector(".extra");
       extra.hidden = !extra.hidden;
@@ -1891,7 +1892,41 @@ for (const bar of document.querySelectorAll(".wintabs")) {
   });
 }
 
+// The list with an order: a handle is dragged, or moved with the arrows, as with controls.order_list.
+function orderList() {
+  for (const list of all(".order")) {
+    let row = null;
+    list.addEventListener("pointerdown", (event) => {
+      const grip = event.target.closest(".grip");
+      if (!grip) return;
+      row = grip.parentElement;
+      row.classList.add("moving");
+      list.setPointerCapture(event.pointerId);
+    });
+    list.addEventListener("pointermove", (event) => {
+      if (!row) return;
+      const after = [...list.children].find((other) => other !== row && event.clientY < other.getBoundingClientRect().bottom);
+      if (!after) { list.append(row); return; }
+      const box = after.getBoundingClientRect();
+      list.insertBefore(row, event.clientY < box.top + box.height / 2 ? after : after.nextSibling);
+    });
+    const drop = () => { row?.classList.remove("moving"); row = null; };
+    list.addEventListener("pointerup", drop);
+    list.addEventListener("pointercancel", drop);
+    list.addEventListener("keydown", (event) => {
+      const grip = event.target.closest(".grip");
+      if (!grip || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+      event.preventDefault();
+      const line = grip.parentElement;
+      const next = event.key === "ArrowUp" ? line.previousElementSibling : line.nextElementSibling;
+      if (next) list.insertBefore(line, event.key === "ArrowUp" ? next : next.nextSibling);
+      grip.focus();
+    });
+  }
+}
+
 controls();
+orderList();
 knobs();
 faders();
 meters();

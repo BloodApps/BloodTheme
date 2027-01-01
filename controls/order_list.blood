@@ -1,0 +1,288 @@
+/// A list whose order the user sets, such as the songs of a record. Every row has a handle to drag
+/// it, its number, a title, a second text, a text at the end and a button that takes it out.
+///
+/// It holds nothing. The app keeps the rows and changes them for `.Move` and `.Remove`. While a row
+/// is dragged, `.Drag` says where it would land: keep that and pass it back as `dragged` to show the
+/// place, and drop it on `.Move` or `.Cancel`. With the keyboard, Up and Down move the row whose
+/// handle has the focus.
+///
+/// ```blood
+/// let words = controls.OrderWords { title: "Title", sub: "Artist", end: "Length" }
+/// controls.order_list(v, "tracks", "Songs", s.items, words, s.dragged, look, width) { action => .Tracks { action } }
+///
+/// // In the update function:
+/// match action {
+///     .Drag { from, to } => s.dragged = .Some(controls.Dragged { from, to }),
+///     .Move { from, to } => { s.dragged = .None; controls.order_move(mut s.items, from, to) }
+///     .Cancel => s.dragged = .None,
+///     .Remove { at } => try { let _ = s.items.remove(at)? } catch { std.NotFound { .. } => {} }
+/// }
+/// ```
+namespace controls
+
+/// One row of an `order_list`.
+pub struct OrderItem {
+    /// Tells the rows apart, so that a row keeps the keyboard when it moves. No two rows share one.
+    pub id: u64,
+    pub title: str,
+    /// In a column of its own, or below the title where the list is narrow. Left out while empty.
+    pub sub: str = "",
+    /// At the end of the row, such as a length. Left out while empty.
+    pub end: str = "",
+}
+
+/// The words of an `order_list`, in the language of the app.
+pub struct OrderWords {
+    /// The heads of the columns. A wide list shows them above the rows.
+    pub title: str = "Title",
+    pub sub: str = "",
+    pub end: str = "",
+    /// What a screen reader says for the handle, before the title of the row.
+    pub reorder: str = "Move",
+    /// What a screen reader says for the button that takes a row out, before its title. While empty
+    /// there is no such button.
+    pub remove: str = "Remove",
+}
+
+/// A row on its way: the place it had and the place it would get, both counted from 0.
+@derive(Copy, Eq, Show)
+pub struct Dragged {
+    pub from: u64,
+    pub to: u64,
+}
+
+/// What the user did with the list. Places count from 0.
+@derive(Copy, Eq, Show)
+pub enum OrderAction {
+    /// A row is being dragged and would land at `to`.
+    Drag { from: u64, to: u64 },
+    /// Put the row at `from` at the place `to`. The two may be the same, which ends a drag that led
+    /// nowhere.
+    Move { from: u64, to: u64 },
+    /// The drag was broken off.
+    Cancel,
+    /// Take the row at `at` out.
+    Remove { at: u64 },
+}
+
+// From this width on, the second text has a column of its own and the columns have heads.
+priv const ORDER_WIDE: f32 = 520.0
+priv const ORDER_NUMBER: f32 = 28.0
+// The room of the line between two rows, thick enough for the mark of where a row lands.
+priv const ORDER_MARK: f32 = 2.0
+priv const ORDER_GRIP: f32 = 16.0
+
+// Where the columns of a list are.
+@derive(Copy)
+priv struct OrderColumns {
+    wide: bool,
+    handle: f32,
+    title: f32,
+    sub: f32,
+    end: f32,
+    remove: f32,
+    gap: f32,
+    high: f32,
+}
+
+/// Moves the item at `from` of `list` to the place `to`, as `OrderAction.Move` asks. Nothing happens
+/// for places the list does not have.
+pub fn order_move<T>(mut list: Vec<T>, from: u64, to: u64) {
+    if from >= list.len() || to >= list.len() { return }
+    // One neighbour after the other, so that the items between keep their order.
+    let at = from
+    while at < to {
+        list.swap(at, at + 1)
+        at += 1
+    }
+    while at > to {
+        list.swap(at, at - 1)
+        at -= 1
+    }
+}
+
+/// The `ui` id of the handle of the row with the id `item`, for an app that moves the keyboard itself.
+/// `scope` is `v.scope_id()` where the list is drawn.
+pub fn order_handle_id(scope: ui.Id, key: str, item: u64) -> ui.Id { scope.child(key).child("row$item").child("handle").child("action") }
+
+/// The `ui` id of the button that takes the row with the id `item` out.
+pub fn order_remove_id(scope: ui.Id, key: str, item: u64) -> ui.Id { scope.child(key).child("row$item").child("remove").child("action") }
+
+// The place a row from `from` lands when dragged `dy` points down, in rows `pitch` points apart.
+priv fn order_place(from: u64, dy: f32, pitch: f32, count: u64) -> u64 {
+    let to = from.to_f32() + std.f32.round(dy / pitch)
+    std.f32.max(0.0, std.f32.min(to, (count - 1).to_f32())).to_u64()
+}
+
+/// The rows, `width` points wide, in the order of `items`. `name` says to a screen reader what is
+/// listed here. A press, a drag or a key sends what `send` makes of the action. `dragged` is the last
+/// `.Drag` while it lasts, and marks the row and the place where it lands.
+pub fn order_list<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    name: str,
+    items: Vec<controls.OrderItem>,
+    words: controls.OrderWords,
+    dragged: Option<controls.Dragged>,
+    look: controls.Look,
+    width: f32,
+    send: |controls.OrderAction| -> Msg,
+) {
+    let count = items.len()
+    let columns = order_columns(mut v, items, words, look, width)
+    // The line above this row, or below the last one, shows where the dragged row lands.
+    let (moving, mark): (u64, u64) = match dragged {
+        .Some(d) => (d.from, if d.to == d.from { count + 1 } else if d.to < d.from { d.to } else { d.to + 1 }),
+        .None => (count, count + 1),
+    }
+    v.col(key, ui.Box { w: .Fixed(width), h: .Hug }) { mut v =>
+        v.describe_label(name)
+        if columns.wide && count > 0 { order_head(mut v, words, columns, look) }
+        for ix in 0..count {
+            let item = items[ix].clone()
+            order_line(mut v, "line${item.id}", ix == mark, look, width)
+            let back = v.style(ui.Style { bg: .Some(if ix == moving { ink(look.p.raised) } else { ui.Color.clear() }) })
+            v.row("row${item.id}", ui.Box { w: .Fixed(width), h: .Fixed(columns.high), gap: columns.gap, align: .Center, style: back }) { mut v =>
+                order_handle(mut v, ix, count, item, words, columns, look, send)
+                order_cells(mut v, ix, item, columns, look)
+                if columns.remove > 0.0 {
+                    let label = "${words.remove} ${item.title}"
+                    flat_button(mut v, "remove", label, .Sign { sign: .Cross, chosen: false }, look, columns.remove, columns.remove, send(.Remove { at: ix }))
+                }
+            }
+        }
+        if count > 0 { order_line(mut v, "last", mark == count, look, width) }
+    }
+}
+
+priv fn order_columns<Msg>(mut v: ui.View<Msg>, items: Vec<controls.OrderItem>, words: controls.OrderWords, look: controls.Look, width: f32) -> controls.OrderColumns {
+    let wide = width >= ORDER_WIDE
+    let body = font(look.text, look.d.text_size.body, 1.3)
+    let small = font(look.strong, look.d.text_size.small, 1.3)
+    let has_sub = false
+    let has_end = false
+    for ix in 0..items.len() {
+        has_sub = has_sub || !items[ix].sub.is_empty()
+        has_end = has_end || !items[ix].end.is_empty()
+    }
+    let end = if has_end {
+        let most = if wide { std.f32.ceil(v.measure_text(words.end, small)) } else { 0.0 }
+        for ix in 0..items.len() { most = std.f32.max(most, std.f32.ceil(v.measure_text(items[ix].end, body))) }
+        std.f32.min(most + 1.0, width * 0.25)
+    } else { 0.0 }
+    let handle = look.d.control_height.to_f32()
+    let remove = if words.remove.is_empty() { 0.0 } else { handle }
+    let gap = look.d.space.s.to_f32()
+    let after = (if end > 0.0 { end + gap } else { 0.0 }) + (if remove > 0.0 { remove + gap } else { 0.0 })
+    let room = std.f32.max(width - handle - gap - ORDER_NUMBER - gap - after, 1.0)
+    let (title, sub): (f32, f32) = if wide && has_sub {
+        let title = std.f32.floor((room - gap) * 0.5)
+        (title, room - gap - title)
+    } else { (room, 0.0) }
+    // Below the title, the second text needs a line of its own.
+    let second = if !wide && has_sub { look.d.text_size.small.to_f32() * 1.3 } else { 0.0 }
+    let text = look.d.text_size.body.to_f32() * 1.3 + second
+    let high = std.f32.ceil(std.f32.max(handle, text)) + look.d.space.s.to_f32() * 2.0
+    controls.OrderColumns { wide, handle, title, sub, end, remove, gap, high }
+}
+
+priv fn order_head<Msg>(mut v: ui.View<Msg>, words: controls.OrderWords, columns: controls.OrderColumns, look: controls.Look) {
+    let head = font(look.strong, look.d.text_size.small, 1.3)
+    let pad = ui.Insets.xy(0.0, look.d.space.s.to_f32())
+    v.row("head", ui.Box { w: .Fill, h: .Hug, gap: columns.gap, pad }) { mut v =>
+        order_cell(mut v, "number", "#", head, look.p.quiet, columns.handle + columns.gap + ORDER_NUMBER)
+        order_cell(mut v, "title", words.title, head, look.p.quiet, columns.title)
+        if columns.sub > 0.0 { order_cell(mut v, "sub", words.sub, head, look.p.quiet, columns.sub) }
+        if columns.end > 0.0 { order_cell(mut v, "end", words.end, head, look.p.quiet, columns.end) }
+    }
+}
+
+// One text in a column `wide` points wide.
+priv fn order_cell<Msg>(mut v: ui.View<Msg>, key: str, text: str, f: ui.Font, colour: u32, wide: f32) {
+    v.col(key, ui.Box { w: .Fixed(wide), h: .Hug }) { mut v =>
+        write_cut(mut v, "text", text, f, colour, wide)
+    }
+}
+
+priv fn order_line<Msg>(mut v: ui.View<Msg>, key: str, marked: bool, look: controls.Look, width: f32) {
+    v.col(key, ui.Box { w: .Fixed(width), h: .Fixed(ORDER_MARK) }) { mut v =>
+        v.decorative()
+        let style = v.style(ui.Style { bg: .Some(ink(if marked { look.p.accent } else { look.p.line })) })
+        let high = if marked { ORDER_MARK } else { look.d.line_width.to_f32() }
+        v.rect("line", ui.Box { w: .Fixed(width), h: .Fixed(high), style })
+    }
+}
+
+priv fn order_handle<Msg>(
+    mut v: ui.View<Msg>,
+    ix: u64,
+    count: u64,
+    item: controls.OrderItem,
+    words: controls.OrderWords,
+    columns: controls.OrderColumns,
+    look: controls.Look,
+    send: |controls.OrderAction| -> Msg,
+) {
+    let p = look.p
+    let side = columns.handle
+    let pitch = columns.high + ORDER_MARK
+    v.stack("handle", ui.Box { w: .Fixed(side), h: .Fixed(side) }) { mut v =>
+        let style = v.style(ui.Style {
+            bg: .Some(ui.Color.clear())
+            hover_bg: .Some(ink(p.raised))
+            pressed_bg: .Some(ink(p.raised))
+            border: .Some(ui.Color.clear())
+            pressed_border: .Some(ink(p.text))
+            border_w: look.d.line_width.to_f32()
+            radius: std.f32.min(look.d.corners.small.to_f32(), side / 2.0)
+            pad: ui.Insets.zero()
+            animate: !look.less_motion
+            focus_for: v.scope_id().child("action")
+        })
+        // A press alone moves the row to where it is.
+        v.button_box("action", "", .Fill, .Fill, style, send(.Move { from: ix, to: ix }))
+        v.describe_label("${words.reorder} ${item.title}")
+        v.describe(0u8, "${ix + 1} / $count")
+        v.on_drag(|e: ui.DragEvent| -> Option<Msg> {
+            let to = order_place(ix, e.y - e.start_y, pitch, count)
+            match e.kind {
+                .Start => .None,
+                .Move => .Some(send(.Drag { from: ix, to })),
+                .End => .Some(send(.Move { from: ix, to })),
+                .Cancel => .Some(send(.Cancel)),
+            }
+        })
+        v.on_key(.Up, ui.Mods {}, send(.Move { from: ix, to: if ix > 0 { ix - 1 } else { 0 } }))
+        v.on_key(.Down, ui.Mods {}, send(.Move { from: ix, to: std.num.min(ix + 1, count - 1) }))
+        v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            v.decorative()
+            order_grip(mut v, ink(p.quiet))
+        }
+    }
+}
+
+// Six dots, the sign for something to take hold of.
+priv fn order_grip<Msg>(mut v: ui.View<Msg>, colour: ui.Color) {
+    v.canvas("grip", ui.Size { w: ORDER_GRIP, h: ORDER_GRIP }) { mut c, _t =>
+        for x in [5.0f32, 9.0f32] {
+            for y in [3.0f32, 7.0f32, 11.0f32] { fill(mut c, x, y, 2.0, 2.0, colour) }
+        }
+    }
+}
+
+priv fn order_cells<Msg>(mut v: ui.View<Msg>, ix: u64, item: controls.OrderItem, columns: controls.OrderColumns, look: controls.Look) {
+    let p = look.p
+    let body = font(look.text, look.d.text_size.body, 1.3)
+    let strong = font(look.strong, look.d.text_size.body, 1.3)
+    order_cell(mut v, "number", "${ix + 1}", body, p.quiet, ORDER_NUMBER)
+    if columns.wide || item.sub.is_empty() {
+        order_cell(mut v, "title", item.title, strong, p.text, columns.title)
+    } else {
+        v.col("title", ui.Box { w: .Fixed(columns.title), h: .Hug }) { mut v =>
+            write_cut(mut v, "text", item.title, strong, p.text, columns.title)
+            write_cut(mut v, "sub", item.sub, font(look.text, look.d.text_size.small, 1.3), p.quiet, columns.title)
+        }
+    }
+    if columns.sub > 0.0 { order_cell(mut v, "sub", item.sub, body, p.text, columns.sub) }
+    if columns.end > 0.0 { order_cell(mut v, "end", item.end, body, p.quiet, columns.end) }
+}
