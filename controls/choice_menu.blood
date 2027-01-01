@@ -134,8 +134,8 @@ fn choice_popup<Msg>(
                     v.stack("all", ui.Box { w: .Fixed(across), h: .Hug }) { mut v =>
                         let lines: Vec<ui.Id> = []
                         for ix in 0..count { lines.push(v.scope_id().child("lines").child("item$ix")) }
-                        let at: Option<(f32, f32)> = match glide_hovered(mut v, lines) { .Some(ix) => .Some((ix.to_f32() * step, step)), .None => .None }
-                        glide(mut v, "glide", at, across, look)
+                        let spot: Option<(f32, f32)> = match glide_hovered(mut v, lines) { .Some(ix) => .Some((ix.to_f32() * step, step)), .None => .None }
+                        glide(mut v, "glide", spot, across, look)
                         v.col("lines", ui.Box { w: .Fixed(across), h: .Hug }) { mut v =>
                             for ix in 0..count { menu_line(mut v, "item$ix", choices[ix], look, across, send(tag, .Pick { choice: ix })) }
                         }
