@@ -1,5 +1,6 @@
-/* What every website of BloodApps has: the two fonts, the menu with the logos, the footer and the cover of the blood
-   between the pages. Colours and corners come from the theme Vein of the page. */
+/* What the pages of BloodApps share: the two fonts, the column of the menu and its buttons, the footer and the cover of
+   the blood between the pages. The menu itself comes with its own style from menu.js. Colours and corners come from the
+   theme Vein of the page. */
 @font-face { font-family: Anybody; src: url("/fonts/anybody-wide.woff2") format("woff2"); font-weight: 800; font-stretch: 50% 150%; font-display: swap; }
 @font-face { font-family: Archivo; src: url("/fonts/archivo.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 
@@ -15,12 +16,8 @@
 
 .shell { display: grid; grid-template-columns: 16.5rem minmax(0, 1fr); min-height: 100vh; }
 .side { position: sticky; top: 0; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; gap: 0.75rem; padding: 1rem; border-right: 1px solid var(--line); background: var(--side); color: var(--side-text); font: 1rem/1.4 Archivo, system-ui, sans-serif; }
-.side .brand { display: flex; align-items: center; gap: 0.6rem; min-height: 44px; padding: 0 0.25rem; color: inherit; font: 800 1.25rem/1 Anybody, "Arial Black", system-ui, sans-serif; text-decoration: none; }
-.side .menu { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.side .menu a { display: flex; align-items: center; gap: 0.6rem; min-height: 44px; padding: 0 0.75rem; border-radius: var(--radius-m); color: var(--side-quiet); font-weight: 600; text-decoration: none; }
-.side .menu a:hover, .side .menu a[aria-current] { background: var(--raised); color: var(--side-text); }
-.side .menu a[aria-current] { box-shadow: inset 3px 0 0 var(--accent-text); }
-.side .away { margin-left: auto; font-size: 0.75rem; font-weight: 500; }
+/* The link that stands in the column until menu.js has put the menu there, and if it cannot. */
+.side > [data-blood-menu-fallback] { display: flex; align-items: center; min-height: 44px; color: inherit; font: 800 1.25rem/1 Anybody, "Arial Black", system-ui, sans-serif; text-decoration: none; }
 .side .controls { display: flex; flex-wrap: wrap; gap: 0.375rem; margin-top: auto; }
 .side .ctl { display: inline-grid; place-items: center; min-width: 44px; min-height: 44px; margin: 0; padding: 0 0.625rem; border: 1px solid var(--line); border-radius: var(--radius-round); background: var(--panel); color: var(--text); font: 650 0.9375rem/1 Archivo, system-ui, sans-serif; text-decoration: none; cursor: pointer; }
 .side .ctl:hover { background: var(--raised); }
@@ -28,21 +25,21 @@
 .side a:focus-visible, .side button:focus-visible { outline: 3px solid var(--accent-text); outline-offset: 2px; }
 .ic-play, [aria-pressed="true"] .ic-bars { display: none; }
 [aria-pressed="true"] .ic-play { display: inline; }
-/* These buttons need a script. Without one, the page follows the system and the list of apps stays open. */
-html:not(.js) [data-switch-mode], html:not(.js) [data-bloody-pause], .side .apps-toggle { display: none; }
+/* These buttons need a script. Without one, the page follows the system. */
+html:not(.js) [data-switch-mode], html:not(.js) [data-bloody-pause] { display: none; }
 
 .site-foot { display: flex; flex-wrap: wrap; gap: 0 1.5rem; font-size: 0.9375rem; color: var(--quiet); }
 .site-foot a { padding-block: 0.6rem; color: inherit; }
 
+/* The menu was folded on some page: the column is narrow before menu.js is there, so nothing moves afterwards. */
+@media (min-width: 60.0625rem) {
+  .blood-menu-folded .shell { grid-template-columns: 4.5rem minmax(0, 1fr); }
+  .blood-menu-folded .side { overflow-x: clip; padding-inline: 0.5rem; }
+}
 @media (max-width: 60rem) {
   .shell { display: block; }
   .side { position: static; height: auto; overflow: visible; flex-flow: row wrap; align-items: center; border-right: 0; border-bottom: 1px solid var(--line); }
-  .side .brand { margin-right: auto; }
-  .side nav { width: 100%; }
-  .side .menu { grid-template-columns: repeat(auto-fill, minmax(min(11rem, 100%), 1fr)); }
+  .side > [data-blood-menu-fallback] { margin-right: auto; }
   .side .controls { margin: 0; }
-  .js .side .apps-toggle { display: inline-grid; }
-  .js .side:not(.open) nav { display: none; }
 }
-@media (forced-colors: active) { .side .menu a[aria-current] { border: 2px solid; } }
 @media print { .shell { display: block; } .side, .skip, [data-bloody], [data-bloody-canvas] { display: none; } }

@@ -5,8 +5,31 @@ share: the theme Vein, the fonts Anybody and Archivo, the menu with the logos, t
 pages and the switches for language, light and dark and movement. An app repository only keeps its own texts and
 pictures.
 
-The pages are plain files, in English at `/` and in German at `/de/`. They set no cookies, store nothing in the browser
-and load nothing from another host.
+The pages are plain files, in English at `/` and in German at `/de/`. The one thing they load from another host is the
+menu, from BloodTheme (see below). They store nothing in the browser, except one cookie while the menu is folded.
+
+## The menu
+
+The menu on the left is the same on every website and is not built into the pages. Each page loads `menu.js` from
+`https://bloodtheme.bloodapps.org/` when it is shown, so a change to `menu.js` or to [`sites.js`](sites.js) is on all
+websites as soon as BloodTheme is published. No other website has to be built again.
+
+A website that does not use the template includes it like this, and allows `https://bloodtheme.bloodapps.org` in the
+`script-src` and `img-src` of its content security policy, if it has one:
+
+```html
+<header class="side" data-blood-menu data-current="BloodLabel">
+  <a href="https://bloodapps.org/" data-blood-menu-fallback>BloodApps</a>
+  <!-- buttons of the page itself, in a <div class="controls"> -->
+</header>
+<script type="module" async src="https://bloodtheme.bloodapps.org/menu.js"></script>
+```
+
+The header stands in a `<div class="shell">` that is a grid of two columns, see [`shell.css`](shell.css). `data-current`
+is the name of the page in `sites.js`, or `BloodApps`. The menu follows `lang` of the page (English or German).
+
+On a wide window the menu folds to a strip of logos. It stays folded on every website: one cookie for bloodapps.org and
+its subdomains holds `blood-menu=folded`, and it is removed when the menu is opened again.
 
 ## Try it
 
@@ -115,11 +138,12 @@ A new Worker and its address need the agreement of the maintainer. Once the page
 | File | What it is |
 | --- | --- |
 | `sites.js` | all pages, for the menu and the blood |
-| `shell.mjs`, `shell.css`, `shell.js` | menu and footer |
+| `menu.js` | the menu on the left, loaded by every website at runtime |
+| `shell.mjs`, `shell.css`, `shell.js` | the column of the menu with its buttons, and the footer |
 | `build.mjs`, `page.css`, `theme.mjs` | the page of one app; the colours come from `stylesheet/themes.css` |
 | `blood.js`, `blood-in.js` | the blood between the pages. bloodapps.org has copies of `blood.js`, `blood-logos.js` and `bloody/`, so change them there too. BloodCode fetches them when its page is built |
-| `blood-logos.js`, `logos/` | the logos and how they move |
+| `blood-logos.js`, `logos/` | the logos and how they move; the menu takes both from BloodTheme |
 | `bloody/`, `fonts/` | the mascot and the two fonts (SIL Open Font License) |
 | `showcase.mjs` | puts menu and footer into the page of BloodTheme, see [`../site/`](../site) |
 
-Tests: `node --test web/build.test.mjs`.
+Tests: `node --test web/build.test.mjs web/menu.test.mjs`.

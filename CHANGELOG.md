@@ -6,6 +6,8 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Added
 
+- The websites share one menu (`web/menu.js`) that every page loads when it is shown, so that a change to it or a new
+  page is on all websites at once. It folds to a strip of logos and stays folded on every website.
 - `controls.card`, `controls.list_row`, `controls.caption`, `controls.empty_card` and `controls.button`: a card with rows of a sign, a name, a second line and a state, its empty state, and a primary or secondary button with a word.
 - `controls.Icon` has the signs `.Home`, `.Key`, `.Drop`, `.Apps`, `.Plug` and `.Gear`. An app that matches every sign adds these.
 - `controls.sidebar_nav` can show an account line at the foot (`NavWords.account`, `account_kind`), and leaves its head out when there is no name and `fold` is empty, to sit under a window title.

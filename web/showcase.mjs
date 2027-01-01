@@ -1,8 +1,9 @@
-// Puts the menu, the footer and the list of pages that every website of BloodApps has into the page of BloodTheme:
+// Puts the column of the menu, the footer and the list of pages that every website of BloodApps has into the page of
+// BloodTheme:
 //
 //   node web/showcase.mjs <output folder>
 //
-// site/build.sh calls it. The page has its own buttons for the language and for light and dark, so the menu has none,
+// site/build.sh calls it. The page has its own buttons for the language and for light and dark, so the column has none,
 // and its words change in the browser (data-de).
 
 import { readFileSync, writeFileSync } from 'node:fs';
