@@ -383,9 +383,10 @@ priv struct Resizing {
 
 // An app that remembers the size of its window and centres its card by that.
 priv fn draw_resizing(s: Resizing, mut v: ui.View<bool>) {
+    let look = controls.fading_look(mut v, s.look.clone())
     v.col("root", ui.Box { w: .Fill, h: .Fill, align: .Center }) { mut v =>
         if s.first { v.spacer("first", .Fixed(1.0), .Fixed(50.0)) }
-        controls.card(mut v, "card", s.look, std.f32.min(s.size.w - 100.0, 560.0)) { mut v => v.spacer("room", .Fixed(1.0), .Fixed(40.0)) }
+        controls.card(mut v, "card", look, std.f32.min(s.size.w - 100.0, 560.0)) { mut v => v.spacer("room", .Fixed(1.0), .Fixed(40.0)) }
     }
 }
 
@@ -420,4 +421,28 @@ test "a card glides when something opens above it, and follows the edge of the w
         assert (seen[61].y < 49.0) == (t.design.motion.open_ms > 10)
         assert seen[149].y == 50.0 && !w.wants_frame_now()
     }
+}
+
+test "a card takes the colour of the fading theme without running after it" {
+    let w = ui.Scene.open<bool>(256, 600.0, 400.0)
+    let s = Resizing { look: look_of("vein"), size: ui.Size { w: 600.0, h: 400.0 } }
+    let card = ui.Id.root().child("root").child("card")
+    let (dark, light) = (ink(theme.find("vein").dark.panel), ink(theme.find("vein").light.panel))
+    let between: u64 = 0
+    for i in 1..90u64 {
+        if i == 10 { s.look = controls.Look.of(theme.find("vein"), true) }
+        // An app that moves something itself asks for every picture.
+        if i >= 10 && i < 60 { w.invalidate() }
+        w.input_with(mut s, .Tick { now_ns: i * TICK }, draw_resizing, on_resizing)
+        let sh = ui.FakeShell {}
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_resizing)
+        let .Some(at) = w.slab.shown.find(card) else { assert false; return }
+        // What is seen is what this draw asked for.
+        let (seen, asked) = (w.slab.shown.style[at].bg, w.slab.v.decl.styles[w.slab.v.decl.style[at].to_u64()].bg)
+        assert seen == asked
+        if seen != .Some(dark) && seen != .Some(light) { between += 1 }
+        if i == 9 { assert seen == .Some(dark) }
+        if i == 89 { assert seen == .Some(light) && !w.wants_frame_now() }
+    }
+    assert between > 5
 }
