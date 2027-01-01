@@ -107,7 +107,9 @@ fn choice_popup<Msg>(
     let left = std.f32.max(std.f32.min(at.x, window.w - wide - 8.0), 8.0)
     let under = std.f32.min(at.y + at.h + 4.0, window.h - high - 4.0)
     let top = std.f32.max(if down { under } else { at.y - high - 4.0 }, 4.0)
-    v.stack(key, ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { overlay: true, blocks_input: true }) }) { mut v =>
+    // It comes out of its button.
+    let from: f32 = if down { -1.0 } else { 1.0 }
+    v.stack(key, ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { overlay: true, blocks_input: true, ..movement_enter(.Open, from, look) }) }) { mut v =>
         v.key(.Escape, ui.Mods {}, send(tag, .Close))
         v.key(.Up, ui.Mods {}, send(tag, .Step { down: false }))
         v.key(.Down, ui.Mods {}, send(tag, .Step { down: true }))
@@ -117,7 +119,7 @@ fn choice_popup<Msg>(
         v.rect("behind", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { bg: .Some(ui.Color.clear()), pad: ui.Insets.zero() }) })
         v.on_click(send(tag, .Close))
         v.decorative()
-        v.col("place", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left, top, right: 0.0, bottom: 0.0 } }) { mut v =>
+        v.col("place", ui.Box { w: .Hug, h: .Hug, style: v.style(movement_leave(.Open, look)), pad: ui.Insets { left, top, right: 0.0, bottom: 0.0 } }) { mut v =>
             let panel = v.style(ui.Style {
                 overlay: true
                 bg: .Some(ink(p.panel))

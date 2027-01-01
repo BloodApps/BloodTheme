@@ -188,11 +188,14 @@ pub fn sign_in_modal<Msg>(
     let buttons_high = if stacked { high * 2.0 + gap } else { high }
     let around = pad + line - SIGN_RING
     let body_most = std.f32.max(window.h - SIGN_EDGE * 2.0 - around * 2.0 - buttons_high - SIGN_RING * 2.0 - std.f32.max(gap - SIGN_RING * 2.0, 0.0), high)
-    v.stack(key, ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { overlay: true, blocks_input: true }) }) { mut v =>
-        v.key(.Escape, ui.Mods {}, send(leave))
-        v.rect("behind", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x000000, 0.55)), pad: ui.Insets.zero() }) })
+    // The window darkens in place, so the dark lies beside the dialog and does not travel with it.
+    v.stack("$key behind", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { overlay: true, blocks_input: true, ..movement_enter(.Open, 0.0, look) }) }) { mut v =>
+        v.rect("dark", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x000000, 0.55)), pad: ui.Insets.zero(), ..movement_leave(.Open, look) }) })
         v.decorative()
-        v.col("place", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+    }
+    v.stack(key, ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { overlay: true, blocks_input: true, ..movement_enter(.Open, 1.0, look) }) }) { mut v =>
+        v.key(.Escape, ui.Mods {}, send(leave))
+        v.col("place", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, style: v.style(movement_leave(.Open, look)) }) { mut v =>
             let panel = v.style(ui.Style {
                 overlay: true
                 bg: .Some(ink(p.panel))

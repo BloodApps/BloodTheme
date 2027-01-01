@@ -44,6 +44,41 @@ pub fn movement_fade(kind: controls.Movement, look: controls.Look) -> ui.Transit
     match movement_token(kind, look) { .Some(token) => .Curve(motion.Spring { bounce: 0.0, ..token.enter }), .None => .Snap }
 }
 
+/// The style that lets something appear over the rest: it fades in and travels to its place. `from` is
+/// 1 from below, -1 from above and 0 for a fade in place. Put it on a container without colours that is
+/// drawn only while the thing is open, directly in a container that is always there.
+///
+/// Put `movement_leave` on the one child of it, because a style has one speed for both ways.
+///
+/// ```blood
+/// if s.asks {
+///     v.stack("ask", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { overlay: true, blocks_input: true, ..controls.movement_enter(.Open, 1.0, look) }) }) { mut v =>
+///         v.col("place", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, style: v.style(controls.movement_leave(.Open, look)) }) { mut v => draw_ask(s, mut v) }
+///     }
+/// }
+/// ```
+pub fn movement_enter(kind: controls.Movement, from: f32, look: controls.Look) -> ui.Style {
+    match movement_token(kind, look) {
+        .Some(token) => ui.Style { fade_enter: true, enter_dy: from * way_of(kind, look), transition: .Curve(token.enter) }
+        .None => ui.Style { transition: .Snap }
+    }
+}
+
+/// The style that lets something fade away in place once it is no longer drawn, with all that is in
+/// it. It goes faster than `movement_enter`, and no longer takes presses or keys.
+pub fn movement_leave(kind: controls.Movement, look: controls.Look) -> ui.Style {
+    match movement_token(kind, look) {
+        .Some(token) => ui.Style { fade_exit: true, transition: .Curve(token.exit) }
+        .None => ui.Style { transition: .Snap }
+    }
+}
+
+// How far away something starts, in points.
+priv fn way_of(kind: controls.Movement, look: controls.Look) -> f32 {
+    let way: u32 = if kind == .Edge && look.d.motion.open_distance > 0 { look.d.space.xl } else { look.d.motion.open_distance }
+    way.to_f32()
+}
+
 /// How far something that comes and goes is at this moment.
 @derive(Copy, Eq, Show) pub struct Presence {
     /// Whether to draw it at all. It stays true until it has left.
@@ -75,8 +110,7 @@ pub fn presence<Msg>(mut v: ui.View<Msg>, key: str, open: bool, kind: controls.M
         .Some(token) => in_steps(v.spring(key, target, token), look)
         .None => target
     }
-    let way: u32 = if kind == .Edge && look.d.motion.open_distance > 0 { look.d.space.xl } else { look.d.motion.open_distance }
-    controls.Presence { shown: open || part > 0.0, opacity: std.f32.min(std.f32.max(part, 0.0), 1.0), away: (1.0 - part) * way.to_f32() }
+    controls.Presence { shown: open || part > 0.0, opacity: std.f32.min(std.f32.max(part, 0.0), 1.0), away: (1.0 - part) * way_of(kind, look) }
 }
 
 // Monitor moves in jumps. A spring cannot, so its way is rounded to the nearest step.

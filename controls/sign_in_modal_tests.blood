@@ -38,6 +38,7 @@ priv fn on_sign(mut s: SignApp, move msg: SignMsg, move cmds: ui.Cmds<SignMsg>) 
 priv struct SignShown {
     w: ui.Scene<SignMsg>
     sh: ui.FakeShell
+    now: u64 = 0
 }
 
 priv fn open_sign(mut s: SignApp) -> SignShown {
@@ -46,11 +47,14 @@ priv fn open_sign(mut s: SignApp) -> SignShown {
     c
 }
 
-priv fn SignShown.turn(mut c: SignShown, mut s: SignApp) {
-    for _i in 0..3u64 {
-        c.w.invalidate()
-        let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, draw_sign)
-    }
+// Long enough for every movement to end.
+priv fn SignShown.turn(mut c: SignShown, mut s: SignApp) { for _i in 0..3u64 { c.pass(mut s, 500) } }
+
+priv fn SignShown.pass(mut c: SignShown, mut s: SignApp, ms: u64) {
+    c.now += ms * 1_000_000
+    c.w.input_with(mut s, .Tick { now_ns: c.now }, draw_sign, on_sign)
+    c.w.invalidate()
+    let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, draw_sign)
 }
 
 priv fn SignShown.send(mut c: SignShown, mut s: SignApp, move ev: ui.Input) {
@@ -287,4 +291,22 @@ test "long words of another language put the two buttons one above the other" {
     let c = open_sign(mut s)
     let (retry, close) = (c.rect(modal_button(.Retry)), c.rect(modal_button(.Close)))
     assert retry.y + retry.h <= close.y && retry.x == close.x
+}
+
+test "while the closed dialog fades away, the window behind it works again" {
+    let s = SignApp { step: .Worked }
+    let c = open_sign(mut s)
+    let panel = sign_root().child("sign").child("place").child("panel")
+    s.open = false
+    c.pass(mut s, 10)
+    c.pass(mut s, 10)
+    assert c.w.slab.shown.find(panel) is .Some(_)
+    let other = c.rect(sign_root().child("page").child("other"))
+    let (x, y) = (other.x + 10.0, other.y + 10.0)
+    for ev in [ui.Input.Move { x, y }, .Down { x, y }, .Up { x, y }] {
+        c.w.input_with(mut s, ev, draw_sign, on_sign)
+        c.pass(mut s, 10)
+    }
+    assert s.behind == 1
+    assert c.w.slab.shown.find(panel) is .Some(_)
 }

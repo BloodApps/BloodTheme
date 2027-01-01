@@ -150,3 +150,96 @@ test "the switch is over at once in X-ray and with less motion" {
         assert !w.wants_frame_now()
     }
 }
+
+priv struct Asking {
+    look: controls.Look
+    open: bool = false
+}
+
+priv fn draw_asking(s: Asking, mut v: ui.View<bool>) {
+    v.stack("root", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        if s.open {
+            controls.sign_in_modal(mut v, "sign", .Worked, controls.SignInWords {}, s.look, ui.Size { w: 600.0, h: 600.0 }) { move _action => false }
+        }
+    }
+}
+
+priv fn on_asking(mut s: Asking, move msg: bool, move cmds: ui.Cmds<bool>) -> ui.Cmds<bool> {
+    s.open = msg
+    move cmds
+}
+
+// What is seen of `id` after this tick: its top edge and its opacity. `.None` once nothing is left.
+priv fn seen_at(mut w: ui.Scene<bool>, mut s: Asking, id: ui.Id, tick: u64) -> Option<(f32, f32)> {
+    w.input_with(mut s, .Tick { now_ns: tick * TICK }, draw_asking, on_asking)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_asking)
+    match w.slab.shown.find(id) { .Some(i) => .Some((w.slab.shown.presented[i].y, w.slab.shown.alpha[i])), .None => .None }
+}
+
+priv fn sign_panel() -> ui.Id { ui.Id.root().child("root").child("sign").child("place").child("panel") }
+
+priv fn sign_dark() -> ui.Id { ui.Id.root().child("root").child("sign behind").child("dark") }
+
+test "a dialog travels in while the window darkens in place, and fades away faster" {
+    let w = ui.Scene.open<bool>(256, 600.0, 600.0)
+    let s = Asking { look: look_of("vein") }
+    assert seen_at(mut w, mut s, sign_panel(), 1) is .None
+    ui.dispatch_with(mut w, mut s, true, draw_asking, on_asking)
+    let .Some((start, faint)) = seen_at(mut w, mut s, sign_panel(), 2) else { assert false; return }
+    assert faint < 0.1
+    let coming: u64 = 0
+    for i in 3..90u64 {
+        let .Some((_y, clear)) = seen_at(mut w, mut s, sign_panel(), i) else { assert false; return }
+        if clear < 0.95 { coming += 1 }
+        let .Some((top, dark)) = seen_at(mut w, mut s, sign_dark(), i) else { assert false; return }
+        assert top == 0.0 && (dark - clear).abs() < 0.01
+    }
+    let .Some((rest, full)) = seen_at(mut w, mut s, sign_panel(), 90) else { assert false; return }
+    assert full == 1.0 && (start - rest - 8.0).abs() < 0.5
+    assert !w.wants_frame_now()
+    ui.dispatch_with(mut w, mut s, false, draw_asking, on_asking)
+    let leaving: u64 = 0
+    for i in 90..180u64 {
+        match seen_at(mut w, mut s, sign_panel(), i) {
+            // It fades where it is.
+            .Some((y, clear)) => { assert y == rest; if clear > 0.05 { leaving += 1 } }
+            .None => {}
+        }
+    }
+    assert leaving > 5 && leaving < coming
+    assert seen_at(mut w, mut s, sign_panel(), 180) is .None
+    assert !w.wants_frame_now()
+}
+
+test "a dialog that is closed while it still comes leaves from where it is" {
+    let w = ui.Scene.open<bool>(256, 600.0, 600.0)
+    let s = Asking { look: look_of("vein") }
+    let _ = seen_at(mut w, mut s, sign_panel(), 1)
+    ui.dispatch_with(mut w, mut s, true, draw_asking, on_asking)
+    let last: f32 = 0.0
+    for i in 2..9u64 { match seen_at(mut w, mut s, sign_panel(), i) { .Some((_y, clear)) => last = clear, .None => assert false } }
+    assert last > 0.2 && last < 0.8
+    ui.dispatch_with(mut w, mut s, false, draw_asking, on_asking)
+    for i in 9..90u64 {
+        match seen_at(mut w, mut s, sign_panel(), i) { .Some((_y, clear)) => { assert clear <= last + 0.01; last = clear }, .None => last = 0.0 }
+    }
+    assert seen_at(mut w, mut s, sign_panel(), 90) is .None
+    // Opened again, it is there as if nothing had happened.
+    ui.dispatch_with(mut w, mut s, true, draw_asking, on_asking)
+    for i in 91..180u64 { let _ = seen_at(mut w, mut s, sign_panel(), i) }
+    let .Some((_y, full)) = seen_at(mut w, mut s, sign_panel(), 180) else { assert false; return }
+    assert full == 1.0
+}
+
+test "with less motion a dialog is there and gone at once" {
+    let w = ui.Scene.open<bool>(256, 600.0, 600.0)
+    let s = Asking { look: controls.Look { less_motion: true, ..look_of("vein") } }
+    let _ = seen_at(mut w, mut s, sign_panel(), 1)
+    ui.dispatch_with(mut w, mut s, true, draw_asking, on_asking)
+    let .Some((_y, full)) = seen_at(mut w, mut s, sign_panel(), 2) else { assert false; return }
+    assert full == 1.0 && !w.wants_frame_now()
+    ui.dispatch_with(mut w, mut s, false, draw_asking, on_asking)
+    assert seen_at(mut w, mut s, sign_panel(), 3) is .None
+    assert seen_at(mut w, mut s, sign_dark(), 3) is .None
+}
