@@ -11,6 +11,8 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
   (`mark`), a button for the version to keep (`keep`, `.Keep`), a sound that plays elsewhere
   (`.Elsewhere`) and a download button in the column of the format (`fetch`). A `match` on
   `RowSound` or `RowAction` without a catch-all needs the new cases.
+- `controls.colour_swatches`: a row of round colour samples to choose one colour from, by mouse or
+  keyboard, with a name per colour for screen readers.
 - The websites share one menu (`web/menu.js`) that every page loads when it is shown, so that a change to it or a new
   page is on all websites at once. It folds to a strip of logos and stays folded on every website.
 

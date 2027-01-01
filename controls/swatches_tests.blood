@@ -1,0 +1,122 @@
+/// The colour swatches as they are used, without a window: keys and a mouse from the test.
+namespace controls
+
+@derive(Copy)
+priv enum SwatchMsg { Colour { at: u64 } }
+
+/// What an app does with the swatches: it keeps which one is chosen.
+priv struct Paint {
+    colours: Vec<controls.Swatch>
+    look: controls.Look = controls.Look.of(theme.find("vein"), false)
+    width: f32 = 520.0
+    chosen: u64 = 1
+    got: Vec<u64> = []
+}
+
+priv fn draw_paint(s: Paint, mut v: ui.View<SwatchMsg>) {
+    v.col("root", ui.Box { h: .Fill }) { mut v =>
+        controls.colour_swatches(mut v, "colour", "Colour", s.colours, s.chosen, s.look, s.width) { at => .Colour { at } }
+    }
+}
+
+priv fn on_paint(mut s: Paint, move msg: SwatchMsg, move cmds: ui.Cmds<SwatchMsg>) -> ui.Cmds<SwatchMsg> {
+    match msg {
+        .Colour { at } => {
+            s.chosen = at
+            s.got.push(at)
+        }
+    }
+    move cmds
+}
+
+priv struct Easel {
+    w: ui.Scene<SwatchMsg>
+    sh: ui.FakeShell
+}
+
+priv fn paint() -> Paint {
+    Paint { colours: [
+        controls.Swatch { colour: 0x5fbf8a, name: "Green" },
+        controls.Swatch { colour: 0xf2d37a, name: "Yellow" },
+        controls.Swatch { colour: 0xf0843c, name: "Orange" },
+        controls.Swatch { colour: 0xe01e37, name: "Red" },
+    ] }
+}
+
+priv fn open_paint(mut s: Paint) -> Easel {
+    let c = Easel { w: ui.Scene.open<SwatchMsg>(256, 900.0, 600.0), sh: ui.FakeShell {} }
+    c.turn(mut s)
+    c
+}
+
+priv fn Easel.turn(mut c: Easel, mut s: Paint) {
+    for _i in 0..3u64 {
+        c.w.invalidate()
+        let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, draw_paint)
+    }
+}
+
+priv fn Easel.send(mut c: Easel, mut s: Paint, move ev: ui.Input) {
+    c.w.input_with(mut s, ev, draw_paint, on_paint)
+    c.turn(mut s)
+}
+
+priv fn sample_id(ix: u64) -> ui.Id { controls.swatch_id(ui.Id.root().child("root"), "colour", ix) }
+
+priv fn Easel.rect(c: Easel, id: ui.Id) -> ui.Rect {
+    let .Some(r) = c.w.rect_of(id) else { assert false; return ui.Rect.zero() }
+    r
+}
+
+priv fn Easel.press(mut c: Easel, mut s: Paint, id: ui.Id) {
+    let r = c.rect(id)
+    let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    c.send(mut s, .Move { x, y })
+    c.send(mut s, .Down { x, y })
+    c.send(mut s, .Up { x, y })
+}
+
+test "a press chooses a colour" {
+    let s = paint()
+    let c = open_paint(mut s)
+    c.press(mut s, sample_id(2))
+    assert s.got.len() == 1 && s.got[0] == 2 && s.chosen == 2
+}
+
+test "the keyboard goes from colour to colour and chooses" {
+    let s = paint()
+    let c = open_paint(mut s)
+    for _ in 0..3u64 { c.send(mut s, .Key { key: .Tab }) }
+    c.send(mut s, .Key { key: .Enter })
+    assert s.chosen == 2
+}
+
+test "a screen reader hears the name of a colour and whether it is chosen" {
+    let s = paint()
+    let c = open_paint(mut s)
+    assert c.w.a11y.speak(sample_id(1)) == "Yellow, radio button, checked"
+    assert c.w.a11y.speak(sample_id(0)) == "Green, radio button"
+}
+
+test "the colours wrap to as many in a row as the width allows" {
+    let cases: [(f32, u64); 3] = [(10.0, 1), (100.0, 2), (520.0, 4)]
+    for (width, per_row) in cases {
+        let s = paint()
+        s.width = width
+        let c = open_paint(mut s)
+        let first = c.rect(sample_id(0))
+        assert first.w == controls.SWATCH_SIDE && first.h == controls.SWATCH_SIDE
+        for ix in 1..4u64 { assert (c.rect(sample_id(ix)).y == first.y) == (ix < per_row) }
+    }
+}
+
+test "in every theme, dark and light, the layout is sound" {
+    for t in theme.all() {
+        for light in [false, true] {
+            let s = paint()
+            s.look = controls.Look.of(t, light)
+            let c = open_paint(mut s)
+            assert ui.lint_layout(c.w, ui.LayoutLintConfig {}).is_empty()
+        }
+    }
+}
