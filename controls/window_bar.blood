@@ -7,7 +7,9 @@
 ///
 /// They only draw and say what the user wants. The app hides and shows its side areas and does what
 /// the rest asks for, with `Window.frame` of the patched `ui`: `sh.frame(.Own)` once after opening,
-/// then `.Move`, `.Minimize` and `.ToggleMaximize`. Linux and Windows can do that so far.
+/// then `.Move`, `.Minimize` and `.ToggleMaximize`. On macOS the system's buttons stay: pass
+/// `buttons: false`, and `system: true` to the bar in the top left corner, in place of `window_title`
+/// there.
 ///
 /// ```blood
 /// // At the head of the left column:
@@ -30,6 +32,9 @@ pub struct WindowBar {
     /// Minimize, maximize and close, at the very end. Leave them out in a bar that does not reach the
     /// top right corner, and on macOS, where the system draws its own at the top left.
     pub buttons: bool = true,
+    /// This bar holds the top left corner on macOS: it leaves `WINDOW_SYSTEM_BUTTONS_WIDTH` free for
+    /// the system's buttons.
+    pub system: bool = false,
     /// The window is maximized: the middle button then restores it.
     pub maximized: bool = false,
     /// The window is the one in front. Behind another, the signs are paler.
@@ -69,6 +74,9 @@ pub struct WindowWords {
 pub const WINDOW_BAR_HEIGHT: f32 = 32.0
 /// How wide one window button is, as Windows has it.
 pub const WINDOW_BUTTON_WIDTH: f32 = 46.0
+
+/// The room the three buttons of macOS need at the start of the bar in the top left corner.
+pub const WINDOW_SYSTEM_BUTTONS_WIDTH: f32 = 78.0
 
 priv const WINDOW_TOGGLE_WIDTH: f32 = 36.0
 priv const WINDOW_SIGN: f32 = 16.0
@@ -111,9 +119,15 @@ pub fn window_bar<Msg>(
     let high = WINDOW_BAR_HEIGHT - line
     let toggles: f32 = (if bar.left is .Some(_) { WINDOW_TOGGLE_WIDTH } else { 0.0 }) + (if bar.right is .Some(_) { WINDOW_TOGGLE_WIDTH } else { 0.0 })
     let buttons: f32 = if bar.buttons { WINDOW_BUTTON_WIDTH * 3.0 } else { 0.0 }
-    let middle = std.f32.max(width - toggles - buttons, 0.0)
+    let system: f32 = if bar.system { WINDOW_SYSTEM_BUTTONS_WIDTH } else { 0.0 }
+    let middle = std.f32.max(width - system - toggles - buttons, 0.0)
     v.col(key, ui.Box { w: .Fixed(width), h: .Fixed(WINDOW_BAR_HEIGHT) }) { mut v =>
         v.row("row", ui.Box { w: .Fixed(width), h: .Fixed(high), align: .Center }) { mut v =>
+            if bar.system {
+                v.row("system", ui.Box { w: .Fixed(system), h: .Fixed(high) }) { mut v =>
+                    v.on_drag({ ev => if ev.kind == .Start { .Some(send(.Drag)) } else { .None } })
+                }
+            }
             if bar.left is .Some(open) {
                 let name = if open { words.hide_left.clone() } else { words.show_left.clone() }
                 window_button(mut v, "left", name, .Left, open, bar.active, false, look, WINDOW_TOGGLE_WIDTH, high, send(.ToggleLeft))

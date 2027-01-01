@@ -800,16 +800,67 @@ index bd563c039..793b45257 100644
          if (s->x11_argb_colormap) xcb_free_colormap(s->xcb, s->x11_argb_colormap);
          xcb_disconnect(s->xcb);
 diff --git a/mac/shell_mac.m b/mac/shell_mac.m
-index cd0ca25f5..1d425204b 100644
+index cd0ca25f5..84df3a397 100644
 --- a/mac/shell_mac.m
 +++ b/mac/shell_mac.m
-@@ -6968,3 +6968,6 @@ bool ui_shell_test_modal_present_no_glyph_budget(void) {
+@@ -1433,6 +1433,8 @@ static _Thread_local bool     tl_test_ime_skip_saw_repeat = false;
+     NSTrackingArea *_trackingArea;
+ }
+ @property (nonatomic, assign) uint64_t shellHandle;
++// BloodTheme: the last press of the left button, which a window drag starts from.
++@property (nonatomic, strong) NSEvent *lastDown;
+ - (void)pushNonPanelMouseDown:(NSEvent *)e button:(uint32_t)button;
+ @end
+ 
+@@ -1533,6 +1535,7 @@ static void dispatch_edit_action(NSView *view, uint64_t handle, SEL action) {
+     }
+ }
+ - (void)mouseDown:(NSEvent *)e {
++    self.lastDown = e;
+     [self pushNonPanelMouseDown:e button:UI_BUTTON_LEFT];
+     [super mouseDown:e];
+ }
+@@ -6968,3 +6971,40 @@ bool ui_shell_test_modal_present_no_glyph_budget(void) {
  
  uint64_t blood_ui_capabilities(void) { return UI_CAP_MAC_ALL; }
  uint64_t blood_ui_now_ns(void) { return any_scripted_headless() ? 0uLL : mac_mono_ns(); }
 +
-+// BloodTheme: a window frame of the app's own is not built for this system yet.
-+uint64_t blood_ui_window_frame(uint64_t host, uint64_t op) { (void)host; (void)op; return 0u; }
++// BloodTheme: what an app with its own window bar asks for. The values of `op` are those of
++// `Window.frame`: 0 own the frame, 1 move, 2 minimize, 3 zoom or restore, 4 is it zoomed.
++// A standard window already draws its content under a clear title bar, and the system's three
++// buttons stay at the top left.
++uint64_t blood_ui_window_frame(uint64_t host, uint64_t op) {
++    BORROW_SHELL(s, host);
++    if (!s || s->headless || !s->window || s->is_panel || ![NSThread isMainThread]) return 0u;
++    NSWindow *win = s->window;
++    switch (op) {
++        case 0u:
++            // The app says where the window can be dragged, not the strip of the hidden title bar.
++            win.movable = NO;
++            return 1u;
++        case 1u: {
++            UiMetalView *view = [s->metal_view isKindOfClass:[UiMetalView class]] ? (UiMetalView *)s->metal_view : nil;
++            NSEvent *down = view.lastDown;
++            if (!down || !([NSEvent pressedMouseButtons] & 1u)) return 0u;
++            // The drag keeps the release, so the app gets it here.
++            double inv_ui = (s->ui_scale > 0.0f) ? (1.0 / (double)s->ui_scale) : 1.0;
++            NSPoint pt = [view convertPoint:down.locationInWindow fromView:nil];
++            inbox_push(s, (HostEvent){
++                .kind = 5u,
++                .mods = translate_mods(down.modifierFlags) | (UI_BUTTON_LEFT << UI_BUTTON_SHIFT),
++                .a = (int32_t)lround(pt.x * inv_ui * 16.0),
++                .b = (int32_t)lround(pt.y * inv_ui * 16.0),
++                .t_ns = shell_now_ns(s),
++            });
++            [win performWindowDragWithEvent:down];
++            return 1u;
++        }
++        case 2u: [win miniaturize:nil]; return 1u;
++        case 3u: [win zoom:nil]; return 1u;
++        case 4u: return win.isZoomed ? 1u : 0u;
++        default: return 0u;
++    }
++}
 diff --git a/package.blood b/package.blood
 index 7f33bc1f5..d269ec5c9 100644
 --- a/package.blood
@@ -920,7 +971,7 @@ index 010850e34..bcfe8ff14 100644
 +    }
 +}
 diff --git a/window/core.blood b/window/core.blood
-index ade49aa8d..8105bdb82 100644
+index ade49aa8d..ee2b87784 100644
 --- a/window/core.blood
 +++ b/window/core.blood
 @@ -1553,6 +1553,27 @@ pub fn Window.set_panel_origin(mut sh: ui.Window, x: f32, y: f32) -> bool needs
@@ -941,7 +992,7 @@ index ade49aa8d..8105bdb82 100644
 +}
 +
 +/// Does `op`. `false` when the window is not maximized (`.IsMaximized`), or when this system or
-+/// window cannot do it. Only standard windows on Linux and Windows can so far.
++/// window cannot do it. Only standard windows can. On macOS the system's three buttons stay at the top left.
 +@budget(max_heap_allocs: 0)
 +pub fn Window.frame(mut sh: ui.Window, op: ui.FrameOp) -> bool needs { ui.WindowHost } {
 +    let code: u64 = match op { .Own => 0u64, .Move => 1u64, .Minimize => 2u64, .ToggleMaximize => 3u64, .IsMaximized => 4u64 }

@@ -112,3 +112,19 @@ test "dragging the empty part of the bar asks to move the window once" {
     }
     assert s.got == ["drag"]
 }
+
+priv fn draw_system(s: Frame, mut v: ui.View<FrameMsg>) {
+    v.col("root", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        let bar = controls.WindowBar { left: .Some(s.left), buttons: false, system: true }
+        controls.window_bar(mut v, "bar", bar, controls.WindowWords {}, s.look, 400.0) { move action => .Window { action } }
+    }
+}
+
+test "the bar under the buttons of macOS leaves room for them" {
+    let s = Frame {}
+    let c = FrameShown { w: ui.Scene.open<FrameMsg>(1024, 800.0, 600.0), sh: ui.FakeShell {} }
+    c.w.invalidate()
+    let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, draw_system)
+    let .Some(r) = c.w.rect_of(controls.window_button_id(frame_root(), "bar", .ToggleLeft)) else { assert false; return }
+    assert r.x >= controls.WINDOW_SYSTEM_BUTTONS_WIDTH
+}
