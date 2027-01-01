@@ -1,0 +1,225 @@
+/// The marks on the line of the player island, as they are used: keys and a mouse from the test.
+namespace controls
+
+@derive(Copy)
+priv enum MarksMsg { Do { action: controls.PlayerAction } }
+
+priv struct MarksDesk {
+    m: controls.MusicPlayer
+    marks: controls.PlayerMarks
+    look: controls.Look = controls.Look.of(theme.find("vein"), false)
+    got: Vec<controls.MarkAction> = []
+    wide: f32 = 900.0
+}
+
+priv fn marks_draw(s: MarksDesk, mut v: ui.View<MarksMsg>) {
+    let marks = controls.PlayerMarks { marks: s.marks.marks.clone(), now: s.marks.now, carried: s.marks.carried, part: s.marks.part, loudness: s.marks.loudness.clone(), loved: s.marks.loved }
+    let m = controls.MusicPlayer { state: s.m.state, title: s.m.title.clone(), subtitle: s.m.subtitle.clone(), position_ms: s.m.position_ms, length_ms: s.m.length_ms, compact: s.m.compact, folds: true, marking: .Some(marks) }
+    controls.player_island(mut v, "player", m, controls.PlayerWords {}, s.look, s.wide, 16.0) { action => .Do { action } }
+}
+
+// The app of the test does what the documentation of `MarkAction` says.
+priv fn marks_on(mut s: MarksDesk, move msg: MarksMsg, move cmds: ui.Cmds<MarksMsg>) -> ui.Cmds<MarksMsg> {
+    let .Do { action } = move msg
+    if action is .Mark { action: mark } {
+        s.got.push(mark)
+        match mark {
+            .Carry { id, at_ms } => s.marks.carried = .Some((id, at_ms)),
+            .Move { .. } | .Leave => s.marks.carried = .None,
+            .Stretch { stays_ms, moves_ms } => s.marks.part = .Some((stays_ms, moves_ms)),
+            .Part { from_ms, to_ms } => s.marks.part = .Some((from_ms, to_ms)),
+            _ => (),
+        }
+    }
+    move cmds
+}
+
+priv struct MarksScreen {
+    w: ui.Scene<MarksMsg>
+    sh: ui.FakeShell
+}
+
+priv fn marks_show(s: MarksDesk) -> MarksScreen {
+    let c = MarksScreen { w: ui.Scene.open<MarksMsg>(1024, s.wide, 200.0), sh: ui.FakeShell {} }
+    c.turn(s)
+    c
+}
+
+priv fn MarksScreen.turn(mut c: MarksScreen, s: MarksDesk) {
+    for _i in 0..3u64 {
+        c.w.invalidate()
+        let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, marks_draw)
+    }
+}
+
+/// Goes on with the Tab key until `id` has the keyboard.
+priv fn MarksScreen.focus(mut c: MarksScreen, mut s: MarksDesk, id: ui.Id) {
+    for _i in 0..40u64 {
+        if c.w.focused() == id { return }
+        c.send(mut s, .Key { key: .Tab })
+    }
+    assert c.w.focused() == id
+}
+
+priv fn MarksScreen.send(mut c: MarksScreen, mut s: MarksDesk, move ev: ui.Input) {
+    c.w.input_with(mut s, ev, marks_draw, marks_on)
+    c.turn(s)
+}
+
+priv fn MarksScreen.at(c: MarksScreen, id: ui.Id) -> ui.Rect {
+    let .Some(r) = c.w.rect_of(id) else { assert false; return ui.Rect.zero() }
+    r
+}
+
+// Presses at one place, goes to another and lets go there.
+priv fn MarksScreen.drag(mut c: MarksScreen, mut s: MarksDesk, from: (f32, f32), to: (f32, f32)) {
+    c.send(mut s, .Move { x: from.0, y: from.1 })
+    c.send(mut s, .Down { x: from.0, y: from.1 })
+    if from != to { c.send(mut s, .Move { x: to.0, y: to.1 }) }
+    c.send(mut s, .Up { x: to.0, y: to.1 })
+}
+
+priv fn marks_middle(r: ui.Rect) -> (f32, f32) { (r.x + r.w / 2.0, r.y + r.h / 2.0) }
+
+priv fn marks_line(s: MarksDesk) -> ui.Id { controls.player_line_id(ui.Id.root(), "player", s.wide) }
+priv fn marks_sign(s: MarksDesk, id: u64) -> ui.Id { controls.player_mark_id(ui.Id.root(), "player", s.wide, id) }
+
+/// A song of 100 seconds at 20 seconds, with a comment, a loved part and a comment with a heart.
+priv fn marked_song(wide: f32) -> MarksDesk {
+    MarksDesk {
+        wide
+        m: controls.MusicPlayer { state: .Paused, title: "Paper Boats", subtitle: "Example", position_ms: 20_000, length_ms: 100_000 }
+        marks: controls.PlayerMarks { marks: [
+            controls.PlayerMark { id: 7, at_ms: 30_000, comment: true, name: "Comment at 0:30" },
+            controls.PlayerMark { id: 8, at_ms: 50_000, until_ms: .Some(60_000), loved: true, name: "Heart" },
+            controls.PlayerMark { id: 9, at_ms: 80_000, until_ms: .Some(90_000), comment: true, loved: true, name: "Comment with a heart" },
+        ] }
+    }
+}
+
+test "a press on a sign opens its mark, with the mouse and the keyboard" {
+    for wide in [900.0f32, 400.0] {
+        let s = marked_song(wide)
+        let c = marks_show(s)
+        for id in [7u64, 8, 9] {
+            let at = marks_middle(c.at(marks_sign(s, id)))
+            s.got = []
+            c.drag(mut s, at, at)
+            assert s.got == [controls.MarkAction.Open { id }]
+            s.got = []
+            c.focus(mut s, marks_sign(s, id))
+            c.send(mut s, .Key { key: .Enter })
+            assert s.got == [controls.MarkAction.Open { id }]
+        }
+    }
+}
+
+test "a sign stands at its place, a heart alone in the middle of its part" {
+    for wide in [900.0f32, 400.0] {
+        let s = marked_song(wide)
+        let c = marks_show(s)
+        let l = c.at(marks_line(s))
+        for (id, part) in [(7u64, 0.3f32), (8, 0.55), (9, 0.8)] {
+            assert std.f32.abs(marks_middle(c.at(marks_sign(s, id))).0 - (l.x + l.w * part)) < 1.0
+        }
+    }
+}
+
+test "a sign is dragged to another place and stays inside the song" {
+    let s = marked_song(900.0)
+    let c = marks_show(s)
+    let l = c.at(marks_line(s))
+    let at = marks_middle(c.at(marks_sign(s, 7)))
+    c.drag(mut s, at, (at.0 + l.w * 0.1, at.1))
+    let .Move { id, at_ms } = s.got[s.got.len() - 1] else { assert false; return }
+    assert id == 7 && at_ms >= 39_900 && at_ms <= 40_100
+    assert s.got[0] is .Carry { .. }
+    // A part keeps its length, so it ends with the song.
+    s.got = []
+    let other = marks_middle(c.at(marks_sign(s, 9)))
+    c.drag(mut s, other, (other.0 + l.w, other.1))
+    assert s.got[s.got.len() - 1] == .Move { id: 9, at_ms: 90_000 }
+    s.got = []
+    c.focus(mut s, marks_sign(s, 7))
+    c.send(mut s, .Key { key: .Left })
+    c.send(mut s, .Key { key: .Right })
+    let (.Move { at_ms: left, .. }, .Move { at_ms: right, .. }) = (s.got[0], s.got[1]) else { assert false; return }
+    assert left / 100 == 289 || left / 100 == 290
+    assert right / 100 == 309 || right / 100 == 310
+}
+
+test "a drag in the lane marks a part, and its handles change it" {
+    let s = marked_song(900.0)
+    let c = marks_show(s)
+    let l = c.at(marks_line(s))
+    let y = l.y + l.h / 2.0
+    c.drag(mut s, (l.x + l.w * 0.15, y), (l.x + l.w * 0.05, y))
+    let .Part { from_ms, to_ms } = s.got[s.got.len() - 1] else { assert false; return }
+    assert from_ms >= 4_900 && from_ms <= 5_100 && to_ms >= 14_900 && to_ms <= 15_100
+    // The right handle goes on, and the left end stays.
+    c.drag(mut s, (l.x + l.w * 0.15, y), (l.x + l.w * 0.4, y))
+    let .Part { from_ms: same, to_ms: further } = s.got[s.got.len() - 1] else { assert false; return }
+    assert same == from_ms && further >= 39_900 && further <= 40_100
+    // So do the arrow keys, and no end passes the other.
+    c.focus(mut s, controls.player_handle_id(ui.Id.root(), "player", s.wide, true))
+    c.send(mut s, .Key { key: .Right })
+    assert s.got[s.got.len() - 1] == .Part { from_ms: same + 1_000, to_ms: further }
+}
+
+test "the tools comment, love and show, and the heart says when it is held" {
+    for wide in [900.0f32, 400.0] {
+        let s = marked_song(wide)
+        let c = marks_show(s)
+        for (tool, wanted) in [(controls.MarkAction.Comment, [controls.MarkAction.Comment]), (.Look, [.Look])] {
+            let .Some(id) = controls.player_tool_id(ui.Id.root(), "player", tool) else { assert false; return }
+            let at = marks_middle(c.at(id))
+            s.got = []
+            c.drag(mut s, at, at)
+            assert s.got == wanted
+        }
+        let .Some(love) = controls.player_tool_id(ui.Id.root(), "player", .Love) else { assert false; return }
+        let at = marks_middle(c.at(love))
+        s.got = []
+        c.drag(mut s, at, at)
+        assert s.got == [controls.MarkAction.Hold, .Release]
+        s.got = []
+        c.focus(mut s, love)
+        c.send(mut s, .Key { key: .Enter })
+        assert s.got == [controls.MarkAction.Love]
+    }
+}
+
+test "signs that are close are pushed apart and stay on the line" {
+    let near = spread([10.0, 12.0, 14.0], 300.0)
+    assert near[1] - near[0] >= 23.0 && near[2] - near[1] >= 23.0
+    let end = spread([290.0, 295.0, 300.0], 300.0)
+    assert end[2] <= 300.0 && end[1] <= end[2] - 23.0 && end[0] <= end[1] - 23.0
+    assert spread([10.0, 100.0], 300.0) == [10.0, 100.0]
+}
+
+test "the island is as high as it says, with the progress and with a waveform" {
+    for wide in [900.0f32, 400.0] {
+        for loud in [false, true] {
+            for compact in [false, true] {
+                let s = marked_song(wide)
+                if loud { s.marks.loudness = [0.2, 1.0, 0.4, 0.8] }
+                s.m.compact = compact
+                let c = marks_show(s)
+                let m = controls.MusicPlayer { state: .Paused, compact, marking: .Some(controls.PlayerMarks { loudness: s.marks.loudness.clone() }) }
+                let high = c.at(ui.Id.root().child("player").child("card")).h
+                assert high == controls.player_island_height(m, wide)
+                // Small, it shows neither the line nor the tools.
+                assert c.w.rect_of(marks_line(s)).is_none() == compact
+                let .Some(tool) = controls.player_tool_id(ui.Id.root(), "player", .Look) else { assert false; return }
+                assert c.w.rect_of(tool).is_none() == compact
+                if !compact {
+                    let card = c.at(ui.Id.root().child("player").child("card"))
+                    for id in [marks_line(s), tool, controls.player_seek_id(ui.Id.root(), "player", wide)] {
+                        let r = c.at(id)
+                        assert r.x >= card.x && r.y >= card.y && r.x + r.w <= card.x + card.w && r.y + r.h <= card.y + card.h
+                    }
+                }
+            }
+        }
+    }
+}

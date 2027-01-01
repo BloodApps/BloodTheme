@@ -4,21 +4,28 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Changed
+
+- `controls.sidebar_nav`: the chosen place is filled, a step lighter than the light under the mouse, and has
+  no frame around it.
+- `controls.window_bar` sets the app name (`WindowBar.title`) in the middle of the bar, not at its start.
+
 ### Added
 
 - `controls.window_menu`: the menu of a window, one panel with a search on top, the groups on the left and their
   entries on the right. The button that opens it is `WindowBar.menu`; its press arrives as `.Menu`, so a `match`
   over `WindowAction` needs that case, and `WindowWords` has its name in `menu`.
+- `controls.player_island` shows marks: comments and hearts at a spot or over a part of what plays, in a lane over
+  the progress or over a waveform (`MusicPlayer.marking`, `PlayerMarks`, `PlayerMark`). A sign opens its mark and can
+  be dragged to another place, a drag in the lane marks a part, and three buttons comment, love and choose what is
+  shown. All of it comes as `PlayerAction.Mark`, so a `match` over `PlayerAction` needs it, and one over `Icon` needs
+  the new `.CommentFull` and `.Eye`. `controls.player_island_height` says how high such an island is.
 - `controls.media_row` can show a picture, such as the cover of a song: `MediaRow.picture` fills the button
   before the title, and its sign lies on the dimmed picture.
 - `controls.music_player` and `controls.player_island` have a small size (`MusicPlayer.compact`): the button and
   the names, without the progress. The island grows and shrinks from one size to the other. With
   `MusicPlayer.folds` it has a button that sends `.Fold`, named by `PlayerWords.show_progress` and
   `hide_progress`. A `match` over `PlayerAction` needs `.Fold`, and one over `Icon` needs the new `.Left`.
-
-### Changed
-
-- `controls.window_bar` sets the app name (`WindowBar.title`) in the middle of the bar, not at its start.
 
 ## [0.4.0] - 2027-01-01
 

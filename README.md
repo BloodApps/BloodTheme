@@ -74,7 +74,7 @@ let design = theme.Design { control_height: 56, ..t.design }
 
 ### Edges in `accent_text`
 
-Some accents, such as the orange of Rescue, are too pale to stand alone on a light surface. So **in every theme**, draw an edge in `accent_text` around switches that are on, progress bars, focus rings and the frame of a selected item. On the side bar, draw that edge in `side_text` instead: there `accent_text` can be invisible.
+Some accents, such as the orange of Rescue, are too pale to stand alone on a light surface. So **in every theme**, draw an edge in `accent_text` around switches that are on, progress bars, focus rings and the frame of a selected item. On the side bar, draw that edge in `side_text` instead: there `accent_text` can be invisible. The chosen place of `controls.sidebar_nav` is the exception: it is filled, a step lighter than the light under the mouse, and has no edge.
 
 ## Sign-in page
 
@@ -130,6 +130,8 @@ controls.music_player(mut v, "player", song, controls.PlayerWords {}, look, widt
 | `controls.PLAYER_HEIGHT`, `controls.PLAYER_MIN_WIDTH` | the bar is 72 points high. It is as wide as you say, from 320 points on |
 
 `controls.player_island` draws the same player as an island above the bottom edge. With `MusicPlayer.compact` it is small, with the button and the names, and it grows into the full bar when `compact` goes. With `MusicPlayer.folds` a button at its end sends `.Fold`, and your app decides what `compact` is from then on.
+
+`MusicPlayer.marking` puts marks on that island: signs for comments and hearts in a lane over the progress, a spot or a part of the song each, and buttons to comment, to love and to choose what is shown. Your app keeps the marks as `controls.PlayerMark`, and gets `PlayerAction.Mark` when one is pressed or dragged, or when a drag in the lane marks a part. With `PlayerMarks.loudness` the island shows a waveform in the place of the progress.
 
 On a narrow bar "Loading" moves under the title and the two times are left out. A long title or problem is cut with "…".
 
