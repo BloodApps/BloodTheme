@@ -11,6 +11,7 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 - `controls.running_card`: something that runs and costs money, with its state, name, a large value, a
   line, the progress of a start and a button to stop or start it.
 - A double click on the empty part of the window bar maximizes or restores the window.
+- Tabs in the window bar (`controls.window_tab_bar`), each with a name, a state dot and an optional short value, and a button to add one.
 
 ### Changed
 
