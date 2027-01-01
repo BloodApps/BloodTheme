@@ -10,7 +10,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
     provide { ui.WindowHost } {
         if std.sys.Env.arg(0) is .Some(a) && a == "--check" {
             if text_fault() is .Some(fault) { std.sys.Stdio.eprintln("FAIL: ${fault}"); return 1 }
-            if std.os.windows() && frame_fault() is .Some(fault) { std.sys.Stdio.eprintln("FAIL: ${fault}"); return 1 }
+            if !std.os.linux() && frame_fault() is .Some(fault) { std.sys.Stdio.eprintln("FAIL: ${fault}"); return 1 }
             return run(60)
         }
         run(0)
@@ -94,7 +94,7 @@ fn differing_until(a: buf<u8>, b: buf<u8>, width: u64, end: u64) -> u64 {
     n
 }
 
-/// What is wrong with a window that draws its own frame, or `None`. Only Windows answers without a
+/// What is wrong with a window that draws its own frame, or `None`. Only Windows and macOS answer without a
 /// person or a window manager at the other end.
 fn frame_fault() -> Option<str> needs { ui.WindowHost } {
     let sh = ui.Window.open(640.0, 400.0, "Window test frame", .Dark, .Standard { min_w_pt: 320.0, min_h_pt: 200.0 })
