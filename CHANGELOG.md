@@ -6,9 +6,11 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Added
 
+- `controls.media_row`: a box to choose several rows (`RowWords.select`, `MediaRow.selected`), a button with three dots
+  for a menu (`RowWords.more`) and the badge of the chosen version in the button of the versions (`MediaRow.chosen`).
+  `RowAction` has `Select` and `More`, so a `match` over it needs those cases. `Icon.More` is new.
 - `controls.star_rating`: five stars that rate something. A press on the last given star takes the rating
   away. A `match` over `Icon` needs the new `.Star` and `.StarFull`.
-
 - `controls.side_handle`: the edge of a side bar that the mouse drags wider or narrower, for a bar on the left or
   on the right. `controls.side_size` keeps the width between `SideLimits.min` and `max` and folds the bar when it
   is dragged shut. `controls.sidebar_nav_sized` is `sidebar_nav` with a width of your own.
