@@ -425,16 +425,28 @@ function faders() {
     };
     const now = () => Number(fader.getAttribute("aria-valuenow"));
     const back = () => set(Number(fader.dataset.reset));
+    // How far from its middle the pointer took hold of the handle.
+    let off = 0;
+    const along = (event) => {
+      const box = fader.getBoundingClientRect();
+      return { at: lying ? event.clientX - box.left : box.bottom - event.clientY, long: lying ? box.width : box.height };
+    };
     const drag = (event) => {
       if (!fader.hasPointerCapture(event.pointerId)) return;
-      const box = fader.getBoundingClientRect();
-      const along = lying ? event.clientX - box.left : box.bottom - event.clientY;
-      set(((along - 5) / ((lying ? box.width : box.height) - 10)) * 100);
+      const { at, long } = along(event);
+      set(((at - off - 5) / (long - 10)) * 100);
     };
-    fader.addEventListener("pointerdown", (event) => { fader.setPointerCapture(event.pointerId); drag(event); });
+    fader.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      fader.setPointerCapture(event.pointerId);
+      const { at, long } = along(event);
+      const held = 5 + (now() / 100) * (long - 10);
+      off = Math.abs(at - held) <= 6 ? at - held : 0;
+      if (!off) drag(event);
+    });
     fader.addEventListener("pointermove", drag);
     fader.addEventListener("dblclick", back);
-    fader.addEventListener("wheel", (event) => { event.preventDefault(); set(now() + (event.deltaY + event.deltaX < 0 ? 2 : -2)); }, { passive: false });
+    fader.addEventListener("wheel", (event) => { event.preventDefault(); set(now() + (Math.abs(event.deltaX) > Math.abs(event.deltaY) ? Math.sign(event.deltaX) : -Math.sign(event.deltaY)) * 2); }, { passive: false });
     fader.addEventListener("keydown", (event) => {
       const to = { ArrowUp: now() + 1, ArrowRight: now() + 1, ArrowDown: now() - 1, ArrowLeft: now() - 1,
         PageUp: now() + 10, PageDown: now() - 10, Home: 0, End: 100, Delete: Number(fader.dataset.reset), Backspace: Number(fader.dataset.reset) }[event.key];
@@ -446,15 +458,16 @@ function faders() {
   }
 }
 
-// controls.level_meter with a made-up signal. With reduced motion it stands still. A click clears the clipping.
+// controls.level_meter with a made-up signal. With reduced motion it stands still.
 function meters() {
-  const levels = [...document.querySelectorAll(".level")].map((box) => ({ box, peak: 0, held: 0 }));
-  for (const { box } of levels) box.addEventListener("click", () => box.classList.remove("clipped"));
+  const levels = [...document.querySelectorAll(".level")].map((box) => ({ box, peak: 0, held: 0, clipped: 0 }));
   const draw = (time) => {
     levels.forEach((meter, n) => {
       const level = still ? 0.8 : Math.min(1, Math.abs(Math.sin(time / 310 + n)) * 0.6 + Math.abs(Math.sin(time / 1900 + n * 2)) * 0.42);
       if (level >= meter.peak || time - meter.held > 1200) { meter.peak = level; meter.held = time; }
-      if (level >= 1) meter.box.classList.add("clipped");
+      if (level >= 1) meter.clipped = time;
+      meter.box.classList.toggle("clipped", meter.clipped > 0 && time - meter.clipped < 2000);
+      meter.box.style.setProperty("--peak-colour", meter.peak >= 0.9 ? "var(--bad)" : meter.peak >= 0.75 ? "var(--warn)" : "var(--ok)");
       meter.box.style.setProperty("--level", level);
       meter.box.style.setProperty("--peak", meter.peak);
     });

@@ -145,7 +145,7 @@ controls.level_meter(mut v, "out", words.output, out, look, 160.0, 8.0)
 | `controls.Fader` | the value, where it goes back to, the step of an arrow key and the value in words |
 | `controls.LevelMeter` | level and peak from 0 to 1, clipping, where warning and problem start, and `segments` for blocks |
 
-A press puts the handle under the pointer, a drag moves it, a double click goes back to `reset_to`. The wheel works while the pointer is over it. With the keyboard, the arrows move by a step, PageUp and PageDown by ten, Home and End to the ends, Delete and Backspace back to `reset_to`.
+A press beside the handle puts it there, a drag moves it without a jump, a double click goes back to `reset_to`. The wheel works while the pointer is over it. With the keyboard, the arrows move by a step, PageUp and PageDown by ten, Home and End to the ends, Delete and Backspace back to `reset_to`.
 
 The meter only draws. The app holds the peak, decides when clipping is cleared, and maps decibels or other units to the scale.
 

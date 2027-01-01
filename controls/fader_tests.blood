@@ -51,10 +51,11 @@ priv fn StripShown.send(mut c: StripShown, mut s: Strip, move ev: ui.Input) {
     c.turn(mut s)
 }
 
-priv fn fader_id() -> ui.Id { ui.Id.root().child("root").child("gain").child("action") }
+priv fn fader_id() -> ui.Id { ui.Id.root().child("root").child("gain").child("cut").child("action") }
 
 priv fn StripShown.fader_rect(c: StripShown) -> ui.Rect {
-    let .Some(r) = c.w.rect_of(fader_id()) else { assert false; return ui.Rect.zero() }
+    // The whole fader. The part that takes the input is longer than what is seen of it.
+    let .Some(r) = c.w.rect_of(ui.Id.root().child("root").child("gain")) else { assert false; return ui.Rect.zero() }
     r
 }
 
@@ -92,6 +93,70 @@ test "a click on the handle changes nothing, a double click goes back to the def
     c.send(mut s, .Move { x, y: r.y + r.h })
     c.send(mut s, .Up { x, y: r.y + r.h })
     assert s.fader.value == 0.8
+}
+
+test "the handle does not jump when it is taken off its middle" {
+    for vertical in [true, false] {
+        let s = Strip { fader: controls.Fader { value: 0.5, vertical } }
+        let c = open_strip(mut s)
+        let r = c.fader_rect()
+        let (x, y) = if vertical { (r.x + r.w / 2.0, r.y + 104.0) } else { (r.x + 104.0, r.y + r.h / 2.0) }
+        c.send(mut s, .Down { x, y })
+        let (sx, sy) = if vertical { (x + 3.0, y) } else { (x, y + 3.0) }
+        c.send(mut s, .Move { x: sx, y: sy })
+        assert s.got.is_empty()
+        // 19 points are a tenth of the way.
+        let (mx, my) = if vertical { (x, y - 19.0) } else { (x + 19.0, y) }
+        c.send(mut s, .Move { x: mx, y: my })
+        assert close_to(s.fader.value, 0.6)
+        let (nx, ny) = if vertical { (x, y - 38.0) } else { (x + 38.0, y) }
+        c.send(mut s, .Move { x: nx, y: ny })
+        c.send(mut s, .Up { x: nx, y: ny })
+        assert close_to(s.fader.value, 0.7)
+    }
+}
+
+test "the fader takes no press outside of itself" {
+    let s = Strip { fader: controls.Fader { value: 1.0 } }
+    let c = open_strip(mut s)
+    let r = c.fader_rect()
+    assert r.h == 200.0
+    c.send(mut s, .Down { x: r.x + r.w / 2.0, y: r.y + r.h + 40.0 })
+    c.send(mut s, .Up { x: r.x + r.w / 2.0, y: r.y + r.h + 40.0 })
+    assert s.got.is_empty()
+}
+
+test "a press gives the fader the keyboard" {
+    let s = Strip {}
+    let c = open_strip(mut s)
+    let r = c.fader_rect()
+    let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    c.send(mut s, .Down { x, y })
+    c.send(mut s, .Up { x, y })
+    assert c.w.focused() == fader_id()
+    c.send(mut s, .Key { key: .Up })
+    assert close_to(s.fader.value, 0.51)
+}
+
+test "small wheel events of a trackpad count as parts of a notch, and an end sends nothing" {
+    let s = Strip {}
+    let c = open_strip(mut s)
+    let r = c.fader_rect()
+    let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    for _i in 0..24u64 { c.send(mut s, .Wheel { x, y, dy: -1.0 }) }
+    assert close_to(s.fader.value, 0.52)
+    s.fader.value = 1.0
+    s.got.clear()
+    c.turn(mut s)
+    c.send(mut s, .Wheel { x, y, dy: -40.0 })
+    assert s.got.is_empty()
+}
+
+test "without words a screen reader hears the percentage" {
+    let s = Strip { fader: controls.Fader { value: 0.25 }, meter: controls.LevelMeter { level: 0.6, clipped: true } }
+    let c = open_strip(mut s)
+    assert c.w.a11y.speak(fader_id()).contains("25 %")
+    assert c.w.a11y.speak(ui.Id.root().child("root").child("out")).contains("60 %, Clipping")
 }
 
 test "the wheel raises and lowers the value" {
