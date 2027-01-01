@@ -412,6 +412,30 @@ With the mouse, a press on the wave moves the cursor, a drag selects, a double c
 
 For an overview above a zoomed view, draw a second waveform of the same peaks with `frame` set to the zoomed part and `can_select`, `can_mark` and `can_fade` off. A press or a drag on it gives `.Point`, and the app moves the zoomed view there.
 
+### Value curve
+
+A value that changes over time, such as a volume, as a curve through points that can be added, moved and removed. The app keeps the points; `apply` does what an action asks for.
+
+```blood
+controls.value_curve(mut v, "volume", s.volume, controls.CurveWords {}, look, width, 72.0) { action => .Volume { action } }
+// in the update:
+.Volume { action } => s.volume.apply(action),
+```
+
+| Part | What it does |
+|---|---|
+| `controls.ValueCurve` | what is shown: the `points` in the order of their time, the `length` of the time, the `view`, the `cursor`, `min`, `max` and `rest`, the grid `step`, `value_step`, the `label`, `cursor_text`, the colour of the line and `can_edit` |
+| `controls.CurvePoint` | a time `at`, a `value` and the `text` a screen reader says about it |
+| `controls.CurveAction` | what the user wants: `.Point`, `.Add`, `.Move` or `.Remove` |
+| `controls.CurveView` | the part of the time to show |
+| `controls.CurveWords` | the words a screen reader hears and the text without a time, in English unless you set them |
+| `controls.CURVE_MIN_WIDTH`, `controls.CURVE_MIN_HEIGHT` | it is as wide and high as you say, from 160 by 56 points on |
+| `controls.CURVE_EDGE` | the points kept free left and right of the time shown, so that a point at an end can be taken hold of |
+
+Times are whole numbers in any unit of yours. To follow the zoom and scroll of a ruler above the curve, give both the same `view`, and let the ruler start and end `controls.CURVE_EDGE` points inside the curve. The curve has no ground of its own, so it can lie in a lane of your app.
+
+With the mouse, a press on the field moves the cursor, a double click adds a point or removes the one under it, and points are dragged. With the keyboard on the field, Left and Right move the cursor, Home and End go to the start and the end, and Enter adds a point to the line at the cursor. On a point, Left and Right move it in time and Up and Down change its value, ten times as far with Shift, Home and End give it the lowest and the highest value, Enter moves the cursor to it and Delete or Backspace removes it. A point never passes its neighbours. Space is never taken. A screen reader hears the name of every part and its text. Handles are drawn for up to 200 points in the view.
+
 ## With Blood's window library
 
 The package holds only values and does not depend on `ui`. [`example/`](example/example.blood) shows how to turn a palette into a `ui.Style` for a button, a panel and a text:

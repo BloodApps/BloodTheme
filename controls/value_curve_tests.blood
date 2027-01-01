@@ -1,0 +1,312 @@
+/// The value curve as it is used, without a window: keys and a mouse from the test.
+namespace controls
+
+@derive(Copy)
+priv enum CurveMsg { Do { action: controls.CurveAction } }
+
+/// An app with one curve: it does what the control asks for, as a real one would.
+priv struct CurveDesk {
+    m: controls.ValueCurve
+    look: controls.Look = controls.Look.of(theme.find("vein"), false)
+    words: controls.CurveWords = controls.CurveWords {}
+    got: Vec<controls.CurveAction> = []
+    wide: f32 = 1024.0
+    high: f32 = 124.0
+}
+
+priv fn curve_draw(s: CurveDesk, mut v: ui.View<CurveMsg>) {
+    controls.value_curve(mut v, "curve", s.m, s.words, s.look, s.wide, s.high) { action => .Do { action } }
+}
+
+priv fn curve_on(mut s: CurveDesk, move msg: CurveMsg, move cmds: ui.Cmds<CurveMsg>) -> ui.Cmds<CurveMsg> {
+    match move msg {
+        .Do { action } => {
+            s.got.push(action)
+            s.m.apply(action)
+        }
+    }
+    move cmds
+}
+
+priv struct CurveScreen {
+    w: ui.Scene<CurveMsg>
+    sh: ui.FakeShell
+}
+
+priv fn curve_show(s: CurveDesk) -> CurveScreen {
+    let c = CurveScreen { w: ui.Scene.open<CurveMsg>(1024, s.wide, s.high + 20.0), sh: ui.FakeShell {} }
+    c.turn(s)
+    c
+}
+
+priv fn CurveScreen.turn(mut c: CurveScreen, s: CurveDesk) {
+    for _i in 0..3u64 {
+        c.w.invalidate()
+        let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, curve_draw)
+    }
+}
+
+priv fn CurveScreen.send(mut c: CurveScreen, mut s: CurveDesk, move ev: ui.Input) {
+    c.w.input_with(mut s, ev, curve_draw, curve_on)
+    c.turn(s)
+}
+
+priv fn CurveScreen.key(mut c: CurveScreen, mut s: CurveDesk, move key: ui.KeyIn) { c.send(mut s, .Key { key }) }
+
+priv fn CurveScreen.shift(mut c: CurveScreen, mut s: CurveDesk, move key: ui.KeyIn) { c.send(mut s, .Key { key, mods: ui.Mods { shift: true } }) }
+
+priv fn CurveScreen.click(mut c: CurveScreen, mut s: CurveDesk, x: f32, y: f32) {
+    c.send(mut s, .Move { x, y })
+    c.send(mut s, .Down { x, y })
+    c.send(mut s, .Up { x, y })
+}
+
+/// Presses at `x`, `y`, moves by `dx`, `dy` in a few steps and lets go.
+priv fn CurveScreen.drag(mut c: CurveScreen, mut s: CurveDesk, x: f32, y: f32, dx: f32, dy: f32) {
+    c.send(mut s, .Move { x, y })
+    c.send(mut s, .Down { x, y })
+    for i in 1..=4u64 { c.send(mut s, .Move { x: x + dx * i.to_f32() / 4.0, y: y + dy * i.to_f32() / 4.0 }) }
+    c.send(mut s, .Up { x: x + dx, y: y + dy })
+}
+
+priv fn CurveScreen.said(c: CurveScreen) -> str { c.w.a11y.speak(c.w.focused()) }
+
+/// Presses Tab until the part whose name starts with `name` has the keyboard, and gives its place.
+priv fn CurveScreen.reach(mut c: CurveScreen, mut s: CurveDesk, name: str) -> ui.Rect {
+    for _i in 0..20u64 {
+        c.key(mut s, .Tab)
+        if c.said().starts_with(name) { break }
+    }
+    assert c.said().starts_with(name)
+    let .Some(r) = c.w.rect_of(c.w.focused()) else { assert false; return ui.Rect.zero() }
+    s.got.clear()
+    r
+}
+
+priv fn curve_middle(r: ui.Rect) -> (f32, f32) { (r.x + r.w / 2.0, r.y + r.h / 2.0) }
+
+/// A time of 1000 on a field 1000 points wide, and values from 0 to 1 on 100 points.
+priv fn curve_song() -> CurveDesk {
+    CurveDesk {
+        m: controls.ValueCurve {
+            length: 1000
+            points: [controls.CurvePoint { at: 200, value: 0.25 }, controls.CurvePoint { at: 600, value: 0.75 }]
+        }
+    }
+}
+
+priv fn curve_near(value: f32, wanted: f32) -> bool { std.f32.abs(value - wanted) < 0.011 }
+
+priv fn curve_by(at: u64, wanted: u64) -> bool { at + 2 >= wanted && at <= wanted + 2 }
+
+test "the line runs from point to point and level outside of them" {
+    let s = curve_song()
+    assert s.m.value_at(0) == 0.25
+    assert s.m.value_at(200) == 0.25
+    assert curve_near(s.m.value_at(400), 0.5)
+    assert s.m.value_at(1000) == 0.75
+    s.m.points = []
+    assert s.m.value_at(10) == 0.5
+    // Two points at one time are a jump to the later one.
+    s.m.points = [controls.CurvePoint { at: 100, value: 0.1 }, controls.CurvePoint { at: 100, value: 0.9 }]
+    assert s.m.value_at(100) == 0.9
+}
+
+test "an empty curve is a level line at rest" {
+    let curve = controls.ValueCurve { length: 1000, rest: 0.25 }
+    let corners = curve_line(curve, 0, 1000, 400.0, 124.0)
+    assert corners.len() == 2
+    let (_, y) = corners[1]
+    assert std.f32.abs(y - 87.0) < 0.01
+}
+
+test "the line follows the view" {
+    let s = curve_song()
+    let corners = curve_line(s.m, 400, 800, 400.0, 124.0)
+    assert corners.len() == 3
+    let (x0, y0) = corners[0]
+    let (x1, y1) = corners[1]
+    let (x2, _) = corners[2]
+    assert x0 == 0.0 && std.f32.abs(x1 - 200.0) < 0.01 && std.f32.abs(x2 - 400.0) < 0.01
+    // 0.5 is in the middle, 0.75 a quarter below the top.
+    assert std.f32.abs(y0 - 62.0) < 0.01 && std.f32.abs(y1 - 37.0) < 0.01
+}
+
+test "a line with very many points stays within one canvas" {
+    let points: Vec<controls.CurvePoint> = []
+    for i in 0..5000u64 { points.push(controls.CurvePoint { at: i, value: 0.5 }) }
+    let curve = controls.ValueCurve { length: 5000, points }
+    let corners = curve_line(curve, 0, 5000, 800.0, 100.0)
+    assert corners.len() <= CURVE_MAX_STROKES + 1
+    assert corners.len() > CURVE_MAX_STROKES / 2
+}
+
+test "applying keeps the points in the order of their time" {
+    let s = curve_song()
+    s.m.apply(.Add { at: 400, value: 1.0 })
+    s.m.apply(.Add { at: 900, value: 0.0 })
+    s.m.apply(.Add { at: 0, value: 0.0 })
+    assert s.m.points.len() == 5
+    for i in 1..s.m.points.len() { assert s.m.points[i - 1].at <= s.m.points[i].at }
+    s.m.apply(.Remove { point: 0 })
+    s.m.apply(.Move { point: 99, at: 1, value: 1.0 })
+    assert s.m.points.len() == 4 && s.m.points[0].at == 200
+}
+
+test "a double click on the field adds a point there" {
+    let s = curve_song()
+    let c = curve_show(s)
+    let r = c.reach(mut s, "Value curve")
+    // 400 in time, and a value of 0.8.
+    c.click(mut s, r.x + 400.0, r.y + 32.0)
+    c.click(mut s, r.x + 400.0, r.y + 32.0)
+    assert s.m.points.len() == 3
+    assert curve_by(s.m.points[1].at, 400) && curve_near(s.m.points[1].value, 0.8)
+}
+
+test "a double click on a point removes it" {
+    let s = curve_song()
+    let c = curve_show(s)
+    let (x, y) = curve_middle(c.reach(mut s, "Point 2"))
+    c.click(mut s, x, y)
+    c.click(mut s, x, y)
+    assert s.m.points.len() == 1 && s.m.points[0].at == 200
+    for a in s.got { assert !(a is .Add { at: _, value: _ }) }
+}
+
+test "a press on a point gives it the keyboard and asks for nothing" {
+    let s = curve_song()
+    let c = curve_show(s)
+    let (x, y) = curve_middle(c.reach(mut s, "Point 2"))
+    c.key(mut s, .Tab)
+    s.got.clear()
+    c.click(mut s, x, y)
+    assert s.got.is_empty()
+    assert c.said().starts_with("Point 2")
+}
+
+test "a point is dragged in time and value, and never past its neighbours" {
+    let s = curve_song()
+    let c = curve_show(s)
+    let (x, y) = curve_middle(c.reach(mut s, "Point 1"))
+    c.drag(mut s, x + 4.0, y - 3.0, 100.0, -25.0)
+    assert curve_by(s.m.points[0].at, 300) && curve_near(s.m.points[0].value, 0.5)
+    let (again, up) = curve_middle(c.reach(mut s, "Point 1"))
+    c.drag(mut s, again, up, 900.0, 500.0)
+    assert s.m.points[0].at == 600 && s.m.points[0].value == 0.0
+    assert s.m.points[1].at == 600
+}
+
+test "a drag straight up keeps the time exactly" {
+    let s = curve_song()
+    let c = curve_show(s)
+    let (x, y) = curve_middle(c.reach(mut s, "Point 2"))
+    c.drag(mut s, x, y, 0.0, -10.0)
+    assert s.m.points[1].at == 600 && curve_near(s.m.points[1].value, 0.85)
+}
+
+test "with a step, a point lands on the grid" {
+    let s = curve_song()
+    s.m.step = 250
+    let c = curve_show(s)
+    let (x, y) = curve_middle(c.reach(mut s, "Point 1"))
+    c.drag(mut s, x, y, 80.0, 0.0)
+    assert s.m.points[0].at == 250
+}
+
+test "keys move a point, change its value and remove it" {
+    let s = curve_song()
+    let c = curve_show(s)
+    let _ = c.reach(mut s, "Point 1")
+    c.key(mut s, .Right)
+    assert s.m.points[0].at == 210
+    c.shift(mut s, .Left)
+    assert s.m.points[0].at == 110
+    c.key(mut s, .Up)
+    assert curve_near(s.m.points[0].value, 0.26)
+    c.shift(mut s, .Down)
+    assert curve_near(s.m.points[0].value, 0.16)
+    c.key(mut s, .End)
+    assert s.m.points[0].value == 1.0
+    c.key(mut s, .Up)
+    assert s.m.points[0].value == 1.0
+    c.key(mut s, .Home)
+    assert s.m.points[0].value == 0.0
+    s.got.clear()
+    c.key(mut s, .Enter)
+    assert s.got.len() == 1 && s.got[0] == controls.CurveAction.Point { at: 110 }
+    c.key(mut s, .Delete)
+    assert s.m.points.len() == 1
+}
+
+test "the keyboard adds a point on the line at the cursor" {
+    let s = curve_song()
+    s.m.cursor = .Some(390)
+    let c = curve_show(s)
+    let _ = c.reach(mut s, "Value curve")
+    c.key(mut s, .Right)
+    assert s.m.cursor == .Some(400)
+    c.key(mut s, .Enter)
+    assert s.m.points.len() == 3 && s.m.points[1].at == 400 && curve_near(s.m.points[1].value, 0.5)
+}
+
+test "space stays with the app" {
+    let s = curve_song()
+    let c = curve_show(s)
+    let _ = c.reach(mut s, "Value curve")
+    c.key(mut s, .Space)
+    let _ = c.reach(mut s, "Point 1")
+    c.key(mut s, .Space)
+    assert s.got.is_empty()
+}
+
+test "the screen reader hears the names and texts of the app" {
+    let s = curve_song()
+    s.m.label = "Pegel"
+    s.m.cursor_text = "Takt 1, leise"
+    s.m.points[0] = controls.CurvePoint { at: 200, value: 0.25, text: "Takt 2, -12 dB" }
+    s.words = controls.CurveWords { point: "Punkt" }
+    let c = curve_show(s)
+    let _ = c.reach(mut s, "Pegel")
+    assert c.said().contains("Takt 1, leise")
+    let _ = c.reach(mut s, "Punkt 1")
+    assert c.said().contains("Takt 2, -12 dB")
+    let _ = c.reach(mut s, "Punkt 2")
+    assert c.said().contains("600, 0.75")
+}
+
+test "without editing, there are no handles and nothing is added" {
+    let s = curve_song()
+    s.m.can_edit = false
+    let c = curve_show(s)
+    let r = c.reach(mut s, "Value curve")
+    c.key(mut s, .Tab)
+    assert c.said().starts_with("Value curve")
+    c.click(mut s, r.x + 400.0, r.y + 32.0)
+    c.click(mut s, r.x + 400.0, r.y + 32.0)
+    c.key(mut s, .Enter)
+    assert s.m.points.len() == 2
+}
+
+test "points outside the view have no handle" {
+    let s = curve_song()
+    s.m.view = .Some(controls.CurveView { from: 400, to: 800 })
+    let c = curve_show(s)
+    let _ = c.reach(mut s, "Point 2")
+    for _i in 0..4u64 {
+        c.key(mut s, .Tab)
+        assert !c.said().starts_with("Point 1")
+    }
+}
+
+test "a small curve and an empty one lay out without overflow" {
+    let s = curve_song()
+    s.wide = 160.0
+    s.high = 56.0
+    s.m.label = "A label that is far too long for so small a curve"
+    let c = curve_show(s)
+    assert ui.lint_layout(c.w, ui.LayoutLintConfig {}).is_empty()
+    s.m.length = 0
+    c.turn(s)
+    assert ui.lint_layout(c.w, ui.LayoutLintConfig {}).is_empty()
+}
