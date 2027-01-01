@@ -11,11 +11,64 @@ index 9059723..7f9c39f 100644
      /// Publishes projected logical-point overlay hit rects (`rects[i].rect = [x, y, w, h]`, `radii`
      /// ignored), partitioned so `rects[0..blocking_len]` are `blocks_input: true` containers (which
      /// also block keyboard/drag delivery to covered hosted sibling views) and `rects[blocking_len..]`
+diff --git a/linux/shaders.wgsl.inc b/linux/shaders.wgsl.inc
+index 09a95e2..d8b3adb 100644
+--- a/linux/shaders.wgsl.inc
++++ b/linux/shaders.wgsl.inc
+@@ -876,3 +876,37 @@ fn tri_fs(in: TriVOut) -> @location(0) vec4f {
+     }
+     return in.color * clip_cov;
+ }
++
++// The round corners of a window with its own frame: what is there in the four corner squares is
++// multiplied by how much of it the corner circle covers, so the desktop shows around it. The instance
++// index is the radius in points.
++struct CornerVOut {
++    @builtin(position) pos: vec4<f32>,
++    // From the middle of the corner circle.
++    @location(0) away: vec2<f32>,
++    @location(1) @interpolate(flat) radius: f32,
++}
++
++@vertex
++fn corner_vs(@builtin(vertex_index) vid: u32, @builtin(instance_index) radius: u32) -> CornerVOut {
++    let r = f32(radius);
++    // Six vertices for each corner: top left, top right, bottom left, bottom right.
++    let side = vec2<f32>(f32((vid / 6u) & 1u), f32((vid / 6u) >> 1u));
++    var unit = array<vec2<f32>, 6>(
++        vec2<f32>(0.0, 0.0), vec2<f32>(1.0, 0.0), vec2<f32>(0.0, 1.0),
++        vec2<f32>(1.0, 0.0), vec2<f32>(1.0, 1.0), vec2<f32>(0.0, 1.0),
++    );
++    let pt = side * (u.viewport_pt - vec2<f32>(r)) + unit[vid % 6u] * r;
++    var out: CornerVOut;
++    out.pos = to_ndc(pt);
++    out.away = pt - (vec2<f32>(r) + side * (u.viewport_pt - vec2<f32>(2.0 * r)));
++    out.radius = r;
++    return out;
++}
++
++@fragment
++fn corner_fs(in: CornerVOut) -> @location(0) vec4<f32> {
++    // Smooth over one pixel of the screen.
++    let cover = clamp((in.radius - length(in.away)) * max(u.scale, 1.0) + 0.5, 0.0, 1.0);
++    return vec4<f32>(0.0, 0.0, 0.0, cover);
++}
 diff --git a/linux/shell_linux.c b/linux/shell_linux.c
-index ed6c338..71ce378 100644
+index ed6c338..dc47e35 100644
 --- a/linux/shell_linux.c
 +++ b/linux/shell_linux.c
-@@ -2704,6 +2704,14 @@ uint64_t blood_ui_panel_origin(uint64_t host, float *xy_out, uint64_t xy_cap) {
+@@ -2064,6 +2064,10 @@ static uint64_t present_scene(
+         );
+     }
+     ui_gpu_set_icon_run_prefix(s->gpu, ic_prefix);
++    // Round corners for a window with its own frame, square ones while it fills the screen.
++    bool rounded = s->own_frame && !s->maximized && !s->fullscreen
++        && (s->kind == UI_SURFACE_WAYLAND || s->x11_argb_colormap);
++    ui_gpu_set_corners(s->gpu, rounded ? FRAME_RADIUS_PT : 0u);
+     uint64_t us = ui_gpu_render_scene(
+         s->gpu, eff_tris, eff_tn, eff_quads, eff_qn, eff_runs, eff_rn, eff_text, eff_tlen,
+         eff_strokes, eff_sn, eff_images, eff_in, eff_clips, eff_cn, (float)sidebar_w_milli / 256.0f
+@@ -2704,6 +2708,14 @@ uint64_t blood_ui_panel_origin(uint64_t host, float *xy_out, uint64_t xy_cap) {
          && x11_panel_origin(s, xy_out);
  }
  
@@ -30,7 +83,7 @@ index ed6c338..71ce378 100644
  uint64_t blood_ui_set_panel_origin(uint64_t host, float x, float y) {
      BORROW_SHELL(s, host);
      return s && !s->dead && s->kind == UI_SURFACE_XCB && x11_set_panel_origin(s, x, y);
-@@ -2775,6 +2783,7 @@ uint64_t blood_ui_set_ime_cursor(uint64_t host, const UiImeCursor *cursor, uint6
+@@ -2775,6 +2787,7 @@ uint64_t blood_ui_set_ime_cursor(uint64_t host, const UiImeCursor *cursor, uint6
          pthread_mutex_unlock(&s->mu);
      }
      if (s->kind == UI_SURFACE_WAYLAND) return wayland_sync_ime_cursor(s, next);
@@ -38,7 +91,7 @@ index ed6c338..71ce378 100644
      return 0u;
  #endif
  #if !UI_LINUX_HAS_TEXT_INPUT
-@@ -3109,6 +3118,7 @@ uint64_t blood_ui_panel_origin(uint64_t host, float *xy_out, uint64_t xy_cap) {
+@@ -3109,6 +3122,7 @@ uint64_t blood_ui_panel_origin(uint64_t host, float *xy_out, uint64_t xy_cap) {
      (void)host; (void)xy_out; (void)xy_cap; return 0u;
  }
  uint64_t blood_ui_set_panel_origin(uint64_t host, float x, float y) { (void)host; (void)x; (void)y; return 0u; }
@@ -47,7 +100,7 @@ index ed6c338..71ce378 100644
  int32_t  blood_ui_launch_prev_pid(uint64_t host) { (void)host; return 0; }
  uint64_t blood_ui_reload_shaders(uint64_t host, const uint8_t *msl_src, uint64_t msl_len) {
 diff --git a/linux/shell_linux.h b/linux/shell_linux.h
-index a200655..63a47cd 100644
+index a200655..8714bc2 100644
 --- a/linux/shell_linux.h
 +++ b/linux/shell_linux.h
 @@ -178,6 +178,10 @@ typedef struct LinuxShell {
@@ -86,7 +139,7 @@ index a200655..63a47cd 100644
      xcb_atom_t        wm_state;
      xcb_atom_t        net_sticky;
      uint64_t          x11_withdraw_deadline_ns;
-@@ -367,11 +382,47 @@ UI_LINUX_INTERNAL uint64_t wayland_set_cursor(LinuxShell *s, uint32_t kind);
+@@ -367,11 +382,49 @@ UI_LINUX_INTERNAL uint64_t wayland_set_cursor(LinuxShell *s, uint32_t kind);
  UI_LINUX_INTERNAL uint64_t fill_wayland_display(const LinuxShell *s, UiDisplayMetrics *out);
  #if UI_LINUX_HAS_TEXT_INPUT
  UI_LINUX_INTERNAL uint64_t wayland_sync_ime_cursor(LinuxShell *s, UiImeCursor next);
@@ -101,6 +154,8 @@ index a200655..63a47cd 100644
 +#define FRAME_EDGE_PT 6.0
 +// A corner reaches further along both edges, so that it is not a target of a few points only.
 +#define FRAME_CORNER_PT 16.0
++// The round corners of a window with its own frame.
++#define FRAME_RADIUS_PT 10u
 +enum { FRAME_TOP = 1, FRAME_BOTTOM = 2, FRAME_LEFT = 4, FRAME_RIGHT = 8 };
 +// The edges within reach of the point, as xdg_toplevel counts them.
 +static inline uint32_t frame_edges(double x, double y, double w, double h) {
@@ -377,6 +432,20 @@ index 0044fe7..414deab 100644
          pen += g->adv;
      }
  }
+diff --git a/linux/ui_linux.h b/linux/ui_linux.h
+index 5345197..9257a43 100644
+--- a/linux/ui_linux.h
++++ b/linux/ui_linux.h
+@@ -236,6 +236,9 @@ UiGpu   *ui_gpu_create(const UiSurface *surf, uint32_t width_pt, uint32_t height
+ uint32_t ui_gpu_max_dim(const UiGpu *g);
+ // Called once after the native backend chooses an alpha-capable window, before first present.
+ void     ui_gpu_enable_transparency(UiGpu *g);
++// Rounds the corners of what is drawn next with `radius_pt` points, 0 for square ones. It shows only
++// where the surface can be seen through.
++void     ui_gpu_set_corners(UiGpu *g, uint32_t radius_pt);
+ // Sets the opaque background clear theme (false = dark, true = light), matching macOS content_bg.
+ void     ui_gpu_set_theme(UiGpu *g, bool light);
+ void     ui_gpu_resize(UiGpu *g, uint32_t width_pt, uint32_t height_pt, float scale);
 diff --git a/linux/wayland_linux.c b/linux/wayland_linux.c
 index 64debaa..7c0e1f8 100644
 --- a/linux/wayland_linux.c
@@ -583,10 +652,101 @@ index 64debaa..7c0e1f8 100644
 +    return 1u;
 +}
 diff --git a/linux/wgpu_linux.c b/linux/wgpu_linux.c
-index 4c58f3c..9efac65 100644
+index 4c58f3c..fe219fa 100644
 --- a/linux/wgpu_linux.c
 +++ b/linux/wgpu_linux.c
-@@ -2365,6 +2365,7 @@ UI_LINUX_DEP_LIB("freetype");
+@@ -102,6 +102,7 @@ struct UiGpu {
+     WGPUPipelineLayout  image_pl;
+     WGPURenderPipeline  quad_pso;
+     WGPURenderPipeline  vibrancy_pso;
++    WGPURenderPipeline  corner_pso;
+     WGPURenderPipeline  glyph_pso;
+     WGPURenderPipeline  color_glyph_pso;
+     WGPURenderPipeline  stroke_pso;
+@@ -143,6 +144,8 @@ struct UiGpu {
+     WGPUTextureFormat   view_fmt;
+     WGPUCompositeAlphaMode alpha_mode;
+     WGPUCompositeAlphaMode panel_alpha_mode;
++    uint32_t            corner_pt;    // round corners of this many points, 0 for square ones
++    bool                opaque_clear; // see-through only for the corners
+     bool                surface_ok;
+     bool                surface_configured;
+     bool                headless;
+@@ -557,7 +560,13 @@ static bool make_pipelines(UiGpu *g) {
+     g->tri_pso = make_pso(g, g->frame_pl, "tri_vs", "tri_fs");
+     g->stroke_pso = make_pso(g, g->frame_pl, "stroke_vs", "stroke_fs");
+     g->image_pso = make_pso(g, g->image_pl, "image_vs", "image_fs");
+-    return g->tri_pso && g->quad_pso && g->vibrancy_pso && g->glyph_pso && g->color_glyph_pso && g->stroke_pso && g->image_pso;
++    // What is there times the alpha of the shader: cuts the corners out of a finished frame.
++    WGPUBlendState cut_blend = {
++        .color = { .operation = WGPUBlendOperation_Add, .srcFactor = WGPUBlendFactor_Zero, .dstFactor = WGPUBlendFactor_SrcAlpha },
++        .alpha = { .operation = WGPUBlendOperation_Add, .srcFactor = WGPUBlendFactor_Zero, .dstFactor = WGPUBlendFactor_SrcAlpha },
++    };
++    g->corner_pso = make_pso_with_blend(g, g->frame_pl, "corner_vs", "corner_fs", cut_blend);
++    return g->tri_pso && g->quad_pso && g->vibrancy_pso && g->glyph_pso && g->color_glyph_pso && g->stroke_pso && g->image_pso && g->corner_pso;
+ }
+ 
+ static WGPUBindGroup make_frame_group(UiGpu *g) {
+@@ -921,6 +930,17 @@ void ui_gpu_set_theme(UiGpu *g, bool light) {
+     g->theme_light = light;
+ }
+ 
++void ui_gpu_set_corners(UiGpu *g, uint32_t radius_pt) {
++    if (!g) return;
++    g->corner_pt = radius_pt;
++    if (radius_pt && g->panel_alpha_mode != WGPUCompositeAlphaMode_Auto && g->alpha_mode != g->panel_alpha_mode) {
++        g->alpha_mode = g->panel_alpha_mode;
++        // Only the corners are to be seen through: the frame still starts filled.
++        g->opaque_clear = true;
++        g->surface_ok = false;
++    }
++}
++
+ uint32_t ui_gpu_max_dim(const UiGpu *g) {
+     return g ? g->max_dim : UI_MAX_IMAGE_DIM;
+ }
+@@ -1625,8 +1645,9 @@ uint64_t ui_gpu_render_scene(
+         return 0;
+     }
+ 
+-    bool transparent = g->alpha_mode == WGPUCompositeAlphaMode_Premultiplied ||
++    bool see_through = g->alpha_mode == WGPUCompositeAlphaMode_Premultiplied ||
+                        g->alpha_mode == WGPUCompositeAlphaMode_Inherit;
++    bool transparent = see_through && !g->opaque_clear;
+     WGPURenderPassColorAttachment ca = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;
+     ca.view = view;
+     ca.loadOp = WGPULoadOp_Clear;
+@@ -1658,6 +1679,10 @@ uint64_t ui_gpu_render_scene(
+         (ic_prefix && ov_max_band) ? ov_ig_first : NULL, (ic_prefix && ov_max_band) ? ov_ig_count : NULL,
+         ov_g_mask,
+         ov_max_band ? ov_g_first : NULL, ov_max_band ? ov_g_count : NULL);
++    if (g->corner_pt && see_through) {
++        wgpuRenderPassEncoderSetPipeline(rp, g->corner_pso);
++        wgpuRenderPassEncoderDraw(rp, 24, 1, 0, g->corner_pt);
++    }
+     wgpuRenderPassEncoderEnd(rp);
+     wgpuRenderPassEncoderRelease(rp);
+     if (g->post_next && !is_device_lost(g)) {
+@@ -2127,7 +2152,9 @@ void ui_gpu_destroy(UiGpu *g) {
+     if (g->atlas_tex) wgpuTextureRelease(g->atlas_tex);
+     WGPUBuffer bufs[6] = { g->uni_buf, g->quad_buf, g->glyph_buf, g->clip_buf, g->stroke_buf, g->image_buf };
+     for (int i = 0; i < 6; i++) if (bufs[i]) wgpuBufferRelease(bufs[i]);
+-    WGPURenderPipeline psos[6] = { g->quad_pso, g->vibrancy_pso, g->glyph_pso, g->color_glyph_pso, g->stroke_pso, g->image_pso };
++    WGPURenderPipeline psos[7] = {
++        g->quad_pso, g->vibrancy_pso, g->glyph_pso, g->color_glyph_pso, g->stroke_pso, g->image_pso, g->corner_pso
++    };
+     for (int i = 0; i < 6; i++) if (psos[i]) wgpuRenderPipelineRelease(psos[i]);
+     if (g->image_pl) wgpuPipelineLayoutRelease(g->image_pl);
+     if (g->frame_pl) wgpuPipelineLayoutRelease(g->frame_pl);
+@@ -2159,6 +2186,7 @@ uint32_t ui_gpu_max_dim(const UiGpu *g) {
+ }
+ 
+ void ui_gpu_enable_transparency(UiGpu *g) { (void)g; }
++void ui_gpu_set_corners(UiGpu *g, uint32_t radius_pt) { (void)g; (void)radius_pt; }
+ 
+ void ui_gpu_set_theme(UiGpu *g, bool light) { (void)g; (void)light; }
+ 
+@@ -2365,6 +2393,7 @@ UI_LINUX_DEP_LIB("freetype");
  #include <hb.h>
  #include <hb-ft.h>
  #include "hb_linux.h"
@@ -594,7 +754,7 @@ index 4c58f3c..9efac65 100644
  
  #define MEASURE_PATH_CAP  1024u
  #define MEASURE_FONT_CAP  64u
-@@ -2411,6 +2412,7 @@ typedef struct {
+@@ -2411,6 +2440,7 @@ typedef struct {
      uint64_t          clock;
      uint64_t          next_reg_id;
      MeasureWidthEntry widths[MEASURE_WIDTH_CAP];
@@ -602,7 +762,7 @@ index 4c58f3c..9efac65 100644
  } UiMeasureCtx;
  
  static pthread_mutex_t g_measure_mu = PTHREAD_MUTEX_INITIALIZER;
-@@ -2698,86 +2700,9 @@ float ui_text_measure(
+@@ -2698,86 +2728,9 @@ float ui_text_measure(
      }
      if (fb == f) fb = NULL;
  
@@ -693,7 +853,7 @@ index 4c58f3c..9efac65 100644
      if (cacheable) {
          ui_measure_width_store(
 diff --git a/linux/x11_linux.c b/linux/x11_linux.c
-index b9a8c25..be31582 100644
+index b9a8c25..a39ea26 100644
 --- a/linux/x11_linux.c
 +++ b/linux/x11_linux.c
 @@ -10,6 +10,8 @@ UI_LINUX_DEP_LIB("xcb-randr");
@@ -705,7 +865,39 @@ index b9a8c25..be31582 100644
  // Pure X11 key repeat classification (no xcb types) so the host and the unit test share one rule:
  // X11 reports repeats as a release immediately followed by a press with the same keycode and time.
  static inline bool x11_repeat_consume_press(
-@@ -1468,6 +1470,7 @@ UI_LINUX_INTERNAL bool open_x11(LinuxShell *s) {
+@@ -1183,6 +1185,19 @@ static float x11_read_display_scale(xcb_connection_t *xcb, xcb_window_t root, fl
+     return scale;
+ }
+ 
++// Whether a compositing manager draws the windows of screen `screen_num`, so that alpha shows.
++static bool x11_composited(LinuxShell *s, int screen_num) {
++    char name[24];
++    snprintf(name, sizeof(name), "_NET_WM_CM_S%d", screen_num);
++    xcb_atom_t selection = intern(s->xcb, name);
++    if (selection == XCB_ATOM_NONE) return false;
++    xcb_get_selection_owner_reply_t *r =
++        xcb_get_selection_owner_reply(s->xcb, xcb_get_selection_owner(s->xcb, selection), NULL);
++    bool owned = r && r->owner != XCB_NONE;
++    free(r);
++    return owned;
++}
++
+ static xcb_visualid_t x11_argb_visual(xcb_screen_t *screen) {
+     for (xcb_depth_iterator_t d = xcb_screen_allowed_depths_iterator(screen); d.rem; xcb_depth_next(&d)) {
+         if (d.data->depth != 32) continue;
+@@ -1420,7 +1435,10 @@ UI_LINUX_INTERNAL bool open_x11(LinuxShell *s) {
+                  | XCB_EVENT_MASK_POINTER_MOTION | XCB_EVENT_MASK_LEAVE_WINDOW;
+     }
+     bool override_redirect = s->no_key || s->is_overlay;
+-    xcb_visualid_t argb = s->is_panel ? x11_argb_visual(scr) : XCB_NONE;
++    // A window may take its own frame later, and its round corners need an alpha channel from the start.
++    // Without a compositor nothing shows through, so the corners stay square.
++    xcb_visualid_t argb = s->is_panel || (!override_redirect && x11_composited(s, screen_num))
++        ? x11_argb_visual(scr) : XCB_NONE;
+     bool created = argb && x11_create_window(s, scr, ev_mask, override_redirect, argb);
+     if (!created && !x11_create_window(s, scr, ev_mask, override_redirect, XCB_NONE)) return false;
+     uint32_t tlen = (uint32_t)strlen(s->title);
+@@ -1468,6 +1486,7 @@ UI_LINUX_INTERNAL bool open_x11(LinuxShell *s) {
          (void)x11_write_wm_state_prop(s, states);
      }
      x11_set_identity(s);
@@ -713,7 +905,7 @@ index b9a8c25..be31582 100644
      if (ui_shell_core_is_visible(&s->core)) {
          xcb_void_cookie_t mc = xcb_map_window(s->xcb, s->xwin);
          s->x11_map_seq = (uint32_t)mc.sequence;
-@@ -1526,6 +1529,102 @@ static void x11_emit_mods(LinuxShell *s, uint32_t mods) {
+@@ -1526,6 +1545,102 @@ static void x11_emit_mods(LinuxShell *s, uint32_t mods) {
      ui_linux_push(s, (HostEvent){ .kind = EV_MODS, .mods = mods, .t_ns = mono_ns() });
  }
  
@@ -816,7 +1008,7 @@ index b9a8c25..be31582 100644
  static inline bool x11_button_code(uint8_t detail, uint32_t *out) {
      switch (detail) {
          case 1u: *out = UI_BUTTON_LEFT; return true;
-@@ -1535,12 +1634,21 @@ static inline bool x11_button_code(uint8_t detail, uint32_t *out) {
+@@ -1535,12 +1650,21 @@ static inline bool x11_button_code(uint8_t detail, uint32_t *out) {
      }
  }
  
@@ -839,7 +1031,16 @@ index b9a8c25..be31582 100644
          uint8_t type = ev->response_type & 0x7Fu;
          bool synthetic = (ev->response_type & 0x80u) != 0u;
          if (type == XCB_CLIENT_MESSAGE) {
-@@ -1606,6 +1714,12 @@ UI_LINUX_INTERNAL void pump_x11(LinuxShell *s) {
+@@ -1554,6 +1678,8 @@ UI_LINUX_INTERNAL void pump_x11(LinuxShell *s) {
+             if (cn->window == s->xwin && cn->width > 0u && cn->height > 0u) {
+                 s->x11_w_px = cn->width;
+                 s->x11_h_px = cn->height;
++                // Maximizing changes the size. A maximized window has square corners.
++                if (s->own_frame) s->maximized = x11_maximized(s);
+             }
+             uint32_t nw = 0u, nh = 0u;
+             // Keep WM_NORMAL_HINTS PMinSize advisory: ConfigureNotify carries the real X11 drawable
+@@ -1606,6 +1732,12 @@ UI_LINUX_INTERNAL void pump_x11(LinuxShell *s) {
          } else if (type == XCB_MOTION_NOTIFY) {
              if (!s->ignores_mouse) {
                  const xcb_motion_notify_event_t *mn = (const xcb_motion_notify_event_t *)ev;
@@ -852,7 +1053,7 @@ index b9a8c25..be31582 100644
                  push_point(s, EV_MOVE, x11_pointer_mods(s, mn->state),
                             mn->event_x / effective_scale(s), mn->event_y / effective_scale(s));
              }
-@@ -1614,6 +1728,7 @@ UI_LINUX_INTERNAL void pump_x11(LinuxShell *s) {
+@@ -1614,6 +1746,7 @@ UI_LINUX_INTERNAL void pump_x11(LinuxShell *s) {
                  const xcb_leave_notify_event_t *ln = (const xcb_leave_notify_event_t *)ev;
                  // Keep drags on button 1 intact; X11 sends UNGRAB if release lands outside.
                  // Skip GRAB (e.g. click-to-focus replay) and child-window (INFERIOR) crossings.
@@ -860,7 +1061,7 @@ index b9a8c25..be31582 100644
                  if (ln->event == s->xwin
                      && ln->detail != XCB_NOTIFY_DETAIL_INFERIOR
                      && (ln->mode == XCB_NOTIFY_MODE_UNGRAB
-@@ -1627,6 +1742,23 @@ UI_LINUX_INTERNAL void pump_x11(LinuxShell *s) {
+@@ -1627,6 +1760,23 @@ UI_LINUX_INTERNAL void pump_x11(LinuxShell *s) {
                  const xcb_button_press_event_t *bp = (const xcb_button_press_event_t *)ev;
                  uint32_t btn = 0u;
                  if (x11_button_code(bp->detail, &btn)) {
@@ -884,7 +1085,7 @@ index b9a8c25..be31582 100644
                      push_point(s, type == XCB_BUTTON_PRESS ? EV_DOWN : EV_UP, x11_pointer_mods(s, bp->state) | (btn << UI_BUTTON_SHIFT),
                          bp->event_x / effective_scale(s), bp->event_y / effective_scale(s));
                  } else if (type == XCB_BUTTON_PRESS && (bp->detail == 4 || bp->detail == 5)) {
-@@ -1988,13 +2120,19 @@ UI_LINUX_INTERNAL void teardown_x11(LinuxShell *s) {
+@@ -1988,13 +2138,19 @@ UI_LINUX_INTERNAL void teardown_x11(LinuxShell *s) {
          for (uint32_t i = 0u; i <= UI_CURSOR_RESIZE_NS; i++) {
              if (s->x11_cursors[i] != XCB_CURSOR_NONE) xcb_free_cursor(s->xcb, s->x11_cursors[i]);
          }
@@ -904,7 +1105,7 @@ index b9a8c25..be31582 100644
      s->x11_cursor_font = (xcb_font_t)XCB_NONE;
      s->x11_cursor_font_failed = false;
      s->wm_state = XCB_ATOM_NONE;
-@@ -2142,6 +2280,28 @@ static bool x11_cursor_valid_xid(LinuxShell *s, uint32_t xid) {
+@@ -2142,6 +2298,28 @@ static bool x11_cursor_valid_xid(LinuxShell *s, uint32_t xid) {
      return false;
  }
  
@@ -933,7 +1134,7 @@ index b9a8c25..be31582 100644
  UI_LINUX_INTERNAL uint64_t x11_set_cursor(LinuxShell *s, uint32_t kind) {
      if (!s || s->dead || !s->xcb || !s->xwin || kind > UI_CURSOR_RESIZE_NS) return 0uLL;
      if (xcb_connection_has_error(s->xcb)) { shell_die(s); return 0uLL; }
-@@ -2152,35 +2312,40 @@ UI_LINUX_INTERNAL uint64_t x11_set_cursor(LinuxShell *s, uint32_t kind) {
+@@ -2152,35 +2330,40 @@ UI_LINUX_INTERNAL uint64_t x11_set_cursor(LinuxShell *s, uint32_t kind) {
          if (cid == XCB_CURSOR_NONE) {
              uint16_t glyph = x11_cursor_glyph(kind);
              if (glyph == 0u) return 0uLL;

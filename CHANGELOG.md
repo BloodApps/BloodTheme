@@ -63,6 +63,7 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 - Linux: a window with its own frame shows an arrow for resizing at its edges and corners, and the corners are easier
   to hit.
 - The ground of `controls.sidebar_nav` follows the edge of the window at once while the user changes its size.
+- Linux: a window with its own frame has round corners, unless it fills the screen. On X11 this needs a compositor.
 
 ## [0.3.0] - 2027-01-01
 
