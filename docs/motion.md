@@ -77,6 +77,18 @@ if at.shown {
 
 Call `presence` in every draw, also while the thing is closed: the first call only takes note of the state. Leave `animate`, `fade_enter` and `fade_exit` off what you draw with it, or it moves twice.
 
+A dialog or a menu that is drawn only while it is open needs no state at all:
+
+```blood
+if s.asks {
+    v.stack("ask", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { overlay: true, blocks_input: true, ..controls.movement_enter(.Open, 1.0, look) }) }) { mut v =>
+        v.col("place", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, style: v.style(controls.movement_leave(.Open, look)) }) { mut v => draw_ask(s, mut v) }
+    }
+}
+```
+
+It fades away in place. Closed halfway, it leaves from where it is. Opened again while it still fades, it starts from the beginning: take `presence` where that happens often. `controls.choice_menu` and `controls.sign_in_modal` do this by themselves.
+
 Something that moves, grows or changes its colour in place gets a `transition` instead of `animate`:
 
 ```blood

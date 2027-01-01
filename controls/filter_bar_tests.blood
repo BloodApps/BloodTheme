@@ -50,6 +50,7 @@ priv fn on_sifter(mut s: Sifter, move msg: SiftMsg, move cmds: ui.Cmds<SiftMsg>)
 priv struct Window {
     w: ui.Scene<SiftMsg>
     sh: ui.FakeShell
+    now: u64 = 0
 }
 
 priv fn sifter() -> Sifter {
@@ -68,8 +69,11 @@ priv fn open_window(mut s: Sifter) -> Window {
     c
 }
 
+// Long enough for every movement to end.
 priv fn Window.turn(mut c: Window, mut s: Sifter) {
     for _i in 0..3u64 {
+        c.now += 500_000_000
+        c.w.input_with(mut s, .Tick { now_ns: c.now }, draw_sifter, on_sifter)
         c.w.invalidate()
         let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, draw_sifter)
         // The app notes where the button of the open menu is.

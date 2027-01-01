@@ -25,9 +25,13 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
   keyboard, with a name per colour for screen readers.
 - The websites share one menu (`web/menu.js`) that every page loads when it is shown, so that a change to it or a new
   page is on all websites at once. It folds to a strip of logos and stays folded on every website.
+- `controls.movement_enter` and `controls.movement_leave`: the styles that let a dialog or a menu of an app appear and fade away.
 
 ### Changed
 
+- `controls.choice_menu`, the menus of `controls.filter_bar` and `controls.sign_in_modal` come and go: a menu travels out of its
+  button, and the window darkens behind the dialog. An app needs no change, but a test without a window has to send
+  `ui.Input.Tick` before it presses something in them, because they start transparent.
 - Switches, choices, lists, tabs, the side bar and arriving cards move with the times of the chosen theme, where all
   themes had the same 0.4 seconds before. In X-ray and with `less_motion` they change at once. An app needs no change for it.
 - **Breaking:** an app that builds a `theme.Motion` itself has to set `bounce`.
