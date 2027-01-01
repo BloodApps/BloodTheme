@@ -11,6 +11,9 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Added
 
+- `controls.comment_card`: a comment at a place of a song, as a card that points to it. It pops up word by word, can
+  be opened to read, and grows into the card that writes, loves, saves and removes it. `controls.comment_behind`
+  takes the presses beside it. `controls.Icon` has the new `.Edit`, `.Save` and `.Close`.
 - `controls.player_island` shows marks: comments and hearts at a spot or over a part of what plays, in a lane over
   the progress or over a waveform (`MusicPlayer.marking`, `PlayerMarks`, `PlayerMark`). A sign opens its mark and can
   be dragged to another place, a drag in the lane marks a part, and three buttons comment, love and choose what is
