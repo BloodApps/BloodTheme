@@ -34,7 +34,7 @@ fn glide<Msg>(mut v: ui.View<Msg>, key: str, at: Option<(f32, f32)>, width: f32,
             let style = v.style(ui.Style {
                 bg: .Some(ink(look.p.raised))
                 radius: std.f32.min(look.d.corners.small.to_f32(), high / 2.0)
-                animate: !look.less_motion
+                transition: movement_fade(.Switch, look)
             })
             v.col("light", ui.Box { w: .Fixed(width), h: .Fixed(std.f32.max(high, 0.0)), style }) { mut _v => }
             if !look.less_motion { v.spring_size() }

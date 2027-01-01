@@ -129,6 +129,7 @@ pub fn selection_actions<Msg>(
         shadow_alpha: 0.18
         fade_enter: !look.less_motion
         enter_dy: if look.less_motion { 0.0 } else { look.d.space.s.to_f32() }
+        transition: movement_fade(.Open, look)
     })
     v.col(key, ui.Box { w: .Fixed(room + edge * 2.0), h: .Hug, pad: ui.Insets.all(edge), style }) { mut v =>
         v.describe_label("“${bar.marked.trim()}”")

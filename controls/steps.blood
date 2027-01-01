@@ -229,7 +229,7 @@ pub fn step_row<Msg: std.Clone>(
                     let style = v.style(ui.Style {
                         bg: .Some(if steps.on[i] { ink(colour) } else { step_rest(look.p, i) })
                         radius
-                        animate: !look.less_motion
+                        transition: movement_fade(.Switch, look)
                     })
                     v.rect("fill", ui.Box { w: .Fixed(places.wide), h: .Fixed(high), style })
                 }

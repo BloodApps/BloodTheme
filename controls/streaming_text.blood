@@ -120,7 +120,7 @@ pub fn streaming_text<Msg>(
                 }
             }
             if sources_open && !names.is_empty() {
-                let style = v.style(ui.Style { bg: .Some(ink(p.panel)), border: .Some(ink(p.line)), border_w: look.d.line_width.to_f32(), radius: look.d.corners.medium.to_f32() })
+                let style = v.style(ui.Style { bg: .Some(ink(p.panel)), border: .Some(ink(p.line)), border_w: look.d.line_width.to_f32(), radius: look.d.corners.medium.to_f32(), ..movement_enter(.Open, 0.0, look) })
                 let pad = 4.0 + look.d.line_width.to_f32()
                 v.col("list", ui.Box { w: .Fixed(width), h: .Hug, pad: ui.Insets.all(pad), style }) { mut v =>
                     for i in 0..names.len() {

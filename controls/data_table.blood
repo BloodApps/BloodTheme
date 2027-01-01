@@ -151,7 +151,7 @@ pub fn filter_table<Msg>(
                 let pilled = match table.status { .Some(c) => c < cells.len(), .None => false }
                 let pill_extra = if narrow && pilled { std.f32.max(TABLE_PILL - std.f32.ceil(body.line_height), 0.0) } else { 0.0 }
                 let tall = std.f32.max(std.f32.ceil(body.line_height) * lines.to_f32() + pill_extra + gap, high)
-                let arriving = v.style(ui.Style { fade_enter: !look.less_motion })
+                let arriving = v.style(ui.Style { fade_enter: !look.less_motion, transition: movement_fade(.Open, look) })
                 v.stack("row$r", ui.Box { w: .Fixed(inner), h: .Fixed(tall), style: arriving }) { mut v =>
                     let style = table_button_style(mut v, look)
                     v.button_box("action", "", .Fill, .Fill, style, send(.Open { row: r }))
@@ -238,7 +238,7 @@ priv fn table_chip<Msg>(mut v: ui.View<Msg>, label: str, table: controls.DataTab
             shadow_blur: if chosen { under.blur.to_f32() } else { 0.0 }
             shadow_dy: if chosen { under.y.to_f32() } else { 0.0 }
             shadow_alpha: if chosen { under.alpha.to_f32() / 100.0 } else { 0.0 }
-            animate: !look.less_motion
+            transition: movement_fade(.Switch, look)
             pad: ui.Insets.zero()
             focus_for: v.scope_id().child("action")
         })
@@ -276,7 +276,7 @@ priv fn table_button_style<Msg>(mut v: ui.View<Msg>, look: controls.Look) -> ui.
         border_w: look.d.line_width.to_f32()
         border: .Some(ui.Color.clear())
         pressed_border: .Some(ink(look.p.text))
-        animate: !look.less_motion
+        transition: movement_fade(.Switch, look)
         pad: ui.Insets.zero()
         focus_for: v.scope_id().child("action")
     })

@@ -34,6 +34,7 @@ priv fn on_picker(mut s: Picker, move msg: PickMsg, move cmds: ui.Cmds<PickMsg>)
 priv struct Shown {
     w: ui.Scene<PickMsg>
     sh: ui.FakeShell
+    now: u64 = 0
 }
 
 priv fn picker() -> Picker {
@@ -50,8 +51,11 @@ priv fn open_picker(mut s: Picker) -> Shown {
     c
 }
 
+// Long enough for every movement to end.
 priv fn Shown.turn(mut c: Shown, mut s: Picker) {
     for _i in 0..3u64 {
+        c.now += 500_000_000
+        c.w.input_with(mut s, .Tick { now_ns: c.now }, draw_picker, on_picker)
         c.w.invalidate()
         let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, draw_picker)
     }
@@ -149,5 +153,22 @@ test "in every theme the menu stays inside the window and its texts fit" {
             assert r.x >= 0.0 && r.y >= 0.0 && r.x + r.w <= 600.0 && r.y + r.h <= 400.0
         }
         assert ui.lint_layout(c.w, ui.LayoutLintConfig {}).is_empty()
+    }
+}
+
+test "the menu comes out of its button, from above or from below" {
+    let places: [(f32, f32); 2] = [(40.0, -1.0), (340.0, 1.0)]
+    for (y, sign) in places {
+        let s = picker()
+        s.open = false
+        s.at = ui.Rect { x: 40.0, y, w: 60.0, h: 36.0 }
+        let c = open_picker(mut s)
+        s.open = true
+        c.w.invalidate()
+        let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, draw_picker)
+        let panel = ui.Id.root().child("root").child("menu").child("place").child("panel")
+        let first = c.rect(panel).y
+        c.turn(mut s)
+        assert (first - c.rect(panel).y - sign * 8.0).abs() < 0.5
     }
 }

@@ -515,6 +515,43 @@ test "the heart says whether the row is liked and sends Like, with mouse and key
     }
 }
 
+test "the speech bubble says how many comments there are and sends Comments" {
+    for (count, said) in [(0u64, "Comments: Paper Boats, button"), (3u64, "Comments: Paper Boats, 3, button")] {
+        for wide in [MEDIA_ROW_MIN_WIDTH, MEDIA_ROW_WIDE] {
+            let s = table(.Ready)
+            s.m.comments = .Some(count)
+            s.wide = wide
+            let c = open_rows(s)
+            let _ = c.tab(mut s)
+            let r = c.tab(mut s)
+            assert c.w.focused() == controls.media_comments_id(ui.Id.root().child("list"), "row")
+            assert c.said() == said
+            c.click(mut s, r)
+            c.key(mut s, .Enter)
+            assert s.got.len() == 2
+            for a in s.got { assert a == controls.RowAction.Comments }
+        }
+    }
+}
+
+test "a row with a heart, comments and versions keeps its title and stays inside" {
+    for wide in [MEDIA_ROW_MIN_WIDTH, 360.0, MEDIA_ROW_NARROW, MEDIA_ROW_WIDE] {
+        for look in ["vein", "xray"] {
+            let s = table(.Ready)
+            s.look = controls.Look.of(theme.find(look), false)
+            s.words = controls.RowWords { delete: .Some("Delete") }
+            s.wide = wide
+            s.m.like = .Some(true)
+            s.m.comments = .Some(12)
+            s.m.mark = .Some(controls.RowMark { text: "WW" })
+            s.m.fold = .Some(controls.RowFold { count: 2 })
+            let c = open_rows(s)
+            assert title_fault(c) == ""
+            assert overflows(c) == ""
+        }
+    }
+}
+
 test "a row with a heart and versions keeps its title and stays inside, also in X-ray" {
     for wide in [MEDIA_ROW_MIN_WIDTH, 360.0, MEDIA_ROW_NARROW, MEDIA_ROW_WIDE] {
         for look in ["vein", "xray"] {

@@ -77,16 +77,44 @@ if at.shown {
 
 Call `presence` in every draw, also while the thing is closed: the first call only takes note of the state. Leave `animate`, `fade_enter` and `fade_exit` off what you draw with it, or it moves twice.
 
-Anything else that moves gets its springs from `controls.movement_token(kind, look)`, for `v.spring` or `ui.Transition.Curve`. `.None` means at once: do not call `v.spring` then.
+A dialog or a menu that is drawn only while it is open needs no state at all:
+
+```blood
+if s.asks {
+    v.stack("ask", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { overlay: true, blocks_input: true, ..controls.movement_enter(.Open, 1.0, look) }) }) { mut v =>
+        v.col("place", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, style: v.style(controls.movement_leave(.Open, look)) }) { mut v => draw_ask(s, mut v) }
+    }
+}
+```
+
+It fades away in place. Closed halfway, it leaves from where it is. Opened again while it still fades, it starts from the beginning: take `presence` where that happens often. `controls.choice_menu` and `controls.sign_in_modal` do this by themselves.
+
+Something that moves, grows or changes its colour in place gets a `transition` instead of `animate`:
+
+```blood
+// A thumb that glides, and swings in Arterial and Plasma.
+v.style(ui.Style { bg: .Some(colour), transition: controls.movement_curve(.Switch, look) })
+// A colour or a size, which never swings.
+v.style(ui.Style { bg: .Some(colour), transition: controls.movement_fade(.Switch, look) })
+```
+
+Something the app draws itself, such as how far a bar is filled, gets its number from `controls.movement_number(mut v, name, target, kind, look)`. For `v.spring` take `controls.movement_token(kind, look)`. `.None` means at once: do not call `v.spring` then.
+
+One line at the top of `draw` lets the whole window fade when the user changes the theme or switches to light:
+
+```blood
+let look = controls.fading_look(mut v, controls.Look.of(theme.find(s.theme), s.light))
+```
 
 | | |
 |---|---|
 | Less motion | Set `less_motion` of `controls.Look`. On Linux `ui` cannot read the setting of the system, so give the user a switch for it in the app |
 | Carry along | `v.shared(tag)` with the same tag on both pictures. The second one grows out of the first when it appears in the draw that leaves the first one out |
+| Hover and press | `ui` paints `hover_bg` and `pressed_bg` at once, without a transition |
 | `Style.transition` | has one spring for coming and leaving. Use `presence` where leaving has to be faster |
-| `Style.fade_exit` | fades in place and does not travel |
+| `Style.fade_exit` | fades in place and does not travel. What a `canvas` draws, such as a sign, is gone at once |
 
-The controls of this repository do not all follow this page yet: [#30](https://github.com/BloodApps/BloodTheme/issues/30).
+The controls of this repository do all this by themselves. The player bar is different on purpose: it shows the place in the song as it is and does not glide there.
 
 ## On a website
 

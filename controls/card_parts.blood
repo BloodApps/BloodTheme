@@ -23,6 +23,8 @@ fn card_style<Msg>(mut v: ui.View<Msg>, look: controls.Look) -> ui.StyleId {
         // A card that appears later fades in while it rises into place.
         fade_enter: !look.less_motion
         enter_dy: if look.less_motion { 0.0 } else { look.d.motion.open_distance.to_f32() }
+        // It also glides when something above it opens. A window that changes its size moves nothing.
+        transition: movement_fade(.Open, look)
     })
 }
 
@@ -115,7 +117,7 @@ fn card_button_as<Msg>(
                 border: .Some(edge)
                 pressed_border: .Some(ink(p.text))
                 corners: .Capsule
-                animate: !look.less_motion
+                transition: movement_fade(.Switch, look)
                 pad: ui.Insets.zero()
                 focus_for: v.scope_id().child("action")
             })
@@ -159,7 +161,7 @@ fn card_choice<Msg>(mut v: ui.View<Msg>, key: str, label: str, chosen: bool, loo
             pressed_border: .Some(ink(p.text))
             radius: std.f32.min(look.d.corners.small.to_f32(), high / 2.0)
             pad: ui.Insets.zero()
-            animate: !look.less_motion
+            transition: movement_fade(.Switch, look)
             focus_for: v.scope_id().child("action")
         })
         v.button_box("action", "", .Fill, .Fill, style, move msg)
@@ -202,7 +204,7 @@ fn card_tab<Msg>(mut v: ui.View<Msg>, key: str, label: str, chosen: bool, look: 
             pressed_border: .Some(ink(p.text))
             radius: std.f32.min(look.d.corners.small.to_f32(), high / 2.0)
             pad: ui.Insets.zero()
-            animate: !look.less_motion
+            transition: movement_fade(.Switch, look)
             focus_for: v.scope_id().child("action")
         })
         v.button_box("action", "", .Fill, .Fill, style, move msg)

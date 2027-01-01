@@ -115,6 +115,7 @@ pub fn task_rows<Msg>(
                 shadow_dy: under.y.to_f32()
                 shadow_alpha: under.alpha.to_f32() / 100.0
                 fade_enter: !look.less_motion
+                transition: movement_fade(.Open, look)
             })
             v.col("task$i", ui.Box { w: .Fixed(width), h: .Hug, pad: ui.Insets.all(line), style: card }) { mut v =>
                 v.row("head", ui.Box { w: .Fixed(inner), h: .Fixed(TASK_HIGH), gap: TASK_PAD, align: .Center }) { mut v =>
@@ -128,7 +129,7 @@ pub fn task_rows<Msg>(
                             pressed_border: .Some(ink(p.text))
                             radius
                             pad: ui.Insets.zero()
-                            animate: !look.less_motion
+                            transition: movement_fade(.Switch, look)
                             focus_for: v.scope_id().child("action")
                         })
                         v.button_box("action", "", .Fill, .Fill, style, send(.Open { task: i }))

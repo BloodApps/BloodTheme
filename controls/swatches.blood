@@ -61,7 +61,7 @@ priv fn swatch<Msg>(mut v: ui.View<Msg>, key: str, s: controls.Swatch, chosen: b
             border_w: SWATCH_RING
             radius: round
             pad: ui.Insets.zero()
-            animate: !look.less_motion
+            transition: movement_fade(.Switch, look)
             focus_for: v.scope_id().child("action")
         })
         v.button_box("action", "", .Fill, .Fill, style, move msg)

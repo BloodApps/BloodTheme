@@ -14,7 +14,8 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
   they are scrolled into view, the light of a choice glides, and light and dark fade into each other. It comes with the
   shared menu (`web/movement.js`), so a website needs no change for it.
 - [How things move](docs/motion.md): one set of rules for the movement of windows, controls, and things that come and go, with
-  the times of each theme. `controls.presence` and `controls.movement_token` follow it in Blood, and `theme.Motion.bounce`
+  the times of each theme. `controls.presence`, `controls.movement_token`, `controls.movement_curve` and
+  `controls.movement_fade` follow it in Blood, and `theme.Motion.bounce`
   says how far a theme swings.
 - `controls.order_list`: a list whose order the user sets by dragging a handle or with Up and Down, with a button
   that takes a row out; `controls.order_move` moves the item in the list of the app.
@@ -24,17 +25,33 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
   (`.Elsewhere`) and a download button in the column of the format (`fetch`).
 - `controls.media_row` can show a heart (`like`, `.Like`, `media_like_id`), with the new signs
   `controls.Icon` `.Heart` and `.HeartFull`.
+- `controls.media_row` can show a speech bubble with the number of comments (`comments`,
+  `.Comments`, `media_comments_id`), with the new sign `controls.Icon.Comment`.
 - `controls.colour_swatches`: a row of round colour samples to choose one colour from, by mouse or
   keyboard, with a name per colour for screen readers.
 - The websites share one menu (`web/menu.js`) that every page loads when it is shown, so that a change to it or a new
   page is on all websites at once. It folds to a strip of logos and stays folded on every website.
+- `controls.movement_enter` and `controls.movement_leave`: the styles that let a dialog or a menu of an app appear and fade away.
+- `controls.progress_bar`: a bar that is filled as the theme draws progress and glides to a new value, or shows a piece that runs
+  along it while the end is not known.
+- `controls.fading_look`: one line at the top of `draw` lets all colours fade when the user changes the theme or switches to light.
+- `controls.movement_number`: a number on its way to a new value, such as how far a bar is filled.
 
 ### Changed
 
+- `controls.sidebar_nav`: while it folds and opens, every sign keeps its place, the words fade and the edge slides. Folded, the
+  groups stay apart. Find its button that folds with `controls.nav_fold_id`, because that id is a new one.
+- The bar of `controls.running_card` and `controls.progress_ring` glide to a new value. What `controls.thinking`,
+  `controls.tool_chips`, `controls.task_plan` and the sources of `controls.streaming_text` unfold fades in.
+- `controls.choice_menu`, the menus of `controls.filter_bar` and `controls.sign_in_modal` come and go: a menu travels out of its
+  button, and the window darkens behind the dialog. An app needs no change, but a test without a window has to send
+  `ui.Input.Tick` before it presses something in them, because they start transparent.
+- Switches, choices, lists, tabs, the side bar and arriving cards move with the times of the chosen theme, where all
+  themes had the same 0.4 seconds before. In X-ray and with `less_motion` they change at once. An app needs no change for it.
 - **Breaking:** an app that builds a `theme.Motion` itself has to set `bounce`.
 - **Breaking:** a `match` over these needs new cases: `controls.RowSound` (`.Elsewhere`),
-  `controls.RowAction` (`.Fold`, `.Keep` and `.Like`), `controls.Icon` (`.Heart` and `.HeartFull`) and
-  `controls.PlayerAction` (`.Title` and `.Subtitle`).
+  `controls.RowAction` (`.Fold`, `.Keep`, `.Like` and `.Comments`), `controls.Icon` (`.Heart`, `.HeartFull`
+  and `.Comment`) and `controls.PlayerAction` (`.Title` and `.Subtitle`).
 - BloodTheme now needs Blood 0.0.30, and its `ui` is the one of that release. An app sets `toolchain`
   to 0.0.30 when it takes this commit, and follows the `UPGRADE.md` of the releases from 0.0.27 on.
 - Linux: windows follow fractional scaling on Wayland.

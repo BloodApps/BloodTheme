@@ -101,3 +101,276 @@ test "Monitor comes in three steps" {
     }
     assert coming_at(mut w, mut s, 60) == .Some(100.0)
 }
+
+priv struct Turning {
+    look: controls.Look
+    on: bool = false
+}
+
+priv fn draw_turning(s: Turning, mut v: ui.View<bool>) {
+    v.col("root", ui.Box { w: .Fill, h: .Fill }) { mut v => controls.toggle_switch(mut v, "switch", "Turn", s.on, s.look, !s.on) }
+}
+
+priv fn on_turning(mut s: Turning, move msg: bool, move cmds: ui.Cmds<bool>) -> ui.Cmds<bool> {
+    s.on = msg
+    move cmds
+}
+
+// Where the thumb is seen, from the left.
+priv fn thumb_at(mut w: ui.Scene<bool>, mut s: Turning, tick: u64) -> f32 {
+    w.input_with(mut s, .Tick { now_ns: tick * TICK }, draw_turning, on_turning)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_turning)
+    let face = ui.Id.root().child("root").child("switch").child("face")
+    match w.rect_of(face.child("track").child("thumb")) { .Some(r) => r.x, .None => -1.0 }
+}
+
+test "the switch takes the time of its theme and turns around from where it is" {
+    let w = ui.Scene.open<bool>(64, 200.0, 200.0)
+    let s = Turning { look: look_of("vein") }
+    let rest = thumb_at(mut w, mut s, 1)
+    ui.dispatch_with(mut w, mut s, true, draw_turning, on_turning)
+    let way = rest
+    for i in 2..7u64 { way = thumb_at(mut w, mut s, i) }
+    assert way > rest + 2.0 && way < rest + 15.0
+    ui.dispatch_with(mut w, mut s, false, draw_turning, on_turning)
+    assert (thumb_at(mut w, mut s, 7) - way).abs() < 5.0
+    for i in 8..90u64 { let _ = thumb_at(mut w, mut s, i) }
+    assert thumb_at(mut w, mut s, 90) == rest
+    assert !w.wants_frame_now()
+}
+
+test "the switch is over at once in X-ray and with less motion" {
+    for look in [look_of("xray"), controls.Look { less_motion: true, ..look_of("vein") }] {
+        let w = ui.Scene.open<bool>(64, 200.0, 200.0)
+        let s = Turning { look: look.clone() }
+        let rest = thumb_at(mut w, mut s, 1)
+        ui.dispatch_with(mut w, mut s, true, draw_turning, on_turning)
+        assert thumb_at(mut w, mut s, 2) == rest + 16.0
+        assert !w.wants_frame_now()
+    }
+}
+
+priv struct Asking {
+    look: controls.Look
+    open: bool = false
+}
+
+priv fn draw_asking(s: Asking, mut v: ui.View<bool>) {
+    v.stack("root", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        if s.open {
+            controls.sign_in_modal(mut v, "sign", .Worked, controls.SignInWords {}, s.look, ui.Size { w: 600.0, h: 600.0 }) { move _action => false }
+        }
+    }
+}
+
+priv fn on_asking(mut s: Asking, move msg: bool, move cmds: ui.Cmds<bool>) -> ui.Cmds<bool> {
+    s.open = msg
+    move cmds
+}
+
+// What is seen of `id` after this tick: its top edge and its opacity. `.None` once nothing is left.
+priv fn seen_at(mut w: ui.Scene<bool>, mut s: Asking, id: ui.Id, tick: u64) -> Option<(f32, f32)> {
+    w.input_with(mut s, .Tick { now_ns: tick * TICK }, draw_asking, on_asking)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_asking)
+    match w.slab.shown.find(id) { .Some(i) => .Some((w.slab.shown.presented[i].y, w.slab.shown.alpha[i])), .None => .None }
+}
+
+priv fn sign_panel() -> ui.Id { ui.Id.root().child("root").child("sign").child("place").child("panel") }
+
+priv fn sign_dark() -> ui.Id { ui.Id.root().child("root").child("sign behind").child("dark") }
+
+test "a dialog travels in while the window darkens in place, and fades away faster" {
+    let w = ui.Scene.open<bool>(256, 600.0, 600.0)
+    let s = Asking { look: look_of("vein") }
+    assert seen_at(mut w, mut s, sign_panel(), 1) is .None
+    ui.dispatch_with(mut w, mut s, true, draw_asking, on_asking)
+    let .Some((start, faint)) = seen_at(mut w, mut s, sign_panel(), 2) else { assert false; return }
+    assert faint < 0.1
+    let coming: u64 = 0
+    for i in 3..90u64 {
+        let .Some((_y, clear)) = seen_at(mut w, mut s, sign_panel(), i) else { assert false; return }
+        if clear < 0.95 { coming += 1 }
+        let .Some((top, dark)) = seen_at(mut w, mut s, sign_dark(), i) else { assert false; return }
+        assert top == 0.0 && (dark - clear).abs() < 0.01
+    }
+    let .Some((rest, full)) = seen_at(mut w, mut s, sign_panel(), 90) else { assert false; return }
+    assert full == 1.0 && (start - rest - 8.0).abs() < 0.5
+    assert !w.wants_frame_now()
+    ui.dispatch_with(mut w, mut s, false, draw_asking, on_asking)
+    let leaving: u64 = 0
+    for i in 90..180u64 {
+        match seen_at(mut w, mut s, sign_panel(), i) {
+            // It fades where it is.
+            .Some((y, clear)) => { assert y == rest; if clear > 0.05 { leaving += 1 } }
+            .None => {}
+        }
+    }
+    assert leaving > 5 && leaving < coming
+    assert seen_at(mut w, mut s, sign_panel(), 180) is .None
+    assert !w.wants_frame_now()
+}
+
+test "a dialog that is closed while it still comes leaves from where it is" {
+    let w = ui.Scene.open<bool>(256, 600.0, 600.0)
+    let s = Asking { look: look_of("vein") }
+    let _ = seen_at(mut w, mut s, sign_panel(), 1)
+    ui.dispatch_with(mut w, mut s, true, draw_asking, on_asking)
+    let last: f32 = 0.0
+    for i in 2..9u64 { match seen_at(mut w, mut s, sign_panel(), i) { .Some((_y, clear)) => last = clear, .None => assert false } }
+    assert last > 0.2 && last < 0.8
+    ui.dispatch_with(mut w, mut s, false, draw_asking, on_asking)
+    for i in 9..90u64 {
+        match seen_at(mut w, mut s, sign_panel(), i) { .Some((_y, clear)) => { assert clear <= last + 0.01; last = clear }, .None => last = 0.0 }
+    }
+    assert seen_at(mut w, mut s, sign_panel(), 90) is .None
+    // Opened again, it is there as if nothing had happened.
+    ui.dispatch_with(mut w, mut s, true, draw_asking, on_asking)
+    for i in 91..180u64 { let _ = seen_at(mut w, mut s, sign_panel(), i) }
+    let .Some((_y, full)) = seen_at(mut w, mut s, sign_panel(), 180) else { assert false; return }
+    assert full == 1.0
+}
+
+test "with less motion a dialog is there and gone at once" {
+    let w = ui.Scene.open<bool>(256, 600.0, 600.0)
+    let s = Asking { look: controls.Look { less_motion: true, ..look_of("vein") } }
+    let _ = seen_at(mut w, mut s, sign_panel(), 1)
+    ui.dispatch_with(mut w, mut s, true, draw_asking, on_asking)
+    let .Some((_y, full)) = seen_at(mut w, mut s, sign_panel(), 2) else { assert false; return }
+    assert full == 1.0 && !w.wants_frame_now()
+    ui.dispatch_with(mut w, mut s, false, draw_asking, on_asking)
+    assert seen_at(mut w, mut s, sign_panel(), 3) is .None
+    assert seen_at(mut w, mut s, sign_dark(), 3) is .None
+}
+
+priv struct Changing {
+    look: controls.Look
+    part: f32 = 0.2
+    endless: bool = false
+}
+
+// The colour of the ground and the part are read back as sizes of spacers.
+priv fn draw_changing(s: Changing, mut v: ui.View<f32>) {
+    let look = controls.fading_look(mut v, s.look.clone())
+    v.col("root", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        v.spacer("colour", .Fixed((look.p.bg & 0xff).to_f32()), .Fixed(((look.p.bg >> 16) & 0xff).to_f32()))
+        let seen = controls.movement_number(mut v, "part", s.part, .Room, s.look)
+        v.spacer("part", .Fixed(seen * 100.0), .Fixed(1.0))
+        controls.progress_bar(mut v, "bar", if s.endless { .None } else { .Some(s.part) }, 0.0, "Loading", look, 120.0)
+    }
+}
+
+priv fn on_changing(mut s: Changing, move msg: f32, move cmds: ui.Cmds<f32>) -> ui.Cmds<f32> {
+    s.part = msg
+    move cmds
+}
+
+priv fn changing_at(mut w: ui.Scene<f32>, mut s: Changing, name: str, tick: u64) -> ui.Rect {
+    w.input_with(mut s, .Tick { now_ns: tick * TICK }, draw_changing, on_changing)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_changing)
+    let .Some(r) = w.rect_of(ui.Id.root().child("root").child(name)) else { assert false; return ui.Rect.zero() }
+    r
+}
+
+test "progress glides to a new value, and a screen reader hears it at once" {
+    let w = ui.Scene.open<f32>(64, 400.0, 400.0)
+    let s = Changing { look: look_of("vein") }
+    assert changing_at(mut w, mut s, "part", 1).w == 20.0
+    ui.dispatch_with(mut w, mut s, 0.8, draw_changing, on_changing)
+    let some: u64 = 0
+    let last: f32 = 20.0
+    for i in 2..60u64 {
+        let now = changing_at(mut w, mut s, "part", i).w
+        assert now >= last
+        if now > 21.0 && now < 79.0 { some += 1 }
+        last = now
+        if i == 3 { assert std.text.from_utf8_lossy(w.a11y.curr.name_bytes()).contains("80 %") }
+    }
+    assert some > 5 && last == 80.0
+    assert !w.wants_frame_now()
+}
+
+test "a bar without a known end keeps moving, and stands still with less motion" {
+    for still in [false, true] {
+        let w = ui.Scene.open<f32>(64, 400.0, 400.0)
+        let s = Changing { look: controls.Look { less_motion: still, ..look_of("vein") }, endless: true }
+        for i in 1..4u64 { let _ = changing_at(mut w, mut s, "bar", i) }
+        assert w.wants_frame_now() == !still
+    }
+}
+
+test "all colours fade to those of a new theme, and a theme without movement changes at once" {
+    let w = ui.Scene.open<f32>(64, 400.0, 400.0)
+    let s = Changing { look: look_of("vein") }
+    let (dark, light) = (theme.find("vein").dark.bg, theme.find("vein").light.bg)
+    assert changing_at(mut w, mut s, "colour", 1).w == (dark & 0xff).to_f32()
+    s.look = controls.Look.of(theme.find("vein"), true)
+    w.invalidate()
+    let between: u64 = 0
+    for i in 2..60u64 {
+        let now = changing_at(mut w, mut s, "colour", i).w
+        if now > (dark & 0xff).to_f32() + 5.0 && now < (light & 0xff).to_f32() - 5.0 { between += 1 }
+    }
+    assert between > 3
+    let end = changing_at(mut w, mut s, "colour", 60)
+    assert end.w == (light & 0xff).to_f32() && end.h == ((light >> 16) & 0xff).to_f32()
+    assert !w.wants_frame_now()
+    s.look = look_of("xray")
+    w.invalidate()
+    assert changing_at(mut w, mut s, "colour", 61).w == (theme.find("xray").dark.bg & 0xff).to_f32()
+}
+
+priv struct Folding {
+    look: controls.Look
+    folded: bool = false
+}
+
+priv fn draw_folding(s: Folding, mut v: ui.View<bool>) {
+    v.row("root", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        let songs: Vec<controls.NavItem> = [controls.NavItem { label: "Songs", icon: .Some(.Note), count: "12" }, controls.NavItem { label: "Keys", icon: .Some(.Keys) }]
+        let more: Vec<controls.NavItem> = [controls.NavItem { label: "Settings", icon: .Some(.Gear) }]
+        let groups: Vec<controls.NavGroup> = [controls.NavGroup { label: "Library", items: move songs }, controls.NavGroup { label: "App", items: move more }]
+        let words = controls.NavWords { search: "Search", account: "Robin", account_kind: "Account" }
+        controls.sidebar_nav(mut v, "nav", "Example", groups, 0, s.folded, words, s.look, 400.0) { move _action => false }
+    }
+}
+
+priv fn on_folding(mut s: Folding, move msg: bool, move cmds: ui.Cmds<bool>) -> ui.Cmds<bool> {
+    s.folded = msg
+    move cmds
+}
+
+test "while the side bar folds and opens, its edge slides and no sign moves" {
+    for t in theme.all() {
+        let w = ui.Scene.open<bool>(256, 600.0, 400.0)
+        let s = Folding { look: controls.Look.of(t, false) }
+        let nav = ui.Id.root().child("root").child("nav")
+        let lines = nav.child("list").child("all").child("lines")
+        let signs = [nav.child("search").child("face").child("sign"), lines.child("item0").child("face").child("sign"), lines.child("item2").child("face").child("sign"), nav.child("account").child("disc")]
+        let rest: Vec<ui.Rect> = []
+        let now: u64 = 0
+        let between: u64 = 0
+        for turn in 0..3u64 {
+            if turn > 0 { ui.dispatch_with(mut w, mut s, turn == 1, draw_folding, on_folding) }
+            for _i in 0..120u64 {
+                now += 1
+                w.input_with(mut s, .Tick { now_ns: now * TICK }, draw_folding, on_folding)
+                let sh = ui.FakeShell {}
+                let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_folding)
+                for i in 0..signs.len() {
+                    let .Some(r) = w.rect_of(signs[i]) else { assert false; return }
+                    if rest.len() <= i { rest.push(r) }
+                    assert (r.x - rest[i].x).abs() < 0.01 && (r.y - rest[i].y).abs() < 0.01
+                }
+                let .Some(edge) = w.rect_of(nav) else { assert false; return }
+                if edge.w > 60.0 && edge.w < 216.0 { between += 1 }
+            }
+            let .Some(edge) = w.rect_of(nav) else { assert false; return }
+            assert edge.w == if turn == 1 { controls.NAV_FOLDED_WIDTH } else { controls.NAV_WIDTH }
+            assert !w.wants_frame_now()
+        }
+        assert (between > 4) == (t.design.motion.move_ms > 0)
+    }
+}

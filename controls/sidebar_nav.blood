@@ -91,7 +91,7 @@ priv const NAV_DISC: f32 = 30.0
 /// The `ui` id of the place `item`.
 pub fn nav_item_id(scope: ui.Id, key: str, item: u64) -> ui.Id { scope.child(key).child("list").child("all").child("lines").child("item$item").child("action") }
 /// The `ui` id of the button that folds.
-pub fn nav_fold_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("head").child("fold").child("action") }
+pub fn nav_fold_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("head").child("edge").child("fold").child("action") }
 /// The `ui` id of the name, where `NavWords.switcher` makes it a button.
 pub fn nav_name_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("head").child("name").child("action") }
 /// The `ui` id of the line to search.
@@ -119,7 +119,7 @@ pub fn sidebar_nav<Msg>(
     let small = font(look.text, look.d.text_size.small, 1.3)
     let width = if folded { NAV_FOLDED_WIDTH } else { NAV_WIDTH }
     let inner = width - gap * 2.0
-    let style = v.style(ui.Style { bg: .Some(ink(p.side)), clip_children: true })
+    let style = v.style(ui.Style { bg: .Some(ink(p.side)), clip_children: true, transition: movement_fade(.Room, look) })
     let footer = !folded && !words.footer.is_empty()
     let search = !words.search.is_empty()
     let folding = if folded { !words.unfold.is_empty() } else { !words.fold.is_empty() }
@@ -132,13 +132,13 @@ pub fn sidebar_nav<Msg>(
         // The room of the button that folds.
         let beside = if folding { high + gap } else { 0.0 }
         if head {
-            v.row("head", ui.Box { w: .Fixed(inner), h: .Fixed(high), gap, align: .Center }) { mut v =>
+            v.stack("head", ui.Box { w: .Fill, h: .Fixed(high) }) { mut v =>
                 if !folded {
                     let switches = !words.switcher.is_empty()
                     let room = std.f32.max(inner - beside - if switches { 16.0 + gap * 2.0 } else { 0.0 }, 1.0)
                     let wide = std.f32.min(std.f32.ceil(v.measure_text(name, strong)) + 1.0, room)
                     if switches {
-                        v.stack("name", ui.Box { w: .Fixed(std.f32.max(inner - beside, 1.0)), h: .Fixed(high) }) { mut v =>
+                        v.stack("name", ui.Box { w: .Fixed(std.f32.max(inner - beside, 1.0)), h: .Fixed(high), style: v.style(only_open(look)) }) { mut v =>
                             let style = nav_button_style(mut v, look, false)
                             v.button_box("action", "", .Fill, .Fill, style, send(.Name))
                             v.describe_label("${words.switcher}, $name")
@@ -149,41 +149,45 @@ pub fn sidebar_nav<Msg>(
                             }
                         }
                     } else {
-                        write_cut(mut v, "name", name, strong, p.side_text, wide)
-                        v.describe_heading()
-                        v.col("space", ui.Box { w: .Fill }) { mut _v => }
+                        v.row("title", ui.Box { w: .Fixed(wide), h: .Fixed(high), align: .Center, style: v.style(only_open(look)) }) { mut v =>
+                            write_cut(mut v, "name", name, strong, p.side_text, wide)
+                            v.describe_heading()
+                        }
                     }
                 }
                 if folding {
-                    flat_button(mut v, "fold", if folded { words.unfold.clone() } else { words.fold.clone() }, .Sign { sign: if folded { .Right } else { .Left }, chosen: false }, look, high, high, send(.Fold))
+                    // At the edge that slides. Folded, it stands in the middle like the signs.
+                    let after = if folded { std.f32.max((inner - high) / 2.0, 0.0) } else { 0.0 }
+                    v.row("edge", ui.Box { w: .Fill, h: .Fixed(high), justify: .End, pad: ui.Insets { left: 0.0, top: 0.0, right: after, bottom: 0.0 } }) { mut v =>
+                        flat_button(mut v, "fold", if folded { words.unfold.clone() } else { words.fold.clone() }, .Sign { sign: if folded { .Right } else { .Left }, chosen: false }, look, high, high, send(.Fold))
+                    }
                 }
             }
         }
         if search {
-            v.stack("search", ui.Box { w: .Fixed(inner), h: .Fixed(high) }) { mut v =>
+            v.stack("search", ui.Box { w: .Fill, h: .Fixed(high) }) { mut v =>
                 let style = nav_button_style(mut v, look, false)
                 v.button_box("action", "", .Fill, .Fill, style, send(.Search))
                 v.describe_label(words.search)
-                let justify: ui.Justify = if folded { .Center } else { .Start }
-                v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify, gap, pad: ui.Insets.xy(if folded { 0.0 } else { gap }, 0.0) }) { mut v =>
+                v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, gap, pad: ui.Insets { left: nav_lead(look, NAV_SIGN), top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
                     v.decorative()
                     search_sign(mut v, "sign", NAV_SIGN, ink(p.side_quiet))
                     if !folded {
                         let text = font(look.text, look.d.text_size.body, 1.3)
-                        let wide = std.f32.min(std.f32.ceil(v.measure_text(words.search, text)) + 1.0, std.f32.max(inner - NAV_SIGN - gap * 3.0, 1.0))
-                        write_cut(mut v, "text", words.search, text, p.side_quiet, wide)
+                        let wide = std.f32.min(std.f32.ceil(v.measure_text(words.search, text)) + 1.0, std.f32.max(inner - nav_lead(look, NAV_SIGN) - NAV_SIGN - gap * 2.0, 1.0))
+                        v.row("word", ui.Box { w: .Fixed(wide), h: .Hug, style: v.style(only_open(look)) }) { mut v => write_cut(mut v, "text", words.search, text, p.side_quiet, wide) }
                     }
                 }
             }
         }
-        v.scroll("list", ui.Box { w: .Fixed(inner), h: .Fixed(std.f32.max(height - taken, 1.0)) }) { mut v =>
-            v.stack("all", ui.Box { w: .Fixed(inner), h: .Hug }) { mut v =>
+        v.scroll("list", ui.Box { w: .Fill, h: .Fixed(std.f32.max(height - taken, 1.0)) }) { mut v =>
+            v.stack("all", ui.Box { w: .Fill, h: .Hug }) { mut v =>
                 // Where each place stands, for the light under the lines.
                 let lines: Vec<ui.Id> = []
                 let tops: Vec<f32> = []
                 let top: f32 = 0.0
                 for g in 0..groups.len() {
-                    if !folded && !groups[g].label.is_empty() { top += NAV_GROUP + NAV_BETWEEN }
+                    if !groups[g].label.is_empty() { top += NAV_GROUP + NAV_BETWEEN }
                     for _i in 0..groups[g].items.len() {
                         lines.push(v.scope_id().child("lines").child("item${lines.len()}"))
                         tops.push(top)
@@ -193,12 +197,14 @@ pub fn sidebar_nav<Msg>(
                 // Under the mouse, or else under the chosen place.
                 let light = match glide_hovered(mut v, lines) { .Some(i) => i, .None => chosen }
                 let spot: Option<f32> = if light < tops.len() { .Some(tops[light]) } else { .None }
-                nav_light(mut v, "light", spot, inner, high, look)
-                v.col("lines", ui.Box { w: .Fixed(inner), h: .Hug, gap: NAV_BETWEEN }) { mut v =>
+                nav_light(mut v, "light", spot, high, look)
+                v.col("lines", ui.Box { w: .Fill, h: .Hug, gap: NAV_BETWEEN }) { mut v =>
                     let at: u64 = 0
                     for g in 0..groups.len() {
+                        // Folded, the room of the word stays, so that no sign jumps and the groups stay apart.
+                        if folded && !groups[g].label.is_empty() { v.spacer("gap$g", .Fill, .Fixed(NAV_GROUP)) }
                         if !folded && !groups[g].label.is_empty() {
-                            v.row("group$g", ui.Box { w: .Fixed(inner), h: .Fixed(NAV_GROUP), align: .Center, pad: ui.Insets.xy(gap, 0.0) }) { mut v =>
+                            v.row("group$g", ui.Box { w: .Fixed(inner), h: .Fixed(NAV_GROUP), align: .Center, pad: ui.Insets.xy(gap, 0.0), style: v.style(only_open(look)) }) { mut v =>
                                 let wide = std.f32.min(std.f32.ceil(v.measure_text(groups[g].label, small)) + 1.0, std.f32.max(inner - gap * 2.0, 1.0))
                                 write_cut(mut v, "text", groups[g].label, small, p.side_quiet, wide)
                                 v.describe_heading()
@@ -213,7 +219,9 @@ pub fn sidebar_nav<Msg>(
             }
         }
         if footer {
-            v.row("foot", ui.Box { w: .Fixed(inner), h: .Fixed(high), align: .Center, justify: .Center }) { mut v =>
+            // The frame of its button would fade more slowly and reach over the edge, so it is gone at once.
+            let arrives = v.style(ui.Style { fade_exit: false, ..only_open(look) })
+            v.row("foot", ui.Box { w: .Fixed(inner), h: .Fixed(high), align: .Center, justify: .Center, style: arrives }) { mut v =>
                 card_button_as(mut v, "go", words.footer.clone(), look, .Secondary, .Small, true, inner, send(.Footer))
             }
         }
@@ -223,15 +231,23 @@ pub fn sidebar_nav<Msg>(
     if !look.less_motion { v.spring_size() }
 }
 
+// The style of what is only there while the navigation is open. It fades as fast as a press, so that it
+// is gone before the sliding edge reaches it: `ui` does not cut off what fades away.
+priv fn only_open(look: controls.Look) -> ui.Style { ui.Style { fade_enter: !look.less_motion, fade_exit: !look.less_motion, transition: movement_fade(.Press, look) } }
+
+// How far a sign `wide` points wide stands from the edge of its line: in the middle of the folded
+// navigation, and at the same place in the open one.
+priv fn nav_lead(look: controls.Look, wide: f32) -> f32 { std.f32.max((NAV_FOLDED_WIDTH - wide) / 2.0 - look.d.space.s.to_f32(), 0.0) }
+
 // Who is signed in: a disc with the first letter, and folded nothing else.
 priv fn nav_account<Msg>(mut v: ui.View<Msg>, key: str, name: str, kind: str, folded: bool, look: controls.Look, width: f32, high: f32) {
     let p = look.p
     let gap = look.d.space.s.to_f32()
     let small = font(look.text, look.d.text_size.small, 1.3)
     let strong = font(look.strong, look.d.text_size.small, 1.3)
-    let room = std.f32.max(width - NAV_DISC - gap * 3.0, 1.0)
-    let justify: ui.Justify = if folded { .Center } else { .Start }
-    v.row(key, ui.Box { w: .Fixed(width), h: .Fixed(high), align: .Center, justify, gap, pad: ui.Insets.xy(if folded { 0.0 } else { gap }, 0.0) }) { mut v =>
+    let lead = nav_lead(look, NAV_DISC)
+    let room = std.f32.max(width - lead - NAV_DISC - gap * 2.0, 1.0)
+    v.row(key, ui.Box { w: .Fill, h: .Fixed(high), align: .Center, gap, pad: ui.Insets { left: lead, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
         let disc = v.style(ui.Style { bg: .Some(mix(p.side, p.side_text, 0.1)), corners: .Capsule })
         v.col("disc", ui.Box { w: .Fixed(NAV_DISC), h: .Fixed(NAV_DISC), align: .Center, justify: .Center, style: disc }) { mut v =>
             let letter = "${name[0..first_len(name)]}"
@@ -241,7 +257,7 @@ priv fn nav_account<Msg>(mut v: ui.View<Msg>, key: str, name: str, kind: str, fo
             else { v.decorative() }
         }
         if !folded {
-            v.col("words", ui.Box { w: .Fill, h: .Hug }) { mut v =>
+            v.col("words", ui.Box { w: .Fixed(room), h: .Hug, style: v.style(only_open(look)) }) { mut v =>
                 if !kind.is_empty() { write_cut(mut v, "kind", kind, small, p.side_quiet, std.f32.min(std.f32.ceil(v.measure_text(kind, small)) + 1.0, room)) }
                 write_cut(mut v, "name", name, strong, p.side_text, std.f32.min(std.f32.ceil(v.measure_text(name, strong)) + 1.0, room))
             }
@@ -267,17 +283,17 @@ priv fn nav_button_style<Msg>(mut v: ui.View<Msg>, look: controls.Look, chosen: 
 }
 
 // As `glide`, in a colour that is readable on the side.
-priv fn nav_light<Msg>(mut v: ui.View<Msg>, key: str, top: Option<f32>, width: f32, high: f32, look: controls.Look) {
-    v.col(key, ui.Box { w: .Fixed(width), h: .Hug }) { mut v =>
+priv fn nav_light<Msg>(mut v: ui.View<Msg>, key: str, top: Option<f32>, high: f32, look: controls.Look) {
+    v.col(key, ui.Box { w: .Fill, h: .Hug }) { mut v =>
         v.decorative()
         if top is .Some(above) {
-            v.spacer("lead", .Fixed(width), .Fixed(above))
+            v.spacer("lead", .Fill, .Fixed(above))
             let style = v.style(ui.Style {
                 bg: .Some(mix(look.p.side, look.p.side_text, 0.06))
                 radius: std.f32.min(look.d.corners.small.to_f32(), high / 2.0)
-                animate: !look.less_motion
+                transition: movement_fade(.Switch, look)
             })
-            v.col("fill", ui.Box { w: .Fixed(width), h: .Fixed(high), style }) { mut _v => }
+            v.col("fill", ui.Box { w: .Fill, h: .Fixed(high), style }) { mut _v => }
         }
     }
 }
@@ -291,14 +307,15 @@ priv fn nav_line<Msg>(mut v: ui.View<Msg>, key: str, item: controls.NavItem, cho
     let colour = if chosen { p.side_text } else { p.side_quiet }
     let count = item.count.clone()
     let count_wide = if count.is_empty() || folded { 0.0 } else { std.f32.min(std.f32.ceil(v.measure_text(count, small)) + 1.0, width * 0.35) }
+    let lead = match item.icon { .Some(_) => nav_lead(look, NAV_SIGN), .None => gap }
     let signed = match item.icon { .Some(_) => NAV_SIGN + gap, .None => 0.0 }
-    let room = std.f32.max(width - signed - count_wide - gap * 3.0, 1.0)
+    let room = std.f32.max(width - lead - signed - count_wide - gap * 2.0, 1.0)
     // Folded, the sign or else the first letters stand for the place. A screen reader still has the
     // whole name.
     let lettered = folded && item.icon is .None
     let label = if lettered { profile_initials(item.label) } else { item.label.clone() }
     let wide = std.f32.min(std.f32.ceil(v.measure_text(label, text)) + 1.0, room)
-    v.stack(key, ui.Box { w: .Fixed(width), h: .Fixed(high) }) { mut v =>
+    v.stack(key, ui.Box { w: .Fill, h: .Fixed(high) }) { mut v =>
         let style = v.style(ui.Style {
             bg: .Some(ui.Color.clear())
             // The light under the line shows the mouse.
@@ -315,14 +332,15 @@ priv fn nav_line<Msg>(mut v: ui.View<Msg>, key: str, item: controls.NavItem, cho
         v.button_box("action", "", .Fill, .Fill, style, move msg)
         v.describe_label(if item.count.is_empty() { item.label.clone() } else { "${item.label}, ${item.count}" })
         v.describe_switch(chosen)
-        let justify: ui.Justify = if folded { .Center } else { .Start }
-        v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify, gap, pad: ui.Insets.xy(if folded { 0.0 } else { gap }, 0.0) }) { mut v =>
+        let justify: ui.Justify = if lettered { .Center } else { .Start }
+        v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify, gap, pad: ui.Insets { left: if lettered { 0.0 } else { lead }, top: 0.0, right: if folded { 0.0 } else { gap }, bottom: 0.0 } }) { mut v =>
             v.decorative()
             if item.icon is .Some(sign) { icon(mut v, "sign", sign, NAV_SIGN, ink(colour)) }
-            if !folded || lettered { write_cut(mut v, "label", label, text, colour, wide) }
+            if lettered { write_cut(mut v, "letters", label, text, colour, wide) }
+            else if !folded { v.row("word", ui.Box { w: .Fixed(wide), h: .Hug, style: v.style(only_open(look)) }) { mut v => write_cut(mut v, "label", label, text, colour, wide) } }
             if count_wide > 0.0 {
                 v.col("space", ui.Box { w: .Fill }) { mut _v => }
-                write_cut(mut v, "count", count, small, p.side_quiet, count_wide)
+                v.row("number", ui.Box { w: .Fixed(count_wide), h: .Hug, style: v.style(only_open(look)) }) { mut v => write_cut(mut v, "count", count, small, p.side_quiet, count_wide) }
             }
         }
     }

@@ -17,8 +17,7 @@ namespace controls
 }
 
 /// The springs of `kind` in the theme of `look`: `enter` on the way in, `exit` on the way out.
-/// `.None` means at once, for a theme that does not move here or with `less_motion`. For fading
-/// colours and opacity take out the swing with `motion.flat`.
+/// `.None` means at once, for a theme that does not move here or with `less_motion`.
 pub fn movement_token(kind: controls.Movement, look: controls.Look) -> Option<motion.Token> {
     let m = look.d.motion
     let ms: u32 = match kind { .Press => m.press_ms, .Switch => m.switch_ms, .Open => m.open_ms, .Edge | .Room => m.move_ms }
@@ -32,6 +31,52 @@ pub fn movement_token(kind: controls.Movement, look: controls.Look) -> Option<mo
         enter: motion.Spring { duration: long, bounce }
         exit: motion.Spring { duration: if leaves { long * 2.0 / 3.0 } else { long }, bounce: if leaves { 0.0 } else { bounce } }
     })
+}
+
+/// `movement_token` for `ui.Style.transition`: places, sizes and turns. It may swing where the theme does.
+/// `ui.Style` has one spring for both ways, so it is the one of the way in.
+pub fn movement_curve(kind: controls.Movement, look: controls.Look) -> ui.Transition {
+    match movement_token(kind, look) { .Some(token) => .Curve(token.enter), .None => .Snap }
+}
+
+/// `movement_curve` without a swing, for what fades: a colour that overshoots is a wrong colour.
+pub fn movement_fade(kind: controls.Movement, look: controls.Look) -> ui.Transition {
+    match movement_token(kind, look) { .Some(token) => .Curve(motion.Spring { bounce: 0.0, ..token.enter }), .None => .Snap }
+}
+
+/// The style that lets something appear over the rest: it fades in and travels to its place. `from` is
+/// 1 from below, -1 from above and 0 for a fade in place. Put it on a container without colours that is
+/// drawn only while the thing is open, directly in a container that is always there.
+///
+/// Put `movement_leave` on the one child of it, because a style has one speed for both ways.
+///
+/// ```blood
+/// if s.asks {
+///     v.stack("ask", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { overlay: true, blocks_input: true, ..controls.movement_enter(.Open, 1.0, look) }) }) { mut v =>
+///         v.col("place", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, style: v.style(controls.movement_leave(.Open, look)) }) { mut v => draw_ask(s, mut v) }
+///     }
+/// }
+/// ```
+pub fn movement_enter(kind: controls.Movement, from: f32, look: controls.Look) -> ui.Style {
+    match movement_token(kind, look) {
+        .Some(token) => ui.Style { fade_enter: true, enter_dy: from * way_of(kind, look), transition: .Curve(token.enter) }
+        .None => ui.Style { transition: .Snap }
+    }
+}
+
+/// The style that lets something fade away in place once it is no longer drawn, with all that is in
+/// it. It goes faster than `movement_enter`, and no longer takes presses or keys.
+pub fn movement_leave(kind: controls.Movement, look: controls.Look) -> ui.Style {
+    match movement_token(kind, look) {
+        .Some(token) => ui.Style { fade_exit: true, transition: .Curve(token.exit) }
+        .None => ui.Style { transition: .Snap }
+    }
+}
+
+// How far away something starts, in points.
+priv fn way_of(kind: controls.Movement, look: controls.Look) -> f32 {
+    let way: u32 = if kind == .Edge && look.d.motion.open_distance > 0 { look.d.space.xl } else { look.d.motion.open_distance }
+    way.to_f32()
 }
 
 /// How far something that comes and goes is at this moment.
@@ -65,8 +110,55 @@ pub fn presence<Msg>(mut v: ui.View<Msg>, key: str, open: bool, kind: controls.M
         .Some(token) => in_steps(v.spring(key, target, token), look)
         .None => target
     }
-    let way: u32 = if kind == .Edge && look.d.motion.open_distance > 0 { look.d.space.xl } else { look.d.motion.open_distance }
-    controls.Presence { shown: open || part > 0.0, opacity: std.f32.min(std.f32.max(part, 0.0), 1.0), away: (1.0 - part) * way.to_f32() }
+    controls.Presence { shown: open || part > 0.0, opacity: std.f32.min(std.f32.max(part, 0.0), 1.0), away: (1.0 - part) * way_of(kind, look) }
+}
+
+/// The number called `name` on its way to `target`, with the speed of `kind`: how far a bar is filled, how
+/// wide a panel is. The first call starts at `target`. Call it in every draw, like `presence`.
+pub fn movement_number<Msg>(mut v: ui.View<Msg>, name: str, target: f32, kind: controls.Movement, look: controls.Look) -> f32 {
+    match movement_token(kind, look) { .Some(token) => v.spring(name, target, token), .None => target }
+}
+
+/// `look` with its colours on their way from those of the last draw, so that the whole window fades when
+/// the user changes the theme or switches to light. Sizes, fonts and times change at once. Call it once
+/// at the top of `draw`, in every draw, and give the result to everything below.
+///
+/// ```blood
+/// let look = controls.fading_look(mut v, controls.Look.of(theme.find(s.theme), s.light))
+/// ```
+pub fn fading_look<Msg>(mut v: ui.View<Msg>, move look: controls.Look) -> controls.Look {
+    let .Some(token) = movement_token(.Switch, look) else { return look }
+    let even = motion.Token { enter: motion.Spring { bounce: 0.0, ..token.enter }, exit: motion.Spring { bounce: 0.0, ..token.exit } }
+    let p = look.p
+    let now = theme.Palette {
+        radius: p.radius
+        bg: fading(mut v, "bg", p.bg, even)
+        side: fading(mut v, "side", p.side, even)
+        side_text: fading(mut v, "side_text", p.side_text, even)
+        side_quiet: fading(mut v, "side_quiet", p.side_quiet, even)
+        panel: fading(mut v, "panel", p.panel, even)
+        raised: fading(mut v, "raised", p.raised, even)
+        line: fading(mut v, "line", p.line, even)
+        text: fading(mut v, "text", p.text, even)
+        quiet: fading(mut v, "quiet", p.quiet, even)
+        accent: fading(mut v, "accent", p.accent, even)
+        on_accent: fading(mut v, "on_accent", p.on_accent, even)
+        accent_text: fading(mut v, "accent_text", p.accent_text, even)
+        ok: fading(mut v, "ok", p.ok, even)
+        warn: fading(mut v, "warn", p.warn, even)
+        bad: fading(mut v, "bad", p.bad, even)
+    }
+    controls.Look { p: now, ..look }
+}
+
+// A colour, each of its three parts on its way.
+priv fn fading<Msg>(mut v: ui.View<Msg>, name: str, rgb: u32, token: motion.Token) -> u32 {
+    let out: u32 = 0
+    for shift in [16u32, 8, 0] {
+        let part = v.spring("look $name $shift", ((rgb >> shift) & 0xff).to_f32(), token)
+        out = out | (std.f32.min(std.f32.max(part, 0.0), 255.0).round().to_u32() << shift)
+    }
+    out
 }
 
 // Monitor moves in jumps. A spring cannot, so its way is rounded to the nearest step.

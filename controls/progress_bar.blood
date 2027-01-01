@@ -1,0 +1,58 @@
+/// A bar that shows how far something is, filled as the theme draws progress. Without a known end a
+/// short piece runs along it instead.
+///
+/// ```blood
+/// controls.progress_bar(mut v, "load", .Some(0.4), s.seconds, "Loading Example model", look, width)
+/// // Nobody knows yet how long it takes:
+/// controls.progress_bar(mut v, "search", .None, 0.0, "Looking for songs", look, width)
+/// ```
+namespace controls
+
+priv const BAR_HIGH: f32 = 8.0
+// How much of the bar the piece takes, and how long it is on its way.
+priv const PIECE: f32 = 0.3
+priv const PIECE_NS: u64 = 1_400_000_000
+
+/// The bar, `width` points wide. `progress` goes from 0 to 1 and is held to that. It glides to a new
+/// value, while a screen reader is told that value at once. `.None` is for something without a known end.
+///
+/// The liquids and stripes of the theme move with `seconds` and stand still while it does not change.
+/// `name` is what a screen reader says. With `less_motion` the piece of a bar without a known end stands
+/// still in the middle, so say in words as well that something is going on.
+pub fn progress_bar<Msg>(mut v: ui.View<Msg>, key: str, progress: Option<f32>, seconds: f32, name: str, look: controls.Look, width: f32) {
+    let round = look.d.corners.round.to_f32()
+    let style = v.style(ui.Style {
+        bg: .Some(ink(look.p.raised))
+        border: .Some(ink(look.p.quiet))
+        border_w: look.d.line_width.to_f32()
+        corners: if round * 2.0 >= BAR_HIGH { .Capsule } else { .Rounded }
+        radius: std.f32.min(round, BAR_HIGH / 2.0)
+        clip_children: true
+    })
+    v.stack(key, ui.Box { w: .Fixed(width), h: .Fixed(BAR_HIGH), style }) { mut v =>
+        match progress {
+            .Some(part) => {
+                let part = if part > 0.0 { std.f32.min(part, 1.0) } else { 0.0 }
+                let seen = movement_number(mut v, "part", part, .Room, look)
+                v.canvas("fill", ui.Size { w: width, h: BAR_HIGH }) { mut c, _t =>
+                    draw_progress(mut c, look, width * seen, width, BAR_HIGH, seconds)
+                }
+                v.describe_label(name)
+                v.describe_range(part, 0.0, 1.0)
+                // The range does not reach every screen reader, so the value is also said in words.
+                let percent = std.f32.round(part * 100.0).to_u64()
+                v.describe(0u8, "$percent %")
+            }
+            .None => {
+                v.canvas("fill", ui.Size { w: width, h: BAR_HIGH }) { mut c, _t =>
+                    let middle = BAR_HIGH / 2.0
+                    let from = if look.less_motion { (1.0 - PIECE) / 2.0 } else { 0.0 }
+                    let drift: ui.canvas.Drift = if look.less_motion { .Still } else { .Slide { period_ns: PIECE_NS } }
+                    let pen = ui.canvas.StrokeStyle { width: BAR_HIGH, ink: ink(look.p.accent), s0: from, s1: from + PIECE, drift }
+                    c.line(ui.canvas.Pt.new(0.0, middle), ui.canvas.Pt.new(width, middle), pen)
+                }
+                v.describe_label(name)
+            }
+        }
+    }
+}

@@ -90,6 +90,7 @@ priv fn on_work(mut s: Work, move msg: WorkMsg, move cmds: ui.Cmds<WorkMsg>) -> 
 priv struct WorkShown {
     w: ui.Scene<WorkMsg>
     sh: ui.FakeShell
+    now: u64 = 0
 }
 
 priv fn open_work(mut s: Work) -> WorkShown {
@@ -98,8 +99,11 @@ priv fn open_work(mut s: Work) -> WorkShown {
     c
 }
 
+// Long enough for every movement to end.
 priv fn WorkShown.turn(mut c: WorkShown, mut s: Work) {
     for _i in 0..3u64 {
+        c.now += 500_000_000
+        c.w.input_with(mut s, .Tick { now_ns: c.now }, draw_work, on_work)
         c.w.invalidate()
         let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, draw_work)
     }
