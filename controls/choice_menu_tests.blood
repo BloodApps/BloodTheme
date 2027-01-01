@@ -110,6 +110,20 @@ test "the keyboard picks, moves and closes the menu" {
     assert c.w.rect_of(choice(0)) is .None
 }
 
+test "one light follows the mouse from line to line" {
+    let s = picker()
+    // No glide, so that the light is at its place at once.
+    s.look.less_motion = true
+    let c = open_picker(mut s)
+    let light = ui.Id.root().child("root").child("menu").child("place").child("panel").child("list").child("all").child("glide").child("light")
+    assert c.w.rect_of(light) is .None
+    for ix in [1u64, 2] {
+        let line = c.rect(choice(ix))
+        c.send(mut s, .Move { x: line.x + line.w / 2.0, y: line.y + line.h / 2.0 })
+        assert std.f32.abs(c.rect(light).y - line.y) < 1.0
+    }
+}
+
 test "a press beside the menu closes it" {
     let s = picker()
     let c = open_picker(mut s)
