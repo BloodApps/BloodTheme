@@ -441,11 +441,16 @@ function barChart() {
     document.querySelector(".barread").textContent = read === undefined ? "" : text(read);
   };
   const pick = (i) => { read = Math.max(0, Math.min(marked, i)); draw(); };
-  chart.addEventListener("click", (event) => {
+  const drag = (event) => {
+    if (!chart.hasPointerCapture(event.pointerId)) return;
     const box = chart.getBoundingClientRect();
-    // A key press gives no place: it reads the marked bar first.
-    pick(event.detail ? Math.floor(((event.clientX - box.left) / box.width) * values.length) : read ?? marked);
+    pick(Math.floor(((event.clientX - box.left) / box.width) * values.length));
+  };
+  chart.addEventListener("pointerdown", (event) => {
+    chart.setPointerCapture(event.pointerId);
+    drag(event);
   });
+  chart.addEventListener("pointermove", drag);
   chart.addEventListener("keydown", (event) => {
     const from = read ?? marked;
     const to = { ArrowLeft: from - 1, ArrowRight: from + 1, Home: 0, End: marked, Enter: from, " ": from }[event.key];

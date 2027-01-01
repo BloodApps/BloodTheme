@@ -107,6 +107,11 @@ test "a screen reader gets the name of the chart and the text of every bar" {
     let c = chart_show(s)
     assert c.tells("Costs per day")
     for bar in s.chart.bars { assert c.tells(bar.text) }
+    // The name once, not on the group and on the button inside it.
+    let all = std.text.from_utf8_lossy(c.w.a11y.curr.name_bytes())
+    let parts: u64 = 0
+    for _part in all.split("Costs per day") { parts += 1 }
+    assert parts == 2
 }
 
 test "the chart is one stop for the keyboard, and the arrows, Home and End read its bars" {
@@ -149,8 +154,8 @@ test "a press on a bar reads it" {
     for (part, wanted) in [(0.05f32, 0u64), (0.4, 1), (0.65, 2), (0.99, 3)] {
         s.got.clear()
         c.click(mut s, r.x + r.w * part, r.y + r.h / 2.0)
-        assert !s.got.is_empty()
-        for bar in s.got { assert bar == wanted }
+        // Once, also though the mouse goes down and up.
+        assert s.got.len() == 1 && s.got[0] == wanted
     }
 }
 
@@ -175,7 +180,32 @@ test "a month fits into a narrow card, with fewer labels" {
         let found = ui.lint_layout(c.w, ui.LayoutLintConfig {})
         assert found.is_empty()
     }
-    assert label_step(20.0, 40.0) == 1
-    assert label_step(20.0, 10.0) == 3
-    assert label_step(20.0, 0.0) >= 1
+    assert label_places(31, 30.0, 24.0, 20.0, 924.0, 30).len() == 31
+    assert label_places(31, 10.0, 8.0, 20.0, 310.0, 30).len() == 11
+}
+
+test "a year of days stays inside a narrow card, and a press reads the bar under it" {
+    let bars: Vec<controls.ChartBar> = []
+    for day in 0..365u64 { bars.push(controls.ChartBar { label: "$day", value: day.to_f64(), text: "day $day" }) }
+    let s = ChartDesk { chart: controls.BarChart { name: "Costs", bars, marked: .Some(364) }, wide: 280.0 }
+    let c = chart_show(s)
+    assert ui.lint_layout(c.w, ui.LayoutLintConfig {}).is_empty()
+    let r = c.tab(mut s)
+    c.click(mut s, r.x + r.w * 0.5, r.y + r.h / 2.0)
+    assert s.got.len() == 1 && s.got[0] == 182
+}
+
+test "long labels do not run into each other, and the marked bar keeps its label" {
+    // Bars, how far apart, the room of a label and the marked bar.
+    for (count, width, room) in [(31u64, 280.0f32, 40.0f32), (31, 320.0, 40.0), (28, 480.0, 44.0), (31, 400.0, 80.0), (31, 600.0, 80.0), (14, 60.0, 80.0)] {
+        for from in [0u64, count / 2, count - 1] {
+            let apart = width / count.to_f32()
+            let places = label_places(count, apart, apart * 0.8, room, width, from)
+            assert !places.is_empty() && places[0].0 == from
+            for a in 0..places.len() {
+                assert places[a].1 >= 0.0 && places[a].1 <= std.f32.max(width - room, 0.0) + 0.01
+                for b in 0..a { assert std.f32.abs(places[a].1 - places[b].1) >= room }
+            }
+        }
+    }
 }
