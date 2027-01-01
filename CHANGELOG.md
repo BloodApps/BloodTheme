@@ -8,6 +8,8 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 - `controls.bar_chart`: a row of bars with labels, one of them marked; each value can be read with
   the keyboard and a screen reader, in the texts the app passes.
+- `controls.running_card`: something that runs and costs money, with its state, name, a large value, a
+  line, the progress of a start and a button to stop or start it.
 - A double click on the empty part of the window bar maximizes or restores the window.
 
 ## [0.2.1] - 2027-01-01
