@@ -18,14 +18,15 @@ priv struct Cards {
     multi: bool = false
     picked: Vec<u64> = []
     sent: bool = false
+    answered: bool = false
 }
 
 priv fn draw_cards(s: Cards, mut v: ui.View<CardsMsg>) {
     v.scroll("root", ui.Box { w: .Fill, h: .Fill, gap: 8.0 }) { mut v =>
         let q = controls.Question { question: "How many songs should the next release have?", options: ["Three", "Five", "Just one"], chosen: s.chosen, multi: s.multi, picked: s.picked.clone(), other: .Some(""), step: 1, steps: 3, sent: s.sent }
         controls.question_card(mut v, "ask", q, controls.QuestionWords {}, s.look, s.width) { move action => .Ask { action } }
-        let state: controls.RequestState = if s.expired { .Expired } else { .Waiting { left_s: 10 } }
-        let r = controls.Request { question: "Send the order to the print shop?", detail: "12 posters, 8 covers", why: "Only 2 posters are left.", asked: "14:41", state }
+        let state: controls.RequestState = if s.answered { .Approved } else if s.expired { .Expired } else { .Waiting { left_s: 10 } }
+        let r = controls.Request { question: "Send the order to the print shop?", detail: "12 posters, 8 covers", why: "Only 2 posters are left.", asked: "14:41", sign: .Some(.File), state }
         controls.request_card(mut v, "order", r, controls.RequestWords {}, s.look, s.width) { move action => .Order { action } }
         let ask = controls.AgentAsk { title: "Let the assistant read your files", text: "You pasted many links this month, and it cannot open any of them yet.", accept: "Connect", waiting: 2 }
         controls.agent_ask(mut v, "access", ask, controls.AgentAskWords {}, s.look, s.width) { move action => .Access { action } }
@@ -53,7 +54,7 @@ priv fn on_cards(mut s: Cards, move msg: CardsMsg, move cmds: ui.Cmds<CardsMsg>)
             }
             _ => {}
         },
-        .Order { action } => s.got.push(if action == .Approve { "approve" } else if action == .AskAgain { "again" } else { "decline" }),
+        .Order { action } => s.got.push("$action"),
         .Access { action } => s.got.push(if action == .Later { "later" } else { "accept" }),
         .Tip { action } => {
             if action == .Others { s.open = !s.open }
@@ -112,7 +113,7 @@ test "a waiting request can be answered, a lapsed one asked again" {
     c.turn(mut s)
     assert c.w.rect_of(controls.request_button_id(cards_root(), "order", "approve")) is .None
     c.press(mut s, controls.request_button_id(cards_root(), "order", "again"))
-    assert s.got == ["approve", "again"]
+    assert s.got == ["RequestAction.Approve", "RequestAction.AskAgain"]
 }
 
 test "an ask and a recommendation say which button was pressed" {
@@ -138,6 +139,14 @@ test "several lines can be ticked, and sent answers can be started over" {
     assert c.w.rect_of(go_on) is .None
     c.press(mut s, controls.question_button_id(cards_root(), "ask", "restart"))
     assert !s.sent
+}
+
+test "an answered request folds to a line that can be undone" {
+    let s = Cards { answered: true }
+    let c = open_cards(mut s)
+    assert c.w.rect_of(controls.request_button_id(cards_root(), "order", "approve")) is .None
+    c.press(mut s, controls.request_button_id(cards_root(), "order", "undo"))
+    assert s.got == ["RequestAction.Undo"]
 }
 
 test "in every theme, wide and on a phone, the cards stay inside and their texts fit" {
