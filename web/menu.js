@@ -14,11 +14,15 @@
 // On a wide window it folds to a strip of logos; on a small one a button opens and closes the list. The colours and
 // fonts are those of the page (the theme Vein, Anybody and Archivo).
 //
+// The column and everything in it moves over when the menu folds, with the times of the theme: movement.js, which also
+// moves the rest of the page.
+//
 // A folded menu stays folded on every website: while it is folded, and only then, one cookie for bloodapps.org and its
 // subdomains holds `blood-menu=folded`. The script in the head of a page (blood-in.js) reads it too, so that the column
 // is narrow from the first picture on.
 
 import './blood-logos.js';
+import * as movement from './movement.js';
 import { HOME, SITES, linkTo } from './sites.js';
 
 const WORDS = {
@@ -69,7 +73,7 @@ const STYLE = `
 [data-blood-menu] .bm-brand { display: flex; flex: 1; min-width: 0; align-items: center; gap: 0.6rem; min-height: 44px; padding: 0 0.25rem; color: inherit; font: 800 1.25rem/1 Anybody, "Arial Black", system-ui, sans-serif; text-decoration: none; }
 [data-blood-menu] button { display: inline-grid; flex: none; place-items: center; min-width: 44px; min-height: 44px; margin: 0; padding: 0 0.625rem; border: 1px solid var(--line, #ccc); border-radius: var(--radius-round, 999px); background: var(--panel, transparent); color: var(--text, inherit); font: 650 0.9375rem/1 Archivo, system-ui, sans-serif; cursor: pointer; }
 [data-blood-menu] button:hover { background: var(--raised, #eee); }
-[data-blood-menu] .bm-fold svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: rotate 180ms; }
+[data-blood-menu] .bm-fold svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: rotate var(--bm-switch) ease-out; }
 [data-blood-menu] .bm-nav { display: block; margin: 0; padding: 0; overflow: visible; }
 [data-blood-menu] .bm-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 [data-blood-menu] .bm-list a { display: flex; align-items: center; justify-content: flex-start; gap: 0.6rem; min-height: 40px; padding: 0 0.5rem; border-radius: var(--radius-m, 10px); color: var(--side-quiet, inherit); font-weight: 600; text-decoration: none; }
@@ -88,15 +92,22 @@ const STYLE = `
   [data-blood-menu] { gap: 0.75rem; overflow-x: clip; }
   [data-blood-menu] .bm-open { display: none; }
   [data-blood-menu].bm-folded { padding-inline: 0.5rem; }
-  [data-blood-menu].bm-folded .bm-head { flex-direction: column; }
-  [data-blood-menu].bm-folded .bm-brand { flex: none; justify-content: center; padding: 0; }
-  [data-blood-menu].bm-folded .bm-list a { justify-content: center; padding: 0; }
+  [data-blood-menu].bm-folded .bm-head { flex-direction: column; align-items: flex-start; }
+  /* The logos stand in the middle of the strip, but not because they are centred: so they keep their place while it folds. */
+  [data-blood-menu].bm-folded .bm-head, [data-blood-menu].bm-folded .bm-nav { width: 3.5rem; }
+  [data-blood-menu].bm-folded .bm-brand { flex: none; padding: 0 0 0 0.75rem; }
+  [data-blood-menu].bm-folded .bm-fold { margin-left: 0.375rem; }
+  [data-blood-menu].bm-folded .bm-list a { padding: 0 0 0 0.875rem; }
   [data-blood-menu].bm-folded .bm-fold svg { rotate: 180deg; }
-  [data-blood-menu].bm-folded .bm-name, [data-blood-menu].bm-folded .bm-away { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  [data-blood-menu].bm-folded:not(.bm-moving) .bm-name, [data-blood-menu].bm-folded .bm-away { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   /* The page's own links do not fit the strip; its buttons stand on top of each other. */
   [data-blood-menu].bm-folded > nav:not(.bm-nav), [data-blood-menu].bm-folded > .end > a { display: none; }
   [data-blood-menu].bm-folded > .controls, [data-blood-menu].bm-folded > .end, [data-blood-menu].bm-folded .modes { display: flex; flex-direction: column; align-items: center; gap: 0.375rem; padding: 0; }
   [data-blood-menu].bm-folded > .controls > * { min-width: 44px; padding-inline: 0; font-size: 0.75rem; }
+  /* On the way, everything has the width it gets, and the column covers what does not fit yet. */
+  [data-blood-menu].bm-moving > * { flex-shrink: 0; width: var(--bm-room); }
+  [data-blood-menu].bm-moving .bm-brand, [data-blood-menu].bm-moving .bm-list a { overflow: clip; }
+  [data-blood-menu].bm-moving .bm-name { flex: none; white-space: nowrap; }
 }
 
 @media (max-width: 60rem) {
@@ -104,11 +115,10 @@ const STYLE = `
   [data-blood-menu] .bm-brand { margin-right: auto; }
   [data-blood-menu] .bm-fold { display: none; }
   header[data-blood-menu] .bm-nav { display: none; width: 100%; }
-  header[data-blood-menu].bm-open-list .bm-nav { display: block; }
+  header[data-blood-menu].bm-open-list .bm-nav, header[data-blood-menu] .bm-nav.bm-closing { display: block; }
   [data-blood-menu] .bm-list { grid-template-columns: repeat(auto-fill, minmax(min(11rem, 100%), 1fr)); }
   [data-blood-menu] .bm-list a { min-height: 44px; }
 }
-@media (prefers-reduced-motion: reduce) { [data-blood-menu] .bm-fold svg { transition: none; } }
 @media (forced-colors: active) { [data-blood-menu] .bm-list a[aria-current] { border: 2px solid; } }
 @media print { [data-blood-menu] { display: none; } }
 `;
@@ -127,6 +137,81 @@ function early(event) {
   next.rel = 'prefetch';
   next.href = link.href;
   document.head.append(next);
+}
+
+const WIDE = '(min-width: 60.0625rem)';
+const SMALL_LIST = '(max-width: 60rem)';
+
+/**
+ * Folds or opens the column with `change`, and lets everything in it move there from where it is now, also in the middle
+ * of the same movement. The logos and buttons move over, the words fade, and the page beside it gets the room.
+ */
+function makeRoom(header, change) {
+  const shell = header.parentElement;
+  if (movement.still() || !movement.time('move') || !matchMedia(WIDE).matches || !shell.matches('.shell')) return change();
+  const rows = [...header.querySelectorAll('.bm-brand, .bm-list a')];
+  const own = [...header.children].filter((part) => !part.matches('.bm-head, .bm-nav, nav'));
+  const signs = [header.querySelector('.bm-fold'), ...own.flatMap((part) => [...part.children])];
+  const look = (row) => {
+    const { paddingLeft } = getComputedStyle(row), { width, left, top } = row.getBoundingClientRect();
+    return { left, top, width, paddingLeft, words: getComputedStyle(row.querySelector('.bm-name')).opacity };
+  };
+  const hidden = (element) => !element.getClientRects().length;
+  const wide = header.getBoundingClientRect().width;
+  const before = new Map(rows.map((row) => [row, look(row)]));
+  const places = new Map(signs.map((sign) => [sign, hidden(sign) ? null : sign.getBoundingClientRect()]));
+  const links = [...header.querySelectorAll(':scope > nav:not(.bm-nav)')];
+  const without = header.classList.contains('bm-folded') && !header.classList.contains('bm-moving');
+
+  header.bmMoving?.forEach((animation) => animation.cancel());
+  header.classList.remove('bm-moving');
+  change();
+  const folded = header.classList.contains('bm-folded');
+  const { paddingLeft, paddingRight } = getComputedStyle(header);
+  const after = new Map(rows.map((row) => [row, look(row)]));
+  const end = header.getBoundingClientRect().width;
+  header.style.setProperty('--bm-room', `${header.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight)}px`);
+  const moving = [];
+  for (const sign of signs) {
+    if (hidden(sign)) continue;
+    const place = places.get(sign);
+    moving.push(place ? movement.glide(sign, place) : movement.play(sign, { opacity: [0, 1] }, 'move'));
+  }
+  // The page's own links stand where the logos pass, so they come when those are nearly there.
+  const late = { delay: movement.time('move') - movement.time('switch'), fill: 'backwards' };
+  if (!folded) for (const part of links) moving.push(movement.play(part, { opacity: [0, 1] }, 'switch', late));
+  // Last, because every place above is the one in the finished column.
+  const column = movement.play(shell, { gridTemplateColumns: [`${wide}px minmax(0, 1fr)`, `${end}px minmax(0, 1fr)`] }, 'move');
+  moving.push(column);
+  header.classList.add('bm-moving');
+  for (const row of rows) {
+    const from = before.get(row), to = after.get(row);
+    moving.push(movement.play(row, {
+      transform: [`translate(${from.left - to.left}px, ${from.top - to.top}px)`, 'none'],
+      width: [`${from.width}px`, `${to.width}px`], paddingLeft: [from.paddingLeft, to.paddingLeft],
+    }, 'move'));
+    const words = { opacity: [without ? 0 : from.words, folded ? 0 : 1] };
+    moving.push(movement.play(row.querySelector('.bm-name'), words, folded ? 'switch' : 'move', { fill: 'forwards' }));
+  }
+  header.bmMoving = moving.filter(Boolean);
+  column.onfinish = () => {
+    header.classList.remove('bm-moving');
+    header.bmMoving.forEach((animation) => animation.cancel());
+    header.bmMoving = null;
+  };
+}
+
+/** Opens or closes the list of a small window with `change`. The page below moves over. */
+function unfoldList(nav, change) {
+  const from = nav.getClientRects().length ? nav.getBoundingClientRect().height : 0;
+  nav.bmMoving?.cancel();
+  nav.classList.remove('bm-closing');
+  change();
+  if (movement.still() || !movement.time('move') || !matchMedia(SMALL_LIST).matches) return;
+  const to = nav.getBoundingClientRect().height;
+  if (!to) nav.classList.add('bm-closing'); // Stays there until it is closed.
+  nav.bmMoving = movement.unfold(nav, from, to);
+  nav.bmMoving.onfinish = () => nav.classList.remove('bm-closing');
 }
 
 /** Builds the menu into `header`, and builds its words again when the page changes its language. */
@@ -168,9 +253,9 @@ function fill(header) {
     fold.addEventListener('click', () => {
       folded = !folded;
       document.cookie = remember(folded, location.hostname);
-      show();
+      makeRoom(header, show);
     });
-    all.addEventListener('click', () => { open = !open; show(); });
+    all.addEventListener('click', () => { open = !open; unfoldList(nav, show); });
     show();
     window.BloodLogos.mount(header);
   };
@@ -193,11 +278,9 @@ function fill(header) {
 function start() {
   const headers = document.querySelectorAll('[data-blood-menu]');
   if (!headers.length) return;
-  // A constructed style sheet needs nothing from the content security policy of the page.
-  const style = new CSSStyleSheet();
-  style.replaceSync(STYLE);
-  document.adoptedStyleSheets = [...document.adoptedStyleSheets, style];
+  movement.style(STYLE);
   headers.forEach(fill);
+  movement.start();
 }
 
 if (typeof document !== 'undefined') {

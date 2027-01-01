@@ -6,6 +6,9 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Added
 
+- The websites move by the rules of [How things move](docs/motion.md): the menu folds smoothly, parts of a page appear when
+  they are scrolled into view, the light of a choice glides, and light and dark fade into each other. It comes with the
+  shared menu (`web/movement.js`), so a website needs no change for it.
 - [How things move](docs/motion.md): one set of rules for the movement of windows, controls, and things that come and go, with
   the times of each theme. `controls.presence` and `controls.movement_token` follow it in Blood, and `theme.Motion.bounce`
   says how far a theme swings.
