@@ -96,8 +96,8 @@ test "while the answer arrives there are no buttons yet" {
 }
 
 test "the time of the loading line" {
-    assert seconds(4_300) == "4.3 s"
-    assert seconds(65_000) == "1:05"
+    assert seconds(4_300) == "4.3s"
+    assert seconds(65_000) == "1m 5.0s"
 }
 
 test "in every theme, wide and on a phone, everything stays inside and its texts fit" {
