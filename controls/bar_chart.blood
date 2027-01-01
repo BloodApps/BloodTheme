@@ -1,0 +1,193 @@
+/// A row of bars with a label under each, such as costs per day, with one bar marked.
+///
+/// It only draws and says which bar is being read; the app holds the choice and every text. The chart
+/// is one stop for the keyboard: Enter starts at the marked bar, the arrows, Home and End move, and a
+/// press picks a bar. The text of the bar being read stands above the bars.
+///
+/// ```blood
+/// controls.bar_chart(mut v, "costs", chart, look, width) { bar => .Read { bar } }
+/// ```
+namespace controls
+
+/// One bar.
+pub struct ChartBar {
+    /// The short text under the bar, such as "31". It is left out where the bars stand too close.
+    pub label: str = "",
+    /// Zero or more. The largest value of the chart reaches the top. A negative value and `NAN` count
+    /// as zero, `INFINITY` reaches the top.
+    pub value: f64 = 0.0,
+    /// What a screen reader says and what is shown while the bar is read, in the language of the app,
+    /// such as "31 December: 4.00 USD".
+    pub text: str = "",
+}
+
+/// The bars and what is chosen among them.
+pub struct BarChart {
+    /// What a screen reader calls the chart.
+    pub name: str = ""
+    pub bars: Vec<controls.ChartBar> = []
+    /// The bar in the accent colour, such as today. Past the last one, none is.
+    pub marked: Option<u64> = .None
+    /// The bar being read, as `send` said it. Past the last one, none is.
+    pub read: Option<u64> = .None
+}
+
+/// How high the tallest bar is, in points.
+priv const BAR_TALL: f32 = 140.0
+// A zero stays visible as a line on the ground, and anything above zero is higher than that line.
+priv const BAR_NOTHING: f32 = 2.0
+priv const BAR_LEAST: f32 = 5.0
+priv const BAR_GAP: f32 = 10.0
+priv const BAR_LABEL_GAP: f32 = 6.0
+
+/// The chart, `width` points wide. A press or a key sends what `send` makes of the place of the bar,
+/// counted from 0.
+pub fn bar_chart<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    key: str,
+    chart: controls.BarChart,
+    look: controls.Look,
+    width: f32,
+    send: |u64| -> Msg,
+) {
+    let p = look.p
+    let count = chart.bars.len()
+    let text = font(look.text, look.d.text_size.small, 1.3)
+    let line = std.f32.ceil(text.line_height)
+    // The gap shrinks first where the bars stand close.
+    let gap = if count > 1 { std.f32.min(BAR_GAP, width / count.to_f32() * 0.2) } else { 0.0 }
+    let wide = if count > 0 { std.f32.max((width - gap * (count - 1).to_f32()) / count.to_f32(), 1.0) } else { width }
+    let read: Option<u64> = match chart.read {
+        .Some(at) => if at < count { .Some(at) } else { .None },
+        .None => .None,
+    }
+    let marked: Option<u64> = match chart.marked {
+        .Some(at) => if at < count { .Some(at) } else { .None },
+        .None => .None,
+    }
+    let said = if read is .Some(at) { chart.bars[at].text.clone() } else { "" }
+    let plot = BAR_TALL + BAR_LABEL_GAP + line
+    v.col(key, ui.Box { w: .Fixed(width), h: .Hug, gap: look.d.space.s.to_f32() }) { mut v =>
+        // Always there, so that the bars do not move when one is read.
+        v.row("read", ui.Box { w: .Fixed(width), h: .Fixed(line), justify: .End }) { mut v =>
+            v.decorative()
+            if !said.is_empty() { write_cut(mut v, "text", said, text, p.text, width) }
+        }
+        v.stack("plot", ui.Box { w: .Fixed(width), h: .Fixed(plot) }) { mut v =>
+            v.describe_label(chart.name)
+            if count == 0 { return }
+            let values: Vec<f64> = []
+            for bar in chart.bars { values.push(bar.value) }
+            let heights = bar_heights(values, BAR_TALL)
+            v.row("bars", ui.Box { w: .Fixed(width), h: .Fixed(BAR_TALL), gap }) { mut v =>
+                for i in 0..count {
+                    let high = heights[i]
+                    v.col("bar$i", ui.Box { w: .Fixed(wide), h: .Fixed(BAR_TALL) }) { mut v =>
+                        v.describe_label(chart.bars[i].text)
+                        v.spacer("room", .Fixed(wide), .Fixed(BAR_TALL - high))
+                        let here = read == .Some(i)
+                        let fill = if marked == .Some(i) { ink(p.accent) } else if here { ink(p.quiet) } else { ink(p.raised) }
+                        let style = v.style(ui.Style {
+                            bg: .Some(fill)
+                            // The bar being read also has an edge, which shows on the accent too.
+                            border: .Some(if here { ink(p.text) } else { ui.Color.clear() })
+                            border_w: look.d.line_width.to_f32()
+                            radius: std.f32.min(look.d.corners.small.to_f32(), std.f32.min(wide, high) / 2.0)
+                            animate: !look.less_motion
+                        })
+                        v.col("fill", ui.Box { w: .Fixed(wide), h: .Fixed(high), style }) { mut _v => }
+                    }
+                }
+            }
+            let widest: f32 = 0.0
+            for bar in chart.bars { widest = std.f32.max(widest, std.f32.ceil(v.measure_text(bar.label, text))) }
+            let step = label_step(widest, wide + gap)
+            // Counted from the marked bar, or the last one, so that it always has its label.
+            let from = marked ?? (count - 1)
+            v.stack("labels", ui.Box { w: .Fixed(width), h: .Fixed(plot) }) { mut v =>
+                v.decorative()
+                for i in 0..count {
+                    if (if i > from { i - from } else { from - i }) % step != 0 { continue }
+                    let room = std.f32.min(widest + 1.0, width)
+                    let middle = (wide + gap) * i.to_f32() + wide / 2.0
+                    let left = std.f32.max(std.f32.min(middle - room / 2.0, width - room), 0.0)
+                    v.col("label$i", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left, top: BAR_TALL + BAR_LABEL_GAP, right: 0.0, bottom: 0.0 } }) { mut v =>
+                        v.row("in", ui.Box { w: .Fixed(room), h: .Fixed(line), justify: .Center }) { mut v =>
+                            write_cut(mut v, "text", chart.bars[i].label, text, p.quiet, room)
+                        }
+                    }
+                }
+            }
+            take_input(mut v, chart, read, marked, said, look, send)
+        }
+    }
+}
+
+// A part without a look over the bars, which takes the mouse and the keyboard.
+priv fn take_input<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    chart: controls.BarChart,
+    read: Option<u64>,
+    marked: Option<u64>,
+    said: str,
+    look: controls.Look,
+    send: |u64| -> Msg,
+) {
+    let count = chart.bars.len()
+    let last = count - 1
+    let clear = ui.Color.clear()
+    let style = v.style(ui.Style {
+        bg: .Some(clear)
+        hover_bg: .Some(clear)
+        pressed_bg: .Some(clear)
+        border_w: 2.0
+        border: .Some(clear)
+        // Also the sign that it has the keyboard.
+        pressed_border: .Some(ink(look.p.text))
+        radius: look.d.corners.small.to_f32()
+        pad: ui.Insets.zero()
+    })
+    let start = read ?? (marked ?? last)
+    v.button_box("read", "", .Fill, .Fill, style, send(start))
+    v.describe_label(chart.name)
+    if !said.is_empty() { v.describe(0u8, said) }
+    v.on_drag(|e: ui.DragEvent| -> Option<Msg> {
+        if e.kind is .Cancel { return .None }
+        let at = (ui.clamp01((e.x - e.rect.x) / e.rect.w) * count.to_f32()).to_u64()
+        .Some(send(std.num.min(at, last)))
+    })
+    // Without a bar to start from, Right begins at the first and Left at the last.
+    let from: Option<u64> = if read is .Some(_) { read } else { marked }
+    let left = match from { .Some(at) => if at > 0 { at - 1 } else { 0 }, .None => last }
+    let right = match from { .Some(at) => std.num.min(at + 1, last), .None => 0 }
+    v.on_key(.Left, ui.Mods {}, send(left))
+    v.on_key(.Right, ui.Mods {}, send(right))
+    v.on_key(.Home, ui.Mods {}, send(0))
+    v.on_key(.End, ui.Mods {}, send(last))
+}
+
+// The height of each bar, against the largest value that ends.
+priv fn bar_heights(values: Vec<f64>, tall: f32) -> Vec<f32> {
+    let top: f64 = 0.0
+    for value in values {
+        if value > top && value < std.f64.INFINITY { top = value }
+    }
+    let heights: Vec<f32> = []
+    for value in values {
+        // `!(value > 0.0)` is also true for NAN.
+        let high = if !(value > 0.0) {
+            BAR_NOTHING
+        } else if top <= 0.0 || value >= top {
+            tall
+        } else {
+            std.f32.max((value / top).to_f32() * tall, BAR_LEAST)
+        }
+        heights.push(high)
+    }
+    heights
+}
+
+// Every how many bars a label `widest` points wide fits, with bars `apart` points from each other.
+priv fn label_step(widest: f32, apart: f32) -> u64 {
+    std.num.max(std.f32.ceil((widest + 4.0) / std.f32.max(apart, 1.0)).to_u64(), 1)
+}

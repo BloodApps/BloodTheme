@@ -6,6 +6,8 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Added
 
+- `controls.bar_chart`: a row of bars with labels, one of them marked; each value can be read with
+  the keyboard and a screen reader, in the texts the app passes.
 - A double click on the empty part of the window bar maximizes or restores the window.
 
 ## [0.2.1] - 2027-01-01

@@ -408,9 +408,53 @@ for (const button of document.querySelectorAll(".wintoggle")) {
   });
 }
 
+// The bar chart, as controls.bar_chart behaves: one stop for the keyboard, the last bar marked.
+function barChart() {
+  const chart = document.querySelector(".bars");
+  const values = [0.22, 0, 0.68, 1.17, 0.4, 0.14, 0, 0, 0.82, 1.55, 0.66, 0.29, 1.05, 1.28];
+  const days = values.map((_, i) => (i < 13 ? i + 19 : 1));
+  const top = Math.max(...values);
+  const marked = values.length - 1;
+  let read;
+  const text = (i) => say(`${i < 13 ? "December" : "January"} ${days[i]}: ${values[i].toFixed(2)} USD`,
+    `${days[i]}. ${i < 13 ? "Dezember" : "Januar"}: ${values[i].toFixed(2)} USD`);
+  const draw = () => {
+    chart.setAttribute("aria-label", say("Costs per day", "Kosten pro Tag"));
+    chart.replaceChildren(...values.map((value, i) => {
+      const bar = document.createElement("span");
+      bar.setAttribute("role", "img");
+      bar.setAttribute("aria-label", text(i));
+      bar.className = [i === marked ? "marked" : "", i === read ? "read" : ""].join(" ");
+      const fill = document.createElement("i");
+      fill.style.height = `${value > 0 ? Math.max((value / top) * 140, 5) : 2}px`;
+      const day = document.createElement("small");
+      day.textContent = days[i];
+      bar.append(fill, day);
+      return bar;
+    }));
+    document.querySelector(".barread").textContent = read === undefined ? "" : text(read);
+  };
+  const pick = (i) => { read = Math.max(0, Math.min(marked, i)); draw(); };
+  chart.addEventListener("click", (event) => {
+    const box = chart.getBoundingClientRect();
+    // A key press gives no place: it reads the marked bar first.
+    pick(event.detail ? Math.floor(((event.clientX - box.left) / box.width) * values.length) : read ?? marked);
+  });
+  chart.addEventListener("keydown", (event) => {
+    const from = read ?? marked;
+    const to = { ArrowLeft: from - 1, ArrowRight: from + 1, Home: 0, End: marked, Enter: from, " ": from }[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    pick(to);
+  });
+  for (const button of document.querySelectorAll("[data-lang]")) button.addEventListener("click", () => setTimeout(draw));
+  draw();
+}
+
 controls();
 const [wanted, mode] = location.hash.slice(1).split("-");
 const dark = matchMedia("(prefers-color-scheme: dark)").matches;
 show(ids.includes(wanted) ? wanted : ids[0], mode === "light" || mode === "dark" ? mode : dark ? "dark" : "light");
 if (navigator.language.startsWith("de")) language("de");
 player();
+barChart();

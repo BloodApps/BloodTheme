@@ -1,0 +1,181 @@
+/// The bar chart as it is used, without a window: keys and a mouse from the test.
+namespace controls
+
+@derive(Copy)
+priv enum ChartMsg { Read { bar: u64 } }
+
+priv struct ChartDesk {
+    chart: controls.BarChart
+    look: controls.Look = controls.Look.of(theme.find("vein"), false)
+    got: Vec<u64> = []
+    wide: f32 = 600.0
+}
+
+priv fn chart_draw(s: ChartDesk, mut v: ui.View<ChartMsg>) {
+    controls.bar_chart(mut v, "costs", s.chart, s.look, s.wide) { bar => .Read { bar } }
+}
+
+priv fn chart_on(mut s: ChartDesk, move msg: ChartMsg, move cmds: ui.Cmds<ChartMsg>) -> ui.Cmds<ChartMsg> {
+    match move msg {
+        .Read { bar } => {
+            s.got.push(bar)
+            s.chart.read = .Some(bar)
+        }
+    }
+    move cmds
+}
+
+priv struct ChartScreen {
+    w: ui.Scene<ChartMsg>
+    sh: ui.FakeShell
+}
+
+priv fn chart_show(s: ChartDesk) -> ChartScreen {
+    let c = ChartScreen { w: ui.Scene.open<ChartMsg>(1024, s.wide, 400.0), sh: ui.FakeShell {} }
+    c.turn(s)
+    c
+}
+
+priv fn ChartScreen.turn(mut c: ChartScreen, s: ChartDesk) {
+    for _i in 0..3u64 {
+        c.w.invalidate()
+        let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, chart_draw)
+    }
+}
+
+priv fn ChartScreen.send(mut c: ChartScreen, mut s: ChartDesk, move ev: ui.Input) {
+    c.w.input_with(mut s, ev, chart_draw, chart_on)
+    c.turn(s)
+}
+
+priv fn ChartScreen.key(mut c: ChartScreen, mut s: ChartDesk, move key: ui.KeyIn) { c.send(mut s, .Key { key }) }
+
+priv fn ChartScreen.click(mut c: ChartScreen, mut s: ChartDesk, x: f32, y: f32) {
+    c.send(mut s, .Move { x, y })
+    c.send(mut s, .Down { x, y })
+    c.send(mut s, .Up { x, y })
+}
+
+/// Presses Tab and gives the place of what then has the keyboard.
+priv fn ChartScreen.tab(mut c: ChartScreen, mut s: ChartDesk) -> ui.Rect {
+    c.key(mut s, .Tab)
+    let .Some(r) = c.w.rect_of(c.w.focused()) else { assert false; return ui.Rect.zero() }
+    r
+}
+
+/// Whether a screen reader is given `text` anywhere.
+priv fn ChartScreen.tells(c: ChartScreen, text: str) -> bool {
+    std.text.from_utf8_lossy(c.w.a11y.curr.name_bytes()).contains(text)
+}
+
+/// Four days, with the last one marked.
+priv fn days() -> ChartDesk {
+    let bars: Vec<controls.ChartBar> = [
+        controls.ChartBar { label: "29", value: 2.0, text: "29 December: 2.00 USD" },
+        controls.ChartBar { label: "30", value: 0.0, text: "30 December: nothing" },
+        controls.ChartBar { label: "31", value: 4.0, text: "31 December: 4.00 USD" },
+        controls.ChartBar { label: "1", value: 3.0, text: "1 January: 3.00 USD" },
+    ]
+    ChartDesk { chart: controls.BarChart { name: "Costs per day", bars, marked: .Some(3) } }
+}
+
+test "bars are as high as their value, against the largest" {
+    let h = bar_heights([2.0, 0.0, 4.0, 3.0], 100.0)
+    assert h.len() == 4
+    assert h[0] == 50.0 && h[2] == 100.0 && h[3] == 75.0
+    assert h[1] == BAR_NOTHING
+}
+
+test "zero, very large, very small and broken values are drawn" {
+    // Nothing at all: every bar is the line of a zero.
+    let none = bar_heights([0.0, 0.0], 100.0)
+    assert none[0] == BAR_NOTHING && none[1] == BAR_NOTHING
+    let large = bar_heights([1.0e300, 5.0e299], 100.0)
+    assert large[0] == 100.0 && large[1] == 50.0
+    let endless = std.f64.INFINITY
+    let broken = bar_heights([endless, 2.0, -1.0, std.f64.NAN], 100.0)
+    assert broken[0] == 100.0 && broken[1] == 100.0 && broken[2] == BAR_NOTHING && broken[3] == BAR_NOTHING
+    // Only endless: still full.
+    assert bar_heights([endless], 100.0)[0] == 100.0
+    // A value far below the largest is still more than nothing.
+    assert bar_heights([1.0, 1.0e9], 100.0)[0] == BAR_LEAST
+    assert bar_heights([], 100.0).is_empty()
+}
+
+test "a screen reader gets the name of the chart and the text of every bar" {
+    let s = days()
+    let c = chart_show(s)
+    assert c.tells("Costs per day")
+    for bar in s.chart.bars { assert c.tells(bar.text) }
+}
+
+test "the chart is one stop for the keyboard, and the arrows, Home and End read its bars" {
+    let s = days()
+    let c = chart_show(s)
+    let first = c.tab(mut s)
+    assert c.tab(mut s) == first
+    // Enter reads the marked bar first.
+    c.key(mut s, .Enter)
+    c.key(mut s, .Left)
+    c.key(mut s, .Left)
+    c.key(mut s, .Right)
+    c.key(mut s, .Home)
+    c.key(mut s, .Left)
+    c.key(mut s, .End)
+    c.key(mut s, .Right)
+    let wanted: [u64; 8] = [3, 2, 1, 2, 0, 0, 3, 3]
+    assert s.got.len() == 8
+    for i in 0..8u64 { assert s.got[i] == wanted[i] }
+    assert c.w.a11y.speak(c.w.focused()).contains("1 January: 3.00 USD")
+}
+
+test "without a bar to start from, Right reads the first and Left the last" {
+    let s = days()
+    s.chart.marked = .None
+    let c = chart_show(s)
+    let _ = c.tab(mut s)
+    c.key(mut s, .Right)
+    assert s.got[0] == 0
+    s.chart.read = .None
+    c.turn(s)
+    c.key(mut s, .Left)
+    assert s.got[1] == 3
+}
+
+test "a press on a bar reads it" {
+    let s = days()
+    let c = chart_show(s)
+    let r = c.tab(mut s)
+    for (part, wanted) in [(0.05f32, 0u64), (0.4, 1), (0.65, 2), (0.99, 3)] {
+        s.got.clear()
+        c.click(mut s, r.x + r.w * part, r.y + r.h / 2.0)
+        assert !s.got.is_empty()
+        for bar in s.got { assert bar == wanted }
+    }
+}
+
+test "a chart without bars takes no keyboard and still has its name" {
+    let s = days()
+    s.chart.bars = []
+    let c = chart_show(s)
+    c.key(mut s, .Tab)
+    c.key(mut s, .Enter)
+    assert s.got.is_empty()
+    assert c.tells("Costs per day")
+}
+
+test "a month fits into a narrow card, with fewer labels" {
+    let bars: Vec<controls.ChartBar> = []
+    for day in 1..32u64 {
+        bars.push(controls.ChartBar { label: "$day", value: day.to_f64(), text: "day $day" })
+    }
+    for wide in [280.0f32, 600.0, 1100.0] {
+        let s = ChartDesk { chart: controls.BarChart { name: "Costs", bars: bars.clone(), marked: .Some(30), read: .Some(0) }, wide }
+        let c = chart_show(s)
+        let found = ui.lint_layout(c.w, ui.LayoutLintConfig {})
+        assert found.is_empty()
+    }
+    assert label_step(20.0, 40.0) == 1
+    assert label_step(20.0, 10.0) == 3
+    assert label_step(20.0, 0.0) >= 1
+}

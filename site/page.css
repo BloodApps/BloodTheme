@@ -143,6 +143,14 @@ progress::-moz-progress-bar { background: var(--accent); }
 .textrow:last-child { border: 0; }
 .textrow .k { flex: 1; color: var(--quiet); }
 .textrow small { white-space: nowrap; }
+.barread { display: block; min-height: 1.4em; text-align: end; color: var(--text); }
+.bars { display: flex; gap: 6px; height: 168px; cursor: pointer; border: 2px solid transparent; border-radius: var(--radius); }
+.bars:focus-visible { outline: none; border-color: var(--text); }
+.bars span { display: flex; flex: 1; flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px; min-width: 0; }
+.bars i { width: 100%; background: var(--raised); border-radius: 5px; border: 1px solid transparent; }
+.bars span.read i { background: var(--quiet); border-color: var(--text); }
+.bars span.marked i { background: var(--accent); }
+.bars small { color: var(--quiet); line-height: 1; }
 
 /* One light that glides to the line under the mouse */
 .glide { position: relative; display: flex; flex-direction: column; gap: 2px; }
