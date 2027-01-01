@@ -1,8 +1,8 @@
 diff --git a/host/abi.blood b/host/abi.blood
-index 5fb96b403..1597289ce 100644
+index 9059723..7f9c39f 100644
 --- a/host/abi.blood
 +++ b/host/abi.blood
-@@ -430,6 +430,8 @@ pub extern service WindowHost {
+@@ -585,6 +585,8 @@ pub extern service WindowHost {
      fn set_logical_size(host: u64, w_pt: u32, h_pt: u32) = "blood_ui_set_logical_size"
      fn set_min_size(host: u64, min_w_pt: f32, min_h_pt: f32) -> u64 = "blood_ui_set_min_size"
      fn set_cursor(host: u64, kind: u32) -> u64 = "blood_ui_set_cursor"
@@ -11,50 +11,11 @@ index 5fb96b403..1597289ce 100644
      /// Publishes projected logical-point overlay hit rects (`rects[i].rect = [x, y, w, h]`, `radii`
      /// ignored), partitioned so `rects[0..blocking_len]` are `blocks_input: true` containers (which
      /// also block keyboard/drag delivery to covered hosted sibling views) and `rects[blocking_len..]`
-diff --git a/linux/shaders.wgsl.inc b/linux/shaders.wgsl.inc
-index e3183d5b2..35131cd03 100644
---- a/linux/shaders.wgsl.inc
-+++ b/linux/shaders.wgsl.inc
-@@ -446,6 +446,8 @@ struct GlyphVOut {
-     // How far right of and below the pixel grid the glyph sits, 0..1 pixels: zero for text at rest.
-     @location(5) @interpolate(flat) frac: vec2<f32>,
-     @location(6) @interpolate(flat) size: vec2<f32>,
-+    // Texture width of one of the four planes of a colour glyph.
-+    @location(7) @interpolate(flat) plane: f32,
- }
- 
- // Corner vid of the two triangles (0,0) (1,0) (0,1) and (1,0) (1,1) (0,1) covering a unit square.
-@@ -474,6 +476,7 @@ fn glyph_vs(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32)
-     out.clip_ix = g.clip_ix;
-     out.frac = frac;
-     out.size = sz;
-+    out.plane = uvs.x;
-     return out;
- }
- 
-@@ -523,6 +526,17 @@ fn glyph_fs(in: GlyphVOut) -> @location(0) vec4<f32> {
-             coverage_scale = coverage_scale * clamp(edge * (64.0 / f32(feather)), 0.0, 1.0);
-         }
-     }
-+    if (pol == 3u) {
-+        // A colour glyph: red, green, blue and alpha lie side by side in the grey atlas.
-+        let px = vec2<f32>(in.plane, 0.0);
-+        let a = textureSampleLevel(atlas, atlas_samp, in.uv + 3.0 * px, 0.0).r;
-+        if (a <= 0.002) { discard; }
-+        let r = textureSampleLevel(atlas, atlas_samp, in.uv, 0.0).r / a;
-+        let g = textureSampleLevel(atlas, atlas_samp, in.uv + px, 0.0).r / a;
-+        let b = textureSampleLevel(atlas, atlas_samp, in.uv + 2.0 * px, 0.0).r / a;
-+        let ink = vec3<f32>(txb_srgb_decode(min(r, 1.0)), txb_srgb_decode(min(g, 1.0)), txb_srgb_decode(min(b, 1.0)));
-+        return vec4<f32>(ink, 1.0) * (a * coverage_scale * in.color.a);
-+    }
-     var cov = textureSampleLevel(atlas, atlas_samp, in.uv, 0.0).r;
-     if (in.frac.x > 0.0 || in.frac.y > 0.0) {
-         // The glyph is frac of a pixel right of and below this pixel grid, so each pixel takes its
 diff --git a/linux/shell_linux.c b/linux/shell_linux.c
-index cc4cc5b40..ca807e576 100644
+index ed6c338..71ce378 100644
 --- a/linux/shell_linux.c
 +++ b/linux/shell_linux.c
-@@ -2610,6 +2610,14 @@ uint64_t blood_ui_panel_origin(uint64_t host, float *xy_out, uint64_t xy_cap) {
+@@ -2704,6 +2704,14 @@ uint64_t blood_ui_panel_origin(uint64_t host, float *xy_out, uint64_t xy_cap) {
          && x11_panel_origin(s, xy_out);
  }
  
@@ -69,7 +30,7 @@ index cc4cc5b40..ca807e576 100644
  uint64_t blood_ui_set_panel_origin(uint64_t host, float x, float y) {
      BORROW_SHELL(s, host);
      return s && !s->dead && s->kind == UI_SURFACE_XCB && x11_set_panel_origin(s, x, y);
-@@ -2681,6 +2689,7 @@ uint64_t blood_ui_set_ime_cursor(uint64_t host, const UiImeCursor *cursor, uint6
+@@ -2775,6 +2783,7 @@ uint64_t blood_ui_set_ime_cursor(uint64_t host, const UiImeCursor *cursor, uint6
          pthread_mutex_unlock(&s->mu);
      }
      if (s->kind == UI_SURFACE_WAYLAND) return wayland_sync_ime_cursor(s, next);
@@ -77,7 +38,7 @@ index cc4cc5b40..ca807e576 100644
      return 0u;
  #endif
  #if !UI_LINUX_HAS_TEXT_INPUT
-@@ -2995,6 +3004,7 @@ uint64_t blood_ui_panel_origin(uint64_t host, float *xy_out, uint64_t xy_cap) {
+@@ -3109,6 +3118,7 @@ uint64_t blood_ui_panel_origin(uint64_t host, float *xy_out, uint64_t xy_cap) {
      (void)host; (void)xy_out; (void)xy_cap; return 0u;
  }
  uint64_t blood_ui_set_panel_origin(uint64_t host, float x, float y) { (void)host; (void)x; (void)y; return 0u; }
@@ -86,10 +47,10 @@ index cc4cc5b40..ca807e576 100644
  int32_t  blood_ui_launch_prev_pid(uint64_t host) { (void)host; return 0; }
  uint64_t blood_ui_reload_shaders(uint64_t host, const uint8_t *msl_src, uint64_t msl_len) {
 diff --git a/linux/shell_linux.h b/linux/shell_linux.h
-index 9d5ceaf26..121adb095 100644
+index a200655..a9f47cb 100644
 --- a/linux/shell_linux.h
 +++ b/linux/shell_linux.h
-@@ -167,6 +167,10 @@ typedef struct LinuxShell {
+@@ -178,6 +178,10 @@ typedef struct LinuxShell {
      bool                              ti_pending_preedit;
      bool                              ti_pending_commit;
      bool                              ti_commit_failed;
@@ -100,22 +61,22 @@ index 9d5ceaf26..121adb095 100644
      UiImeBuf                          ti_preedit_pend;
      int32_t                           ti_preedit_pend_begin;
      int32_t                           ti_preedit_pend_end;
-@@ -179,6 +183,14 @@ typedef struct LinuxShell {
-     bool                  pending_full;
-     bool                  acked_full; // the last acked configure was fullscreen
+@@ -195,6 +199,14 @@ typedef struct LinuxShell {
+     bool                  pending_exact;      // maximized (xdg-shell requires exact geometry)
+     bool                  acked_exact;        // maximized or opposite-anchored layer axis
      double                ptr_x, ptr_y;
 +    // BloodTheme: the app draws its own frame (blood_ui_window_frame).
 +    bool                  own_frame;
-+    bool                  pending_max, maximized; // from the Wayland configure
++    bool                  maximized;              // from the Wayland configure
 +    uint32_t              float_w_pt, float_h_pt; // the size before maximizing
 +    uint32_t              press_serial;           // Wayland: of the last button press
 +    uint64_t              move_ms;                // of the last move request, for a double click
 +    double                move_x, move_y;         // and where it was
 +    uint8_t               frame_swallow;          // buttons whose release belongs to a resize
      bool                  axis_fine;
+     int32_t               axis_discrete_y;
  
-     // Keyboard: xkbcommon state, and key repeat on Wayland (X11 repeats on its own).
-@@ -345,11 +357,40 @@ UI_LINUX_INTERNAL uint64_t wayland_set_cursor(LinuxShell *s, uint32_t kind);
+@@ -367,11 +379,40 @@ UI_LINUX_INTERNAL uint64_t wayland_set_cursor(LinuxShell *s, uint32_t kind);
  UI_LINUX_INTERNAL uint64_t fill_wayland_display(const LinuxShell *s, UiDisplayMetrics *out);
  #if UI_LINUX_HAS_TEXT_INPUT
  UI_LINUX_INTERNAL uint64_t wayland_sync_ime_cursor(LinuxShell *s, UiImeCursor next);
@@ -157,7 +118,7 @@ index 9d5ceaf26..121adb095 100644
  UI_LINUX_INTERNAL void     sync_x11_min_size(LinuxShell *s);
  UI_LINUX_INTERNAL bool     open_x11(LinuxShell *s);
 diff --git a/linux/text_linux.c b/linux/text_linux.c
-index 24f5fe3b0..d46d68d54 100644
+index 0044fe7..414deab 100644
 --- a/linux/text_linux.c
 +++ b/linux/text_linux.c
 @@ -24,6 +24,7 @@ UI_LINUX_DEP_LIB("freetype");
@@ -180,43 +141,33 @@ index 24f5fe3b0..d46d68d54 100644
  _Static_assert((SHAPE_CACHE_SETS & (SHAPE_CACHE_SETS - 1u)) == 0u, "SHAPE_CACHE_SETS must be power of two");
  _Static_assert(SHAPE_CACHE_MAX_GLYPHS <= SHAPE_INIT_CAP, "SHAPE_CACHE_MAX_GLYPHS must fit SHAPE_INIT_CAP");
  #define PATH_CAP     1024u
-@@ -45,6 +47,7 @@ _Static_assert(SHAPE_CACHE_MAX_GLYPHS <= SHAPE_INIT_CAP, "SHAPE_CACHE_MAX_GLYPHS
- #define GLYPH_SINGLE_BIN_PX 128u
- // The fallback face takes the slot after the last registrable one.
+@@ -47,6 +49,7 @@ _Static_assert(SHAPE_CACHE_MAX_GLYPHS <= SHAPE_INIT_CAP, "SHAPE_CACHE_MAX_GLYPHS
+ // The fallback and color-emoji faces take the slots after the last registrable one.
  #define FALLBACK_SLOT UI_FACE_SLOTS
-+#define BR_SLOT (UI_FACE_SLOTS + 1u)
+ #define EMOJI_SLOT    (UI_FACE_SLOTS + 1u)
++#define BR_SLOT       (UI_FACE_SLOTS + 2u)
  
  // Where a face slot's glyphs come from: a font file and the face inside it.
  typedef struct {
-@@ -62,6 +65,7 @@ typedef struct {
-     float      descent_px;
-     float      line_px;
-     float      cap_px;
-+    float      zoom;
-     uint64_t   last_use;
-     bool       used;
- } SizedFont;
-@@ -70,17 +74,11 @@ typedef struct {
-     uint64_t key;
-     uint16_t x, y, w, h;
-     int16_t  bx, by;
--    bool     used;
-+    bool     used, color;
+@@ -78,15 +81,8 @@ typedef struct {
+     bool     used;
  } GlyphEntry;
  
- // One shaped glyph: its id in its face (the fallback face when fb), its advance and offsets in pixels.
+-// One shaped glyph: its id in its face (fallback when fb, color emoji when emoji), advance and offsets in px.
 -typedef struct {
 -    uint32_t gid;
 -    uint32_t cluster;
 -    float    adv, dx, dy;
 -    bool     fb;
+-    bool     emoji;
 -    bool     blank;
 -} Shaped;
++// One shaped glyph: its id, the font file it comes from, its advance and offsets in px.
 +typedef BrGlyph Shaped;
  
  // One cached shaped run: keyed by (font_key, fb_key, byte_len, bytes[0..byte_len]).
  // `buf` holds a single allocation: `glyph_count` `Shaped` records followed by `byte_len` UTF-8 bytes.
-@@ -121,6 +119,8 @@ struct UiText {
+@@ -134,6 +130,8 @@ struct UiText {
      Shaped      *shaped;
      uint32_t     shaped_cap;
      ShapeEntry   shapes[SHAPE_CACHE_CAP];
@@ -225,139 +176,50 @@ index 24f5fe3b0..d46d68d54 100644
  };
  
  static float srgb_to_lin(uint8_t c) {
-@@ -199,6 +199,8 @@ void ui_text_destroy(UiText *t) {
-     if (t->ft) FT_Done_FreeType(t->ft);
+@@ -227,6 +225,8 @@ void ui_text_destroy(UiText *t) {
      free(t->shaped);
+     free(t->color_atlas);
      free(t->atlas);
 +    free(t->ord);
 +    br_free(&t->br);
      forget_shapes(t);
      free(t);
  }
-@@ -253,20 +255,20 @@ bool ui_text_register_face(UiText *t, uint32_t face, const uint8_t *spec, uint64
- 
- // Slot 'slot' at 'size_milli', made on first use and kept in a small LRU; a slot nobody filled
- // is the regular sans.
--static SizedFont *get_font(UiText *t, uint32_t slot, uint16_t size_milli) {
--    // A zero size is the invalid/non-positive sentinel: draw nothing, never clamp up to 6 pt.
--    if (!t || size_milli == 0u) return NULL;
-+static SizedFont *get_font_px(UiText *t, uint32_t slot, uint32_t px_q4) {
+@@ -285,7 +285,13 @@ bool ui_text_register_face(UiText *t, uint32_t face, const uint8_t *spec, uint64
+ static SizedFont *get_font_q4(UiText *t, uint32_t slot, uint32_t px_q4) {
+     if (!t) return NULL;
      const FaceFile *ff;
--    if (slot == FALLBACK_SLOT) {
+-    if (slot == EMOJI_SLOT) {
 +    FaceFile br;
 +    if (slot >= BR_SLOT) {
 +        const BrFile *bf = &t->br.files[slot - BR_SLOT];
 +        snprintf(br.path, sizeof(br.path), "%s", bf->path);
 +        br.index = bf->index; br.set = true;
 +        ff = &br;
-+    } else if (slot == FALLBACK_SLOT) {
-         ff = &t->fallback;
-     } else {
-         if (slot >= UI_FACE_SLOTS || !t->faces[slot].set) slot = 0;
-         ff = &t->faces[slot];
-     }
--    float pt = (float)size_milli / 64.0f;
--    if (pt < 6.0f) pt = 6.0f;
--    float q4 = roundf(pt * t->scale * 4.0f);
--    uint32_t px_q4 = q4 < 24.0f ? 24u : (q4 > 65535.0f ? 65535u : (uint32_t)q4);
-     uint32_t key = (slot << 16) | px_q4;
-     uint32_t free_ix = FONT_CACHE, cold = FONT_CACHE;
-     for (uint32_t i = 0; i < FONT_CACHE; i++) {
-@@ -287,7 +289,8 @@ static SizedFont *get_font(UiText *t, uint32_t slot, uint16_t size_milli) {
-     if (f->used) drop_font(f);
-     FT_Face face = NULL;
-     if (FT_New_Face(t->ft, ff->path, ff->index, &face) != 0) return NULL;
--    if (FT_Set_Char_Size(face, 0, (FT_F26Dot6)(px_q4 * 16u), 72, 72) != 0) {
-+    f->zoom = br_size_face(face, px_q4);
-+    if (!(f->zoom > 0.0f)) {
-         FT_Done_Face(face);
-         return NULL;
-     }
-@@ -323,6 +326,15 @@ static SizedFont *get_font(UiText *t, uint32_t slot, uint16_t size_milli) {
-     return f;
++    } else if (slot == EMOJI_SLOT) {
+         if (!t->emoji.set) return NULL;
+         ff = &t->emoji;
+     } else if (slot == FALLBACK_SLOT) {
+@@ -368,18 +374,6 @@ static SizedFont *get_font(UiText *t, uint32_t slot, uint16_t size_milli) {
+     return get_font_q4(t, slot, px_q4);
  }
  
-+static SizedFont *get_font(UiText *t, uint32_t slot, uint16_t size_milli) {
-+    // A zero size is the invalid/non-positive sentinel: draw nothing, never clamp up to 6 pt.
-+    if (!t || size_milli == 0u) return NULL;
-+    float pt = (float)size_milli / 64.0f;
-+    if (pt < 6.0f) pt = 6.0f;
-+    float q4 = roundf(pt * t->scale * 4.0f);
-+    return get_font_px(t, slot, q4 < 24.0f ? 24u : (q4 > 65535.0f ? 65535u : (uint32_t)q4));
-+}
-+
- static const GlyphEntry *raster(UiText *t, SizedFont *f, uint32_t gid, uint32_t subbin) {
-     // slot and size 25 bits | glyph 24 | subpixel bin 2.
-     uint64_t key = ((uint64_t)f->key << 26) | ((uint64_t)(gid & 0xFFFFFFu) << 2) | (uint64_t)(subbin & 3u);
-@@ -339,20 +351,45 @@ static const GlyphEntry *raster(UiText *t, SizedFont *f, uint32_t gid, uint32_t
- 
-     FT_Vector delta = { (FT_Pos)(subbin * 16u), 0 };
-     FT_Set_Transform(f->ft, NULL, &delta);
--    FT_Error err = FT_Load_Glyph(f->ft, gid, FT_LOAD_DEFAULT | FT_LOAD_TARGET_LIGHT);
-+    FT_Error err = FT_Load_Glyph(f->ft, gid, FT_LOAD_DEFAULT | FT_LOAD_TARGET_LIGHT | FT_LOAD_COLOR);
-     if (!err) err = FT_Render_Glyph(f->ft->glyph, FT_RENDER_MODE_NORMAL);
-     FT_Set_Transform(f->ft, NULL, NULL);
-     const FT_Bitmap *bm = &f->ft->glyph->bitmap;
-+    FT_Bitmap planes = {0};
-+    int32_t cl = 0, ct = 0;
-+    if (!err && bm->pixel_mode == FT_PIXEL_MODE_BGRA && bm->width > 0u && bm->rows > 0u && bm->pitch > 0) {
-+        // Shrinks the picture and stores it as four grey planes side by side: red, green, blue, alpha.
-+        uint32_t cw = (uint32_t)ceilf((float)bm->width * f->zoom), chh = (uint32_t)ceilf((float)bm->rows * f->zoom);
-+        if (cw == 0u) cw = 1u;
-+        if (chh == 0u) chh = 1u;
-+        uint8_t *px = calloc((size_t)cw * 4u, chh);
-+        if (px) {
-+            for (uint32_t y = 0; y < chh; y++) for (uint32_t x = 0; x < cw; x++) {
-+                uint32_t x0 = x * bm->width / cw, x1 = (x + 1u) * bm->width / cw, y0 = y * bm->rows / chh, y1 = (y + 1u) * bm->rows / chh;
-+                if (x1 <= x0) x1 = x0 + 1u;
-+                if (y1 <= y0) y1 = y0 + 1u;
-+                uint32_t sum[4] = {0}, cnt = (x1 - x0) * (y1 - y0);
-+                for (uint32_t v = y0; v < y1; v++) for (uint32_t h = x0; h < x1; h++) for (uint32_t c = 0; c < 4u; c++) sum[c] += bm->buffer[(size_t)v * (size_t)bm->pitch + h * 4u + c];
-+                size_t row = (size_t)y * cw * 4u;
-+                px[row + x] = (uint8_t)(sum[2] / cnt); px[row + cw + x] = (uint8_t)(sum[1] / cnt);
-+                px[row + cw * 2u + x] = (uint8_t)(sum[0] / cnt); px[row + cw * 3u + x] = (uint8_t)(sum[3] / cnt);
-+            }
-+            planes = (FT_Bitmap){ .rows = chh, .width = cw * 4u, .pitch = (int)(cw * 4u), .buffer = px, .pixel_mode = FT_PIXEL_MODE_GRAY };
-+            cl = (int32_t)lrintf((float)f->ft->glyph->bitmap_left * f->zoom); ct = (int32_t)lrintf((float)f->ft->glyph->bitmap_top * f->zoom);
-+            bm = &planes;
-+        }
-+    }
-     uint32_t gw = err ? 0u : bm->width;
-     uint32_t gh = err ? 0u : bm->rows;
-     size_t stride = bm->pitch >= 0 ? (size_t)bm->pitch : (size_t)(-(ptrdiff_t)bm->pitch);
--    FT_Int bl = err ? 0 : f->ft->glyph->bitmap_left;
--    FT_Int bt = err ? 0 : f->ft->glyph->bitmap_top;
-+    FT_Int bl = err ? 0 : (planes.buffer ? cl : f->ft->glyph->bitmap_left);
-+    FT_Int bt = err ? 0 : (planes.buffer ? ct : f->ft->glyph->bitmap_top);
-     if (gw == 0 || gh == 0 || gw > GLYPH_MAX_PX || gh > GLYPH_MAX_PX ||
-         bl < INT16_MIN || bl > INT16_MAX || bt < INT16_MIN || bt > INT16_MAX ||
-         !bm->buffer || stride < gw || bm->pixel_mode != FT_PIXEL_MODE_GRAY) {
-         // Nothing to draw (a space, a colour bitmap, or larger than the atlas): remember that, so it is not loaded again.
-         *e = (GlyphEntry){ .key = key, .used = true };
-+        free(planes.buffer);
-         return e;
-     }
-     uint32_t ax = t->shelf_x, ay = t->shelf_y, sh = t->shelf_h;
-@@ -364,6 +401,7 @@ static const GlyphEntry *raster(UiText *t, SizedFont *f, uint32_t gid, uint32_t
-     if (ay + gh + 1u >= UI_ATLAS_DIM) {
-         // Never wipe here: glyphs this frame already placed name these texels.
-         t->atlas_full = true;
-+        free(planes.buffer);
-         return NULL;
-     }
-     for (uint32_t r = 0; r < gh; r++) {
-@@ -381,8 +419,9 @@ static const GlyphEntry *raster(UiText *t, SizedFont *f, uint32_t gid, uint32_t
-         .key = key,
-         .x = (uint16_t)ax, .y = (uint16_t)ay, .w = (uint16_t)gw, .h = (uint16_t)gh,
-         .bx = (int16_t)bl, .by = (int16_t)bt,
--        .used = true,
-+        .used = true, .color = planes.buffer != NULL,
-     };
-+    if (planes.buffer) { e->w = (uint16_t)(gw / 4u); free(planes.buffer); }
-     return e;
- }
- 
-@@ -452,42 +491,9 @@ static uint32_t shape(UiText *t, SizedFont *f, SizedFont *fb, const uint8_t *s,
+-// Lazily loads the color emoji face matching f's pixel size without evicting f or fb.
+-static SizedFont *get_emoji_font(UiText *t, SizedFont *f, SizedFont *fb) {
+-    if (!t || !t->emoji.set || !f) return NULL;
+-    uint32_t px_q4 = f->key & 0xFFFFu;
+-    uint32_t want = (EMOJI_SLOT << 16) | px_q4;
+-    if (t->cur_emoji && t->cur_emoji->used && t->cur_emoji->key == want) return t->cur_emoji;
+-    f->last_use = ++t->clock;
+-    if (fb && fb->used) fb->last_use = ++t->clock;
+-    t->cur_emoji = get_font_q4(t, EMOJI_SLOT, px_q4);
+-    return t->cur_emoji;
+-}
+-
+ // Copies or area-averages a FreeType sRGB-premultiplied BGRA8 bitmap into t->color_atlas at
+ // (ax, ay) of size dw x dh with no temporary heap allocation, clamping B, G, R <= A.
+ static void blit_bgra_scaled(
+@@ -637,109 +631,11 @@ static uint32_t shape(UiText *t, SizedFont *f, SizedFont *fb, const uint8_t *s,
              }
          }
      }
@@ -365,14 +227,19 @@ index 24f5fe3b0..d46d68d54 100644
 -    unsigned int count = 0;
 -    const hb_glyph_info_t *info = hb_buffer_get_glyph_infos(t->buf, &count);
 -    const hb_glyph_position_t *pos = hb_buffer_get_glyph_positions(t->buf, &count);
--    uint32_t n = ensure_shaped(t, (uint32_t)count);
+-    (void)ensure_shaped(t, (uint32_t)count);
+-    bool has_emoji = t->emoji.set && t->emoji_buf != NULL;
+-    uint32_t failed_emoji_start = 0u;
+-    uint32_t failed_emoji_end = 0u;
+-    bool truncated = false;
+-    uint32_t n = 0u;
      float w = 0.0f;
--    for (uint32_t i = 0; i < n; i++) {
+-    for (uint32_t i = 0; i < (uint32_t)count; ) {
 -        Shaped g = {
 -            .gid = info[i].codepoint, .cluster = info[i].cluster,
--            .adv = (float)pos[i].x_advance / 64.0f,
--            .dx = (float)pos[i].x_offset / 64.0f, .dy = (float)pos[i].y_offset / 64.0f,
--            .fb = false,
+-            .adv = ((float)pos[i].x_advance / 64.0f) * f->bitmap_scale,
+-            .dx = ((float)pos[i].x_offset / 64.0f) * f->bitmap_scale,
+-            .dy = ((float)pos[i].y_offset / 64.0f) * f->bitmap_scale,
 -        };
 -        uint8_t ch = g.cluster < len ? s[g.cluster] : 0u;
 -        if (ch == '\t' || ch == '\r' || ch == '\n') {
@@ -380,36 +247,92 @@ index 24f5fe3b0..d46d68d54 100644
 -            float adv = 0.0f;
 -            if (ch == '\t') {
 -                hb_font_t *shb = f->hb;
+-                float ssc = f->bitmap_scale;
 -                hb_codepoint_t sg = 0;
 -                if (!hb_font_get_nominal_glyph(shb, ' ', &sg) && fb) {
 -                    shb = fb->hb;
+-                    ssc = fb->bitmap_scale;
 -                    if (!hb_font_get_nominal_glyph(shb, ' ', &sg)) sg = 0;
 -                }
--                if (sg != 0) adv = (float)hb_font_get_glyph_h_advance(shb, sg) / 64.0f;
+-                if (sg != 0) adv = ((float)hb_font_get_glyph_h_advance(shb, sg) / 64.0f) * ssc;
 -            }
 -            g = (Shaped){ .cluster = g.cluster, .adv = adv, .blank = true };
--        } else if (g.gid == 0 && fb) {
--            FT_UInt fg = FT_Get_Char_Index(fb->ft, ui_utf8_scalar_at(s, len, g.cluster));
--            if (fg && FT_Load_Glyph(fb->ft, fg, FT_LOAD_DEFAULT | FT_LOAD_TARGET_LIGHT) == 0) {
--                g = (Shaped){ .gid = fg, .cluster = g.cluster, .adv = (float)fb->ft->glyph->advance.x / 64.0f, .fb = true };
+-        } else {
+-            if (has_emoji && !(g.cluster >= failed_emoji_start && g.cluster < failed_emoji_end)) {
+-                uint32_t b0 = g.cluster;
+-                uint32_t b1 = ui_emoji_span_end(s, len, b0, g.gid == 0u);
+-                uint32_t next_off = ui_utf8_next_off(s, len, b0);
+-                bool ltr_ok = i == 0u || info[i - 1u].cluster <= b0;
+-                if (b1 > b0 && (b1 == next_off || ltr_ok)) {
+-                    SizedFont *ef = get_emoji_font(t, f, fb);
+-                    if (ef) {
+-                        ui_hb_shape_utf8(ef->hb, ef->ft, t->emoji_buf, s + b0, b1 - b0);
+-                        unsigned int en = 0;
+-                        const hb_glyph_info_t *ei = hb_buffer_get_glyph_infos(t->emoji_buf, &en);
+-                        const hb_glyph_position_t *ep = hb_buffer_get_glyph_positions(t->emoji_buf, &en);
+-                        uint32_t fail_end = ui_emoji_shape_fail_end(ei, en, s + b0, b1 - b0);
+-                        if (fail_end == 0u) {
+-                            for (unsigned int k = 0; k < en; k++) {
+-                                if (n == UINT32_MAX || ensure_shaped(t, n + 1u) <= n) {
+-                                    truncated = true;
+-                                    break;
+-                                }
+-                                Shaped eg = { .cluster = b0 + ei[k].cluster };
+-                                if (ei[k].codepoint == 0u) {
+-                                    eg.blank = true;
+-                                } else {
+-                                    eg.gid = ei[k].codepoint;
+-                                    eg.adv = ((float)ep[k].x_advance / 64.0f) * ef->bitmap_scale;
+-                                    eg.dx = ((float)ep[k].x_offset / 64.0f) * ef->bitmap_scale;
+-                                    eg.dy = ((float)ep[k].y_offset / 64.0f) * ef->bitmap_scale;
+-                                    eg.emoji = true;
+-                                }
+-                                t->shaped[n++] = eg;
+-                                w += eg.adv;
+-                            }
+-                            if (truncated) break;
+-                            i++;
+-                            while (i < (uint32_t)count && info[i].cluster >= b0 && info[i].cluster < b1) i++;
+-                            continue;
+-                        }
+-                        failed_emoji_start = b0;
+-                        failed_emoji_end = b0 + fail_end;
+-                    }
+-                }
+-            }
+-            if (g.gid == 0u) {
+-                uint32_t cp = ui_utf8_scalar_at(s, len, g.cluster);
+-                if (ui_is_emoji_ignorable(cp)) {
+-                    g = (Shaped){ .cluster = g.cluster, .adv = 0.0f, .blank = true };
+-                } else if (fb) {
+-                    FT_UInt fg = FT_Get_Char_Index(fb->ft, cp);
+-                    if (fg && FT_Load_Glyph(fb->ft, fg, FT_LOAD_DEFAULT | FT_LOAD_TARGET_LIGHT) == 0) {
+-                        g = (Shaped){
+-                            .gid = fg, .cluster = g.cluster,
+-                            .adv = ((float)fb->ft->glyph->advance.x / 64.0f) * fb->bitmap_scale,
+-                            .fb = true,
+-                        };
+-                    }
+-                }
 -            }
 -        }
--        t->shaped[i] = g;
+-        if (n == UINT32_MAX || ensure_shaped(t, n + 1u) <= n) {
+-            truncated = true;
+-            break;
+-        }
+-        t->shaped[n++] = g;
 -        w += g.adv;
+-        i++;
 -    }
 +    uint32_t count = br_shape(&t->br, f->ft, f->hb, f->key & 0xFFFFu, s, len, &w), n = ensure_shaped(t, count);
 +    if (n > 0u) memcpy(t->shaped, t->br.out, n * sizeof(Shaped));
      *width_px = w;
-     if (cacheable && victim && count <= SHAPE_CACHE_MAX_GLYPHS && n == count) {
+-    if (cacheable && victim && !truncated && n <= SHAPE_CACHE_MAX_GLYPHS) {
++    if (cacheable && victim && n == count && n <= SHAPE_CACHE_MAX_GLYPHS) {
          size_t glyph_bytes = (size_t)n * sizeof(Shaped);
-@@ -548,15 +554,27 @@ static void emit_glyph(UiText *t, Emit *em, SizedFont *f, uint32_t gid, float gx
-     g->size = (blood_f16x2){ (_Float16)(e->w * em->zoom), (_Float16)(e->h * em->zoom_y) };
-     g->uv_pos = (blood_f16x2){ (_Float16)((float)e->x * inv), (_Float16)((float)e->y * inv) };
-     g->uv_size = (blood_f16x2){ (_Float16)((float)e->w * inv), (_Float16)((float)e->h * inv) };
--    g->clip_ix = em->clip_ix;
-+    // Text polarity 3 is unused by ui: here it marks a colour glyph.
-+    g->clip_ix = e->color ? em->clip_ix | (3u << 30) : em->clip_ix;
- }
+         size_t total = glyph_bytes + (size_t)len;
+         void *raw = malloc(total);
+@@ -819,13 +715,21 @@ static void emit_glyph(UiText *t, Emit *em, SizedFont *f, uint32_t gid, float gx
  
  // Shaped glyphs [i0, i1) from pen x_px on the baseline base_px.
  static void emit_range(UiText *t, Emit *em, SizedFont *f, SizedFont *fb, const Shaped *shaped, uint32_t i0, uint32_t i1, float x_px, float base_px) {
@@ -424,18 +347,21 @@ index 24f5fe3b0..d46d68d54 100644
      float pen = x_px;
 -    for (uint32_t i = i0; i < i1; i++) {
 -        const Shaped *g = &shaped[i];
--        if (!g->blank) emit_glyph(t, em, g->fb ? fb : f, g->gid, pen + g->dx, base_px, g->dy);
-+    uint32_t px_key = f->key & 0xFFFFu;
+-        if (!g->blank) {
+-            SizedFont *gf = g->emoji ? get_emoji_font(t, f, fb) : (g->fb ? fb : f);
+-            if (gf) emit_glyph(t, em, gf, g->gid, pen + g->dx, base_px, g->dy);
+-        }
++    uint32_t px_q4 = f->key & 0xFFFFu;
 +    for (uint32_t i = 0; i < i1 - i0; i++) {
 +        const Shaped *g = &shaped[i0 + t->ord[i]];
 +        SizedFont *gf = f;
-+        if (g->file) gf = get_font_px(t, BR_SLOT + g->file - 1u, px_key);
++        if (g->file) gf = get_font_q4(t, BR_SLOT + g->file - 1u, px_q4);
 +        if (!g->blank && gf) emit_glyph(t, em, gf, g->gid, pen + g->dx, base_px, g->dy);
          pen += g->adv;
      }
  }
 diff --git a/linux/wayland_linux.c b/linux/wayland_linux.c
-index 669619ce0..99a2efe71 100644
+index 64debaa..d785556 100644
 --- a/linux/wayland_linux.c
 +++ b/linux/wayland_linux.c
 @@ -890,6 +890,18 @@ static void ptr_button(void *d, struct wl_pointer *p, uint32_t ser, uint32_t t,
@@ -457,35 +383,26 @@ index 669619ce0..99a2efe71 100644
          if (pressed) s->ptr_buttons |= bit; else s->ptr_buttons &= (uint8_t)~bit;
          push_point(s, pressed ? EV_DOWN : EV_UP, xkb_mods(s->xkb_st) | (btn << UI_BUTTON_SHIFT), s->ptr_x, s->ptr_y);
      }
-@@ -1039,9 +1051,11 @@ static void top_configure(void *d, struct xdg_toplevel *t, int32_t w, int32_t h,
-     s->pending_w = w;
-     s->pending_h = h;
-     s->pending_full = false;
-+    s->pending_max = false;
-     const uint32_t *st;
-     wl_array_for_each(st, states) {
-         if (*st == XDG_TOPLEVEL_STATE_FULLSCREEN) s->pending_full = true;
-+        if (*st == XDG_TOPLEVEL_STATE_MAXIMIZED) s->pending_max = true;
-     }
- }
- static void top_close(void *d, struct xdg_toplevel *t) {
-@@ -1060,9 +1074,15 @@ static void surf_configure(void *d, struct xdg_surface *xs, uint32_t ser) {
+@@ -1220,12 +1232,18 @@ static void surf_configure(void *d, struct xdg_surface *xs, uint32_t ser) {
      xdg_surface_ack_configure(xs, ser);
      // Only a change is news: a configure sent before a fullscreen request repeats the old state.
      if (s->acked_full != s->pending_full) s->fullscreen = s->acked_full = s->pending_full;
 +    // A compositor may leave the size to the client when it restores, so keep the one from before.
-+    bool restored = s->maximized && !s->pending_max;
-+    if (!s->maximized && s->pending_max) { s->float_w_pt = s->w_pt; s->float_h_pt = s->h_pt; }
-+    s->maximized = s->pending_max;
-     s->configured = true;
-     if (s->pending_w > 0 && s->pending_h > 0) {
-         set_size(s, wayland_points(s, s->pending_w), wayland_points(s, s->pending_h));
-+    } else if (restored && s->float_w_pt && s->float_h_pt) {
-+        set_size(s, s->float_w_pt, s->float_h_pt);
-     }
++    // `pending_exact` is the maximized state of the toplevel.
++    bool restored = s->maximized && !s->pending_exact;
++    if (!s->maximized && s->pending_exact) { s->float_w_pt = s->w_pt; s->float_h_pt = s->h_pt; }
++    s->maximized = s->pending_exact;
+     int32_t aw = s->pending_w > 0 ? s->pending_w : 0;
+     int32_t ah = s->pending_h > 0 ? s->pending_h : 0;
+     apply_wayland_configure(
+         s, aw, ah, s->pending_fixed, s->pending_exact,
+         (uint32_t)aw, (uint32_t)ah, s->pending_fixed, s->pending_fixed
+     );
++    if (restored && !aw && !ah && s->float_w_pt && s->float_h_pt) set_size(s, s->float_w_pt, s->float_h_pt);
  }
  static const struct xdg_surface_listener surf_l = { .configure = surf_configure };
-@@ -1076,13 +1096,23 @@ static bool ti_copy_str(UiImeBuf *dst, const char *src) {
+ 
+@@ -1250,13 +1268,23 @@ static bool ti_copy_str(UiImeBuf *dst, const char *src) {
      return ui_ime_buf_set(dst, (const uint8_t *)src, strlen(src));
  }
  
@@ -510,7 +427,7 @@ index 669619ce0..99a2efe71 100644
      ui_linux_ti_clear_pending_locked(s);
      bool had = s->ime_preedit.len > 0u;
      ui_ime_buf_clear(&s->ime_preedit);
-@@ -1412,7 +1442,7 @@ static bool create_toplevel(LinuxShell *s, const char *app_id) {
+@@ -1618,7 +1646,7 @@ static bool create_toplevel(LinuxShell *s, const char *app_id) {
          s->deco = zxdg_decoration_manager_v1_get_toplevel_decoration(s->deco_mgr, s->xdg_top);
          if (s->deco) {
              zxdg_toplevel_decoration_v1_add_listener(s->deco, &deco_l, s);
@@ -519,7 +436,7 @@ index 669619ce0..99a2efe71 100644
                  ? ZXDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE
                  : ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE;
              zxdg_toplevel_decoration_v1_set_mode(s->deco, mode);
-@@ -1777,11 +1807,14 @@ UI_LINUX_INTERNAL uint64_t fill_wayland_display(const LinuxShell *s, UiDisplayMe
+@@ -1996,11 +2024,14 @@ UI_LINUX_INTERNAL uint64_t fill_wayland_display(const LinuxShell *s, UiDisplayMe
  }
  
  #if UI_LINUX_HAS_TEXT_INPUT
@@ -537,7 +454,7 @@ index 669619ce0..99a2efe71 100644
          float cx = isfinite(next.x) ? fminf(fmaxf(next.x * ui_sc, -1000000.0f), 1000000.0f) : 0.0f;
          float cy = isfinite(next.y) ? fminf(fmaxf(next.y * ui_sc, -1000000.0f), 1000000.0f) : 0.0f;
          float cw_in = (isfinite(next.w) && next.w > 0.0f) ? next.w : 1.0f;
-@@ -1794,9 +1827,17 @@ UI_LINUX_INTERNAL uint64_t wayland_sync_ime_cursor(LinuxShell *s, UiImeCursor ne
+@@ -2013,9 +2044,17 @@ UI_LINUX_INTERNAL uint64_t wayland_sync_ime_cursor(LinuxShell *s, UiImeCursor ne
          );
      } else {
          zwp_text_input_v3_disable(s->ti);
@@ -555,7 +472,7 @@ index 669619ce0..99a2efe71 100644
      return 1u;
  }
  #endif
-@@ -1982,3 +2023,31 @@ UI_LINUX_INTERNAL uint64_t wayland_clipboard_read(LinuxShell *s, uint8_t *out, u
+@@ -2201,3 +2240,31 @@ UI_LINUX_INTERNAL uint64_t wayland_clipboard_read(LinuxShell *s, uint8_t *out, u
  #else
  typedef int ui_linux_wayland_stub_t;
  #endif
@@ -588,10 +505,10 @@ index 669619ce0..99a2efe71 100644
 +    return 1u;
 +}
 diff --git a/linux/wgpu_linux.c b/linux/wgpu_linux.c
-index e131f4252..4c28c77b1 100644
+index 4c58f3c..9efac65 100644
 --- a/linux/wgpu_linux.c
 +++ b/linux/wgpu_linux.c
-@@ -2244,6 +2244,7 @@ UI_LINUX_DEP_LIB("freetype");
+@@ -2365,6 +2365,7 @@ UI_LINUX_DEP_LIB("freetype");
  #include <hb.h>
  #include <hb-ft.h>
  #include "hb_linux.h"
@@ -599,7 +516,7 @@ index e131f4252..4c28c77b1 100644
  
  #define MEASURE_PATH_CAP  1024u
  #define MEASURE_FONT_CAP  64u
-@@ -2287,6 +2288,7 @@ typedef struct {
+@@ -2411,6 +2412,7 @@ typedef struct {
      uint64_t          clock;
      uint64_t          next_reg_id;
      MeasureWidthEntry widths[MEASURE_WIDTH_CAP];
@@ -607,7 +524,7 @@ index e131f4252..4c28c77b1 100644
  } UiMeasureCtx;
  
  static pthread_mutex_t g_measure_mu = PTHREAD_MUTEX_INITIALIZER;
-@@ -2574,35 +2576,9 @@ float ui_text_measure(
+@@ -2698,86 +2700,9 @@ float ui_text_measure(
      }
      if (fb == f) fb = NULL;
  
@@ -615,30 +532,81 @@ index e131f4252..4c28c77b1 100644
 -    unsigned int count = 0;
 -    const hb_glyph_info_t *info = hb_buffer_get_glyph_infos(g_measure.buf, &count);
 -    const hb_glyph_position_t *pos = hb_buffer_get_glyph_positions(g_measure.buf, &count);
+-    uint32_t tlen = (uint32_t)text_len;
+-    MeasureSizedFont *ef = NULL;
+-    bool ef_tried = false;
+-    bool has_emoji = g_measure.emoji.set && g_measure.emoji_buf != NULL;
+-    uint32_t failed_emoji_start = 0u;
+-    uint32_t failed_emoji_end = 0u;
 -    double w_px = 0.0;
--    for (unsigned int i = 0; i < count; i++) {
+-    for (unsigned int i = 0; i < count; ) {
 -        uint32_t cl = info[i].cluster;
--        uint8_t ch = cl < text_len ? text[cl] : 0u;
+-        uint8_t ch = cl < tlen ? text[cl] : 0u;
 -        if (ch == '\t' || ch == '\r' || ch == '\n') {
 -            if (ch == '\t') {
 -                hb_font_t *shb = f->hb;
+-                double ssc = (double)f->bitmap_scale;
 -                hb_codepoint_t sg = 0;
 -                if (!hb_font_get_nominal_glyph(shb, ' ', &sg) && fb && fb->used) {
 -                    shb = fb->hb;
+-                    ssc = (double)fb->bitmap_scale;
 -                    if (!hb_font_get_nominal_glyph(shb, ' ', &sg)) sg = 0;
 -                }
--                if (sg != 0) w_px += (double)hb_font_get_glyph_h_advance(shb, sg) / 64.0;
+-                if (sg != 0) w_px += ((double)hb_font_get_glyph_h_advance(shb, sg) / 64.0) * ssc;
 -            }
+-            i++;
 -            continue;
 -        }
--        if (info[i].codepoint == 0u && fb && fb->used) {
--            FT_UInt fg = FT_Get_Char_Index(fb->ft, ui_utf8_scalar_at(text, (uint32_t)text_len, info[i].cluster));
--            if (fg != 0u && FT_Load_Glyph(fb->ft, fg, FT_LOAD_DEFAULT | FT_LOAD_TARGET_LIGHT) == 0) {
--                w_px += (double)fb->ft->glyph->advance.x / 64.0;
--                continue;
+-        if (has_emoji && !(cl >= failed_emoji_start && cl < failed_emoji_end)) {
+-            uint32_t b1 = ui_emoji_span_end(text, tlen, cl, info[i].codepoint == 0u);
+-            uint32_t next_off = ui_utf8_next_off(text, tlen, cl);
+-            bool ltr_ok = i == 0u || info[i - 1u].cluster <= cl;
+-            if (b1 > cl && (b1 == next_off || ltr_ok)) {
+-                if (!ef_tried) {
+-                    ef_tried = true;
+-                    f->last_use = ++g_measure.clock;
+-                    if (fb && fb->used) fb->last_use = ++g_measure.clock;
+-                    ef = ui_measure_get_sized_locked(&g_measure.emoji, px_q4);
+-                    if (ef && !FT_HAS_COLOR(ef->ft)) ef = NULL;
+-                }
+-                if (ef) {
+-                    ui_hb_shape_utf8(ef->hb, ef->ft, g_measure.emoji_buf, text + cl, b1 - cl);
+-                    unsigned int en = 0;
+-                    const hb_glyph_info_t *ei = hb_buffer_get_glyph_infos(g_measure.emoji_buf, &en);
+-                    const hb_glyph_position_t *ep = hb_buffer_get_glyph_positions(g_measure.emoji_buf, &en);
+-                    uint32_t fail_end = ui_emoji_shape_fail_end(ei, en, text + cl, b1 - cl);
+-                    if (fail_end == 0u) {
+-                        for (unsigned int k = 0; k < en; k++) {
+-                            if (ei[k].codepoint != 0u) {
+-                                w_px += ((double)ep[k].x_advance / 64.0) * (double)ef->bitmap_scale;
+-                            }
+-                        }
+-                        i++;
+-                        while (i < count && info[i].cluster >= cl && info[i].cluster < b1) i++;
+-                        continue;
+-                    }
+-                    failed_emoji_start = cl;
+-                    failed_emoji_end = cl + fail_end;
+-                }
 -            }
 -        }
--        w_px += (double)pos[i].x_advance / 64.0;
+-        if (info[i].codepoint == 0u) {
+-            uint32_t cp = ui_utf8_scalar_at(text, tlen, cl);
+-            if (ui_is_emoji_ignorable(cp)) {
+-                i++;
+-                continue;
+-            }
+-            if (fb && fb->used) {
+-                FT_UInt fg = FT_Get_Char_Index(fb->ft, cp);
+-                if (fg != 0u && FT_Load_Glyph(fb->ft, fg, FT_LOAD_DEFAULT | FT_LOAD_TARGET_LIGHT) == 0) {
+-                    w_px += ((double)fb->ft->glyph->advance.x / 64.0) * (double)fb->bitmap_scale;
+-                    i++;
+-                    continue;
+-                }
+-            }
+-        }
+-        w_px += ((double)pos[i].x_advance / 64.0) * (double)f->bitmap_scale;
+-        i++;
 -    }
 +    float br_w = 0.0f;
 +    (void)br_shape(&g_measure.br, f->ft, f->hb, px_q4, text, (uint32_t)text_len, &br_w);
@@ -647,7 +615,7 @@ index e131f4252..4c28c77b1 100644
      if (cacheable) {
          ui_measure_width_store(
 diff --git a/linux/x11_linux.c b/linux/x11_linux.c
-index bd563c039..4e51a4990 100644
+index b9a8c25..76a07f5 100644
 --- a/linux/x11_linux.c
 +++ b/linux/x11_linux.c
 @@ -10,6 +10,8 @@ UI_LINUX_DEP_LIB("xcb-randr");
@@ -659,7 +627,7 @@ index bd563c039..4e51a4990 100644
  // Pure X11 key repeat classification (no xcb types) so the host and the unit test share one rule:
  // X11 reports repeats as a release immediately followed by a press with the same keycode and time.
  static inline bool x11_repeat_consume_press(
-@@ -1437,6 +1439,7 @@ UI_LINUX_INTERNAL bool open_x11(LinuxShell *s) {
+@@ -1468,6 +1470,7 @@ UI_LINUX_INTERNAL bool open_x11(LinuxShell *s) {
          (void)x11_write_wm_state_prop(s, states);
      }
      x11_set_identity(s);
@@ -667,7 +635,7 @@ index bd563c039..4e51a4990 100644
      if (ui_shell_core_is_visible(&s->core)) {
          xcb_void_cookie_t mc = xcb_map_window(s->xcb, s->xwin);
          s->x11_map_seq = (uint32_t)mc.sequence;
-@@ -1474,6 +1477,101 @@ static void x11_emit_mods(LinuxShell *s, uint32_t mods) {
+@@ -1526,6 +1529,101 @@ static void x11_emit_mods(LinuxShell *s, uint32_t mods) {
      ui_linux_push(s, (HostEvent){ .kind = EV_MODS, .mods = mods, .t_ns = mono_ns() });
  }
  
@@ -769,7 +737,7 @@ index bd563c039..4e51a4990 100644
  static inline bool x11_button_code(uint8_t detail, uint32_t *out) {
      switch (detail) {
          case 1u: *out = UI_BUTTON_LEFT; return true;
-@@ -1483,11 +1581,20 @@ static inline bool x11_button_code(uint8_t detail, uint32_t *out) {
+@@ -1535,12 +1633,21 @@ static inline bool x11_button_code(uint8_t detail, uint32_t *out) {
      }
  }
  
@@ -786,12 +754,13 @@ index bd563c039..4e51a4990 100644
      X11ClipState *cs = x11_clip_find(s);
      xcb_generic_event_t *ev;
      bool exposed = false;
+     bool scale_dirty = false;
 -    while ((ev = xcb_poll_for_event(s->xcb)) != NULL) {
 +    while (x11_inbox_has_room(s, cs) && (ev = br_xim_next(s)) != NULL) {
          uint8_t type = ev->response_type & 0x7Fu;
          bool synthetic = (ev->response_type & 0x80u) != 0u;
          if (type == XCB_CLIENT_MESSAGE) {
-@@ -1570,6 +1677,23 @@ UI_LINUX_INTERNAL void pump_x11(LinuxShell *s) {
+@@ -1627,6 +1734,23 @@ UI_LINUX_INTERNAL void pump_x11(LinuxShell *s) {
                  const xcb_button_press_event_t *bp = (const xcb_button_press_event_t *)ev;
                  uint32_t btn = 0u;
                  if (x11_button_code(bp->detail, &btn)) {
@@ -815,7 +784,7 @@ index bd563c039..4e51a4990 100644
                      push_point(s, type == XCB_BUTTON_PRESS ? EV_DOWN : EV_UP, x11_pointer_mods(s, bp->state) | (btn << UI_BUTTON_SHIFT),
                          bp->event_x / effective_scale(s), bp->event_y / effective_scale(s));
                  } else if (type == XCB_BUTTON_PRESS && (bp->detail == 4 || bp->detail == 5)) {
-@@ -1926,6 +2050,7 @@ UI_LINUX_INTERNAL void teardown_x11(LinuxShell *s) {
+@@ -1989,6 +2113,7 @@ UI_LINUX_INTERNAL void teardown_x11(LinuxShell *s) {
              if (s->x11_cursors[i] != XCB_CURSOR_NONE) xcb_free_cursor(s->xcb, s->x11_cursors[i]);
          }
          if (s->x11_cursor_font != (xcb_font_t)XCB_NONE) xcb_close_font(s->xcb, s->x11_cursor_font);
@@ -824,10 +793,10 @@ index bd563c039..4e51a4990 100644
          if (s->x11_argb_colormap) xcb_free_colormap(s->xcb, s->x11_argb_colormap);
          xcb_disconnect(s->xcb);
 diff --git a/mac/shell_mac.m b/mac/shell_mac.m
-index cd0ca25f5..ab62d7508 100644
+index cd96802..0fdc2a0 100644
 --- a/mac/shell_mac.m
 +++ b/mac/shell_mac.m
-@@ -1433,6 +1433,8 @@ static _Thread_local bool     tl_test_ime_skip_saw_repeat = false;
+@@ -1482,6 +1482,8 @@ static _Thread_local bool     tl_test_ime_skip_saw_repeat = false;
      NSTrackingArea *_trackingArea;
  }
  @property (nonatomic, assign) uint64_t shellHandle;
@@ -836,7 +805,7 @@ index cd0ca25f5..ab62d7508 100644
  - (void)pushNonPanelMouseDown:(NSEvent *)e button:(uint32_t)button;
  @end
  
-@@ -1533,6 +1535,7 @@ static void dispatch_edit_action(NSView *view, uint64_t handle, SEL action) {
+@@ -1585,6 +1587,7 @@ static void shell_restore_traffic_lights(MacShell *s, NSWindow *win);
      }
  }
  - (void)mouseDown:(NSEvent *)e {
@@ -844,7 +813,7 @@ index cd0ca25f5..ab62d7508 100644
      [self pushNonPanelMouseDown:e button:UI_BUTTON_LEFT];
      [super mouseDown:e];
  }
-@@ -6968,3 +6971,41 @@ bool ui_shell_test_modal_present_no_glyph_budget(void) {
+@@ -7748,3 +7751,41 @@ bool ui_shell_test_modal_present_no_glyph_budget(void) {
  
  uint64_t blood_ui_capabilities(void) { return UI_CAP_MAC_ALL; }
  uint64_t blood_ui_now_ns(void) { return any_scripted_headless() ? 0uLL : mac_mono_ns(); }
@@ -887,7 +856,7 @@ index cd0ca25f5..ab62d7508 100644
 +    }
 +}
 diff --git a/package.blood b/package.blood
-index 7f33bc1f5..d269ec5c9 100644
+index 7f33bc1..d269ec5 100644
 --- a/package.blood
 +++ b/package.blood
 @@ -16,7 +16,6 @@ Package {
@@ -912,7 +881,7 @@ index 7f33bc1f5..d269ec5c9 100644
              ]
              ld_flags: ["-L/usr/local/lib", "-Wl,-rpath,/usr/local/lib"]
 diff --git a/ui_host_abi_gen.h b/ui_host_abi_gen.h
-index 2f0447cea..bd0520fd1 100644
+index eb4ee48..6e8c666 100644
 --- a/ui_host_abi_gen.h
 +++ b/ui_host_abi_gen.h
 @@ -124,6 +124,7 @@ extern uint64_t blood_ui_set_window_level(uint64_t host, uint64_t level);
@@ -924,10 +893,10 @@ index 2f0447cea..bd0520fd1 100644
  extern uint64_t blood_ui_toggle_fullscreen(uint64_t host);
  extern uint64_t blood_ui_post_event(uint64_t host, uint64_t kind, uint64_t mods, int64_t a, int64_t b);
 diff --git a/win/shell_win.c b/win/shell_win.c
-index 010850e34..3b7577e06 100644
+index ff27b1b..7a54ced 100644
 --- a/win/shell_win.c
 +++ b/win/shell_win.c
-@@ -563,6 +563,9 @@ typedef struct WinShell {
+@@ -566,6 +566,9 @@ typedef struct WinShell {
      bool              is_panel;
      bool              is_overlay;
      bool              unified_toolbar;
@@ -937,7 +906,7 @@ index 010850e34..3b7577e06 100644
      bool              no_key;
      bool              activating;
      bool              ignores_mouse;
-@@ -1351,6 +1354,9 @@ static LRESULT win_unified_nchittest(const WinShell *s, HWND hwnd, LPARAM lp) {
+@@ -1354,6 +1357,9 @@ static LRESULT win_unified_nchittest(const WinShell *s, HWND hwnd, LPARAM lp) {
          if (bottom) return HTBOTTOM;
      }
  
@@ -947,7 +916,7 @@ index 010850e34..3b7577e06 100644
      float es = effective_scale(s);
      float lx = (float)pt.x / es;
      float ly = (float)pt.y / es;
-@@ -6160,3 +6166,57 @@ uint64_t blood_ui_clipboard_read(uint64_t host, uint8_t *out, uint64_t cap) {
+@@ -6204,3 +6210,57 @@ uint64_t blood_ui_clipboard_read(uint64_t host, uint8_t *out, uint64_t cap) {
  uint64_t blood_ui_clipboard_write(uint64_t host, const uint8_t *text, uint64_t len) {
      return ui_win_clipboard_set_utf8(host, text, len) ? 1 : 0;
  }
@@ -1006,10 +975,10 @@ index 010850e34..3b7577e06 100644
 +    }
 +}
 diff --git a/window/core.blood b/window/core.blood
-index ade49aa8d..d0913a8a1 100644
+index 6223e18..dc01aec 100644
 --- a/window/core.blood
 +++ b/window/core.blood
-@@ -1553,6 +1553,28 @@ pub fn Window.set_panel_origin(mut sh: ui.Window, x: f32, y: f32) -> bool needs
+@@ -1569,6 +1569,28 @@ pub fn Window.set_panel_origin(mut sh: ui.Window, x: f32, y: f32) -> bool needs
      sh.core.host_handle() != 0u64 && sh.caps.has(ui.CAP_PANEL_ORIGIN) && ui.WindowHost.set_panel_origin(sh.core.host_handle(), x, y) == 1u64
  }
  

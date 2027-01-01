@@ -7,7 +7,6 @@
 #include <fontconfig/fontconfig.h>
 #include <ft2build.h>
 #include FT_FREETYPE_H
-#include FT_COLOR_H
 #include <hb.h>
 #include <hb-ft.h>
 #include <math.h>
@@ -16,6 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "ui_linux.h"
+#include "hb_linux.h"
 UI_LINUX_DEP_LIB("fribidi");
 
 #define BR_FILES 200u  // fallback files; their font slots are UI_FACE_SLOTS + 1 + index
@@ -109,20 +109,6 @@ static uint16_t br_font_for(BrText *b, uint32_t cp, bool emoji) {
     b->seen[h].cp = cp; b->seen[h].emoji = emoji; b->seen[h].file = got; b->seen[h].set = true;
     return got;
 }
-// Sizes a face to px_q4 quarter pixels; a bitmap-only (emoji) face takes its nearest strike and
-// answers how far to shrink it.
-static float br_size_face(FT_Face f, uint32_t px_q4) {
-    if (FT_IS_SCALABLE(f)) return FT_Set_Char_Size(f, 0, (FT_F26Dot6)(px_q4 * 16u), 72, 72) == 0 ? 1.0f : 0.0f;
-    if (f->num_fixed_sizes <= 0) return 0.0f;
-    int best = 0;
-    float want = (float)px_q4 / 4.0f;
-    for (int i = 1; i < f->num_fixed_sizes; i++) {
-        float h = (float)f->available_sizes[i].y_ppem / 64.0f, k = (float)f->available_sizes[best].y_ppem / 64.0f;
-        if ((k < want && h > k) || (h >= want && h < k)) best = i;
-    }
-    if (f->available_sizes[best].y_ppem <= 0 || FT_Select_Size(f, best) != 0) return 0.0f;
-    return want / ((float)f->available_sizes[best].y_ppem / 64.0f);
-}
 static BrSized *br_sized(BrText *b, uint32_t file, uint32_t px_q4) {
     BrSized *cold = &b->sized[0];
     for (uint32_t i = 0; i < BR_SIZED; i++) {
@@ -134,8 +120,7 @@ static BrSized *br_sized(BrText *b, uint32_t file, uint32_t px_q4) {
     if (cold->ft) FT_Done_Face(cold->ft);
     memset(cold, 0, sizeof(*cold));
     if (FT_New_Face(b->ft, b->files[file].path, b->files[file].index, &cold->ft) != 0) { cold->ft = NULL; return NULL; }
-    cold->zoom = br_size_face(cold->ft, px_q4);
-    cold->hb = cold->zoom > 0.0f ? hb_ft_font_create_referenced(cold->ft) : NULL;
+    cold->hb = ui_ft_set_size(cold->ft, px_q4, &cold->zoom) ? hb_ft_font_create_referenced(cold->ft) : NULL;
     if (!cold->hb) { FT_Done_Face(cold->ft); memset(cold, 0, sizeof(*cold)); return NULL; }
     hb_ft_font_set_load_flags(cold->hb, FT_LOAD_DEFAULT | FT_LOAD_TARGET_LIGHT | FT_LOAD_COLOR);
     cold->file = file; cold->px_q4 = px_q4; cold->used = ++b->clock;
