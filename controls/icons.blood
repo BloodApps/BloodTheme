@@ -70,6 +70,8 @@ pub enum Icon {
     Save,
     /// Close: a cross.
     Close,
+    /// More to do: three dots in a line.
+    More,
 }
 
 /// Draws `which` into a square of `size` points. It is only a picture: give the part around it a name.
@@ -152,6 +154,7 @@ pub fn icon<Msg>(mut v: ui.View<Msg>, key: str, which: controls.Icon, size: f32,
                 path(mut c, z, [(5.0, 2.0), (5.0, 5.8), (10.0, 5.8), (10.0, 2.2)], pen)
                 path(mut c, z, [(4.6, 14.0), (4.6, 9.4), (11.4, 9.4), (11.4, 14.0)], pen)
             }
+            .More => for x in [1.9f32, 6.9f32, 11.9f32] { fill(mut c, x * z, 6.9 * z, 2.2 * z, 2.2 * z, colour) },
             .Close => {
                 path(mut c, z, [(3.5, 3.5), (12.5, 12.5)], pen)
                 path(mut c, z, [(12.5, 3.5), (3.5, 12.5)], pen)
