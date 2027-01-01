@@ -257,6 +257,7 @@ The moving signs move by themselves and stand still with `Look.less_motion`.
 | `controls.token_chip`, `controls.value_pill`, `controls.status_pill`, `controls.entity_chip` | a code token, a value, a state and a name inside a text. `controls.Tone` is `.Neutral`, `.Ok`, `.Warn`, `.Bad` or `.Accent` |
 | `controls.toggle_switch` | a switch that turns one setting on or off |
 | `controls.segmented` | a few choices in one track, with a thumb that slides to the chosen one |
+| `controls.option_tiles` | one choice from a grid of tiles with a title and two short lines, which wraps by the width it gets; a tile that does not fit says why (`controls.Tile.unfit`) |
 | `controls.progress_ring` | a small ring with a short text in it |
 | `controls.text_row` | a label on the left and its value on the right |
 

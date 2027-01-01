@@ -6,6 +6,8 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Added
 
+- `controls.option_tiles`: one choice from a grid of tiles with a title and two short lines; a tile
+  that does not fit says why and cannot be chosen.
 - A double click on the empty part of the window bar maximizes or restores the window.
 
 ## [0.2.1] - 2027-01-01
