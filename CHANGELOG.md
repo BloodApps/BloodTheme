@@ -10,7 +10,8 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 - Small parts in `controls`: a token chip, value pill, status pill and entity chip, a switch, a segmented control, a progress ring and a text row.
 - The controls for an assistant can do more, such as: several answers to a question, why a request is asked and "Undo" after answering, evidence beside an ask, details of tasks and tool calls, a list of sources, a pager, legend and shares for findings, and filter chips with counts. The [README](README.md#controls) lists each.
-- `controls.window_title` and `controls.window_bar`: the parts of a window frame of your own, with window buttons and buttons that show and hide a left and a right side area. Taking the system's frame away is not included yet.
+- `controls.window_title` and `controls.window_bar`: the parts of a window frame of your own, with window buttons and buttons that show and hide a left and a right side area.
+- `Window.frame` in the patched `ui`: on Linux an app can take the system's frame away and move, minimize and maximize its window; the edges resize it.
 - `Look.shadows`, which `Look.of` takes from the theme.
 - [How the controls compare](docs/beautiful-ui.md) with the [reference repository of Beautiful UI](https://github.com/slev12397/beautiful-ui).
 

@@ -219,11 +219,13 @@ controls.window_bar(mut v, "bar", bar, controls.WindowWords {}, look, width) { m
 | Part | What it does |
 |---|---|
 | `controls.WindowBar` | what one bar shows: `left` and `right` (the buttons for the side areas, `.Some(true)` while open), `buttons`, `maximized`, `active` and a `title` for when the left area is hidden. Leave `buttons` out on macOS, where the system draws its own |
-| `controls.WindowAction` | what the user wants: `.ToggleLeft`, `.ToggleRight`, `.Minimize`, `.Maximize` or `.Close` |
+| `controls.WindowAction` | what the user wants: `.ToggleLeft`, `.ToggleRight`, `.Drag` (the empty part of the bar is dragged), `.Minimize`, `.Maximize` or `.Close` |
 | `controls.WindowWords` | the names a screen reader says, in English unless you set them |
 | `controls.WINDOW_BAR_HEIGHT`, `controls.WINDOW_BUTTON_WIDTH` | a bar is 32 points high, a window button 46 wide |
 
-The system still draws its own frame around the window, and `ui` cannot yet minimize or maximize from an app. That is [issue 127](https://github.com/BloodApps/BloodTheme/issues/127).
+To take the system's frame away, call `sh.frame(.Own)` on the `ui.Window` after opening it. Then answer `.Drag` with `sh.frame(.Move)`, `.Minimize` with `sh.frame(.Minimize)`, `.Maximize` with `sh.frame(.ToggleMaximize)`, close your window on `.Close`, and set `maximized` from `sh.frame(.IsMaximized)`. The outer 6 points of the window then resize it.
+
+This works on Linux (Wayland and X11). On Windows and macOS `frame` returns `false` and the system's frame stays ([issue 127](https://github.com/BloodApps/BloodTheme/issues/127)), so draw the bar only where `sh.frame(.Own)` returned `true`, or without buttons. There is no shadow around an own frame, the pointer does not change at the edges, and a double click on the bar does nothing yet.
 
 ### Signs
 

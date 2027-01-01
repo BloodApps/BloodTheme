@@ -5,8 +5,9 @@
 /// A window is up to three columns, each reaching to the top. The app puts one part at the head of
 /// each column. With the right side area open, the window buttons move to its head.
 ///
-/// They only draw and say what the user wants. The app hides and shows its side areas, and does what
-/// the window buttons ask for. Taking the system's own frame away is not part of this package yet.
+/// They only draw and say what the user wants. The app hides and shows its side areas and does what
+/// the rest asks for, with `Window.frame` of the patched `ui`: `sh.frame(.Own)` once after opening,
+/// then `.Move`, `.Minimize` and `.ToggleMaximize`. Only Linux can do that so far.
 ///
 /// ```blood
 /// // At the head of the left column:
@@ -44,6 +45,8 @@ pub enum WindowAction {
     ToggleLeft,
     /// Show or hide the right side area.
     ToggleRight,
+    /// The empty part of the bar is dragged: move the window.
+    Drag,
     Minimize,
     /// Maximize, or restore a maximized window.
     Maximize,
@@ -75,7 +78,7 @@ priv enum WindowSign { Left, Right, Minimize, Maximize, Restore, Close }
 
 /// The `ui` id of the button in the bar `key` that does `action`.
 pub fn window_button_id(scope: ui.Id, key: str, action: controls.WindowAction) -> ui.Id {
-    let name = match action { .ToggleLeft => "left", .ToggleRight => "right", .Minimize => "minimize", .Maximize => "maximize", .Close => "close" }
+    let name = match action { .ToggleLeft => "left", .ToggleRight => "right", .Drag => "middle", .Minimize => "minimize", .Maximize => "maximize", .Close => "close" }
     scope.child(key).child("row").child(name).child("action")
 }
 
@@ -117,6 +120,7 @@ pub fn window_bar<Msg>(
             }
             if middle > 0.0 {
                 v.row("middle", ui.Box { w: .Fixed(middle), h: .Fixed(high), gap: look.d.space.s.to_f32(), align: .Center, pad: ui.Insets.xy(look.d.space.s.to_f32(), 0.0) }) { mut v =>
+                    v.on_drag({ ev => if ev.kind == .Start { .Some(send(.Drag)) } else { .None } })
                     let room = middle - look.d.space.s.to_f32() * 3.0 - 10.0
                     if !bar.title.is_empty() && room >= 24.0 { window_name(mut v, bar.title, look, room) }
                 }

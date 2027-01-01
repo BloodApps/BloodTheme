@@ -1,5 +1,18 @@
+diff --git a/host/abi.blood b/host/abi.blood
+index 5fb96b403..1597289ce 100644
+--- a/host/abi.blood
++++ b/host/abi.blood
+@@ -430,6 +430,8 @@ pub extern service WindowHost {
+     fn set_logical_size(host: u64, w_pt: u32, h_pt: u32) = "blood_ui_set_logical_size"
+     fn set_min_size(host: u64, min_w_pt: f32, min_h_pt: f32) -> u64 = "blood_ui_set_min_size"
+     fn set_cursor(host: u64, kind: u32) -> u64 = "blood_ui_set_cursor"
++    /// BloodTheme: see `Window.frame`.
++    fn window_frame(host: u64, op: u64) -> u64 = "blood_ui_window_frame"
+     /// Publishes projected logical-point overlay hit rects (`rects[i].rect = [x, y, w, h]`, `radii`
+     /// ignored), partitioned so `rects[0..blocking_len]` are `blocks_input: true` containers (which
+     /// also block keyboard/drag delivery to covered hosted sibling views) and `rects[blocking_len..]`
 diff --git a/linux/shaders.wgsl.inc b/linux/shaders.wgsl.inc
-index e3183d5..35131cd 100644
+index e3183d5b2..35131cd03 100644
 --- a/linux/shaders.wgsl.inc
 +++ b/linux/shaders.wgsl.inc
 @@ -446,6 +446,8 @@ struct GlyphVOut {
@@ -38,10 +51,25 @@ index e3183d5..35131cd 100644
      if (in.frac.x > 0.0 || in.frac.y > 0.0) {
          // The glyph is frac of a pixel right of and below this pixel grid, so each pixel takes its
 diff --git a/linux/shell_linux.c b/linux/shell_linux.c
-index cc4cc5b..fe4fbdb 100644
+index cc4cc5b40..ca807e576 100644
 --- a/linux/shell_linux.c
 +++ b/linux/shell_linux.c
-@@ -2681,6 +2681,7 @@ uint64_t blood_ui_set_ime_cursor(uint64_t host, const UiImeCursor *cursor, uint6
+@@ -2610,6 +2610,14 @@ uint64_t blood_ui_panel_origin(uint64_t host, float *xy_out, uint64_t xy_cap) {
+         && x11_panel_origin(s, xy_out);
+ }
+ 
++// BloodTheme: what an app with its own window frame asks for. See FRAME_* in shell_linux.h.
++uint64_t blood_ui_window_frame(uint64_t host, uint64_t op) {
++    BORROW_SHELL(s, host);
++    if (!s || s->dead || s->is_panel || s->is_overlay || s->no_key) return 0u;
++    if (s->kind == UI_SURFACE_XCB) return x11_window_frame(s, op);
++    return wayland_window_frame(s, op);
++}
++
+ uint64_t blood_ui_set_panel_origin(uint64_t host, float x, float y) {
+     BORROW_SHELL(s, host);
+     return s && !s->dead && s->kind == UI_SURFACE_XCB && x11_set_panel_origin(s, x, y);
+@@ -2681,6 +2689,7 @@ uint64_t blood_ui_set_ime_cursor(uint64_t host, const UiImeCursor *cursor, uint6
          pthread_mutex_unlock(&s->mu);
      }
      if (s->kind == UI_SURFACE_WAYLAND) return wayland_sync_ime_cursor(s, next);
@@ -49,8 +77,16 @@ index cc4cc5b..fe4fbdb 100644
      return 0u;
  #endif
  #if !UI_LINUX_HAS_TEXT_INPUT
+@@ -2995,6 +3004,7 @@ uint64_t blood_ui_panel_origin(uint64_t host, float *xy_out, uint64_t xy_cap) {
+     (void)host; (void)xy_out; (void)xy_cap; return 0u;
+ }
+ uint64_t blood_ui_set_panel_origin(uint64_t host, float x, float y) { (void)host; (void)x; (void)y; return 0u; }
++uint64_t blood_ui_window_frame(uint64_t host, uint64_t op) { (void)host; (void)op; return 0u; }
+ uint64_t blood_ui_hide_to_app(uint64_t host, int32_t target_pid) { (void)host; (void)target_pid; return 0u; }
+ int32_t  blood_ui_launch_prev_pid(uint64_t host) { (void)host; return 0; }
+ uint64_t blood_ui_reload_shaders(uint64_t host, const uint8_t *msl_src, uint64_t msl_len) {
 diff --git a/linux/shell_linux.h b/linux/shell_linux.h
-index 9d5ceaf..65e38b2 100644
+index 9d5ceaf26..57b902399 100644
 --- a/linux/shell_linux.h
 +++ b/linux/shell_linux.h
 @@ -167,6 +167,10 @@ typedef struct LinuxShell {
@@ -64,7 +100,20 @@ index 9d5ceaf..65e38b2 100644
      UiImeBuf                          ti_preedit_pend;
      int32_t                           ti_preedit_pend_begin;
      int32_t                           ti_preedit_pend_end;
-@@ -345,6 +349,7 @@ UI_LINUX_INTERNAL uint64_t wayland_set_cursor(LinuxShell *s, uint32_t kind);
+@@ -179,6 +183,12 @@ typedef struct LinuxShell {
+     bool                  pending_full;
+     bool                  acked_full; // the last acked configure was fullscreen
+     double                ptr_x, ptr_y;
++    // BloodTheme: the app draws its own frame (blood_ui_window_frame).
++    bool                  own_frame;
++    bool                  pending_max, maximized; // from the Wayland configure
++    uint32_t              float_w_pt, float_h_pt; // the size before maximizing
++    uint32_t              press_serial;           // Wayland: of the last button press
++    uint8_t               frame_swallow;          // buttons whose release belongs to a resize
+     bool                  axis_fine;
+ 
+     // Keyboard: xkbcommon state, and key repeat on Wayland (X11 repeats on its own).
+@@ -345,11 +355,25 @@ UI_LINUX_INTERNAL uint64_t wayland_set_cursor(LinuxShell *s, uint32_t kind);
  UI_LINUX_INTERNAL uint64_t fill_wayland_display(const LinuxShell *s, UiDisplayMetrics *out);
  #if UI_LINUX_HAS_TEXT_INPUT
  UI_LINUX_INTERNAL uint64_t wayland_sync_ime_cursor(LinuxShell *s, UiImeCursor next);
@@ -72,8 +121,26 @@ index 9d5ceaf..65e38b2 100644
  #endif
  
  // X11/XCB backend (x11_linux.c).
+ UI_LINUX_INTERNAL void     configure_x11_window_size(LinuxShell *s);
+ UI_LINUX_INTERNAL bool     x11_panel_origin(LinuxShell *s, float *xy);
++// BloodTheme: the operations of blood_ui_window_frame.
++enum { FRAME_OWN = 0, FRAME_MOVE = 1, FRAME_MINIMIZE = 2, FRAME_TOGGLE_MAXIMIZE = 3, FRAME_IS_MAXIMIZED = 4 };
++#define FRAME_EDGE_PT 6.0
++enum { FRAME_TOP = 1, FRAME_BOTTOM = 2, FRAME_LEFT = 4, FRAME_RIGHT = 8 };
++// The edges within reach of the point, as xdg_toplevel counts them.
++static inline uint32_t frame_edges(double x, double y, double w, double h) {
++    uint32_t e = 0u;
++    if (y < FRAME_EDGE_PT) e |= FRAME_TOP; else if (y >= h - FRAME_EDGE_PT) e |= FRAME_BOTTOM;
++    if (x < FRAME_EDGE_PT) e |= FRAME_LEFT; else if (x >= w - FRAME_EDGE_PT) e |= FRAME_RIGHT;
++    return e;
++}
++UI_LINUX_INTERNAL uint64_t wayland_window_frame(LinuxShell *s, uint64_t op);
++UI_LINUX_INTERNAL uint64_t x11_window_frame(LinuxShell *s, uint64_t op);
+ UI_LINUX_INTERNAL bool     x11_set_panel_origin(LinuxShell *s, float x, float y);
+ UI_LINUX_INTERNAL void     sync_x11_min_size(LinuxShell *s);
+ UI_LINUX_INTERNAL bool     open_x11(LinuxShell *s);
 diff --git a/linux/text_linux.c b/linux/text_linux.c
-index 24f5fe3..d46d68d 100644
+index 24f5fe3b0..d46d68d54 100644
 --- a/linux/text_linux.c
 +++ b/linux/text_linux.c
 @@ -24,6 +24,7 @@ UI_LINUX_DEP_LIB("freetype");
@@ -351,10 +418,57 @@ index 24f5fe3..d46d68d 100644
      }
  }
 diff --git a/linux/wayland_linux.c b/linux/wayland_linux.c
-index 669619c..df88ef6 100644
+index 669619ce0..2688fd2b4 100644
 --- a/linux/wayland_linux.c
 +++ b/linux/wayland_linux.c
-@@ -1076,13 +1076,23 @@ static bool ti_copy_str(UiImeBuf *dst, const char *src) {
+@@ -890,6 +890,18 @@ static void ptr_button(void *d, struct wl_pointer *p, uint32_t ser, uint32_t t,
+     if (wayland_button_code(button, &btn)) {
+         bool pressed = state == WL_POINTER_BUTTON_STATE_PRESSED;
+         uint8_t bit = (uint8_t)(1u << btn);
++        // The compositor keeps the release of a resize, so a new press forgets the old one.
++        if (pressed) { s->press_serial = ser; s->frame_swallow &= (uint8_t)~bit; }
++        // A press at the edge of a window with its own frame resizes it and never reaches the app.
++        if (pressed && btn == UI_BUTTON_LEFT && s->own_frame && !s->maximized && !s->fullscreen && s->xdg_top && s->wl_seat) {
++            uint32_t edges = frame_edges(s->ptr_x, s->ptr_y, s->w_pt, s->h_pt);
++            if (edges) {
++                s->frame_swallow |= bit;
++                xdg_toplevel_resize(s->xdg_top, s->wl_seat, ser, edges);
++                return;
++            }
++        }
++        if (!pressed && (s->frame_swallow & bit)) { s->frame_swallow &= (uint8_t)~bit; return; }
+         if (pressed) s->ptr_buttons |= bit; else s->ptr_buttons &= (uint8_t)~bit;
+         push_point(s, pressed ? EV_DOWN : EV_UP, xkb_mods(s->xkb_st) | (btn << UI_BUTTON_SHIFT), s->ptr_x, s->ptr_y);
+     }
+@@ -1039,9 +1051,11 @@ static void top_configure(void *d, struct xdg_toplevel *t, int32_t w, int32_t h,
+     s->pending_w = w;
+     s->pending_h = h;
+     s->pending_full = false;
++    s->pending_max = false;
+     const uint32_t *st;
+     wl_array_for_each(st, states) {
+         if (*st == XDG_TOPLEVEL_STATE_FULLSCREEN) s->pending_full = true;
++        if (*st == XDG_TOPLEVEL_STATE_MAXIMIZED) s->pending_max = true;
+     }
+ }
+ static void top_close(void *d, struct xdg_toplevel *t) {
+@@ -1060,9 +1074,15 @@ static void surf_configure(void *d, struct xdg_surface *xs, uint32_t ser) {
+     xdg_surface_ack_configure(xs, ser);
+     // Only a change is news: a configure sent before a fullscreen request repeats the old state.
+     if (s->acked_full != s->pending_full) s->fullscreen = s->acked_full = s->pending_full;
++    // A compositor may leave the size to the client when it restores, so keep the one from before.
++    bool restored = s->maximized && !s->pending_max;
++    if (!s->maximized && s->pending_max) { s->float_w_pt = s->w_pt; s->float_h_pt = s->h_pt; }
++    s->maximized = s->pending_max;
+     s->configured = true;
+     if (s->pending_w > 0 && s->pending_h > 0) {
+         set_size(s, wayland_points(s, s->pending_w), wayland_points(s, s->pending_h));
++    } else if (restored && s->float_w_pt && s->float_h_pt) {
++        set_size(s, s->float_w_pt, s->float_h_pt);
+     }
+ }
+ static const struct xdg_surface_listener surf_l = { .configure = surf_configure };
+@@ -1076,13 +1096,23 @@ static bool ti_copy_str(UiImeBuf *dst, const char *src) {
      return ui_ime_buf_set(dst, (const uint8_t *)src, strlen(src));
  }
  
@@ -379,7 +493,16 @@ index 669619c..df88ef6 100644
      ui_linux_ti_clear_pending_locked(s);
      bool had = s->ime_preedit.len > 0u;
      ui_ime_buf_clear(&s->ime_preedit);
-@@ -1777,11 +1787,14 @@ UI_LINUX_INTERNAL uint64_t fill_wayland_display(const LinuxShell *s, UiDisplayMe
+@@ -1412,7 +1442,7 @@ static bool create_toplevel(LinuxShell *s, const char *app_id) {
+         s->deco = zxdg_decoration_manager_v1_get_toplevel_decoration(s->deco_mgr, s->xdg_top);
+         if (s->deco) {
+             zxdg_toplevel_decoration_v1_add_listener(s->deco, &deco_l, s);
+-            uint32_t mode = s->is_panel
++            uint32_t mode = s->is_panel || s->own_frame
+                 ? ZXDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE
+                 : ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE;
+             zxdg_toplevel_decoration_v1_set_mode(s->deco, mode);
+@@ -1777,11 +1807,14 @@ UI_LINUX_INTERNAL uint64_t fill_wayland_display(const LinuxShell *s, UiDisplayMe
  }
  
  #if UI_LINUX_HAS_TEXT_INPUT
@@ -397,7 +520,7 @@ index 669619c..df88ef6 100644
          float cx = isfinite(next.x) ? fminf(fmaxf(next.x * ui_sc, -1000000.0f), 1000000.0f) : 0.0f;
          float cy = isfinite(next.y) ? fminf(fmaxf(next.y * ui_sc, -1000000.0f), 1000000.0f) : 0.0f;
          float cw_in = (isfinite(next.w) && next.w > 0.0f) ? next.w : 1.0f;
-@@ -1794,9 +1807,17 @@ UI_LINUX_INTERNAL uint64_t wayland_sync_ime_cursor(LinuxShell *s, UiImeCursor ne
+@@ -1794,9 +1827,17 @@ UI_LINUX_INTERNAL uint64_t wayland_sync_ime_cursor(LinuxShell *s, UiImeCursor ne
          );
      } else {
          zwp_text_input_v3_disable(s->ti);
@@ -415,8 +538,39 @@ index 669619c..df88ef6 100644
      return 1u;
  }
  #endif
+@@ -1982,3 +2023,30 @@ UI_LINUX_INTERNAL uint64_t wayland_clipboard_read(LinuxShell *s, uint8_t *out, u
+ #else
+ typedef int ui_linux_wayland_stub_t;
+ #endif
++
++UI_LINUX_INTERNAL uint64_t wayland_window_frame(LinuxShell *s, uint64_t op) {
++    if (!s->xdg_top) return 0u;
++    switch (op) {
++        case FRAME_OWN:
++            s->own_frame = true;
++            // Without the protocol, as on GNOME, the compositor draws no frame anyway.
++            if (s->deco) zxdg_toplevel_decoration_v1_set_mode(s->deco, ZXDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE);
++            break;
++        case FRAME_MOVE:
++            if (!s->wl_seat || !s->ptr_buttons) return 0u;
++            xdg_toplevel_move(s->xdg_top, s->wl_seat, s->press_serial);
++            // The compositor keeps the release, so the app gets it here.
++            s->ptr_buttons = 0u;
++            push_point(s, EV_UP, xkb_mods(s->xkb_st) | (UI_BUTTON_LEFT << UI_BUTTON_SHIFT), s->ptr_x, s->ptr_y);
++            break;
++        case FRAME_MINIMIZE: xdg_toplevel_set_minimized(s->xdg_top); break;
++        case FRAME_TOGGLE_MAXIMIZE:
++            if (s->maximized) xdg_toplevel_unset_maximized(s->xdg_top);
++            else xdg_toplevel_set_maximized(s->xdg_top);
++            break;
++        case FRAME_IS_MAXIMIZED: return s->maximized;
++        default: return 0u;
++    }
++    wl_display_flush(s->wl_dpy);
++    return 1u;
++}
 diff --git a/linux/wgpu_linux.c b/linux/wgpu_linux.c
-index e131f42..4c28c77 100644
+index e131f4252..4c28c77b1 100644
 --- a/linux/wgpu_linux.c
 +++ b/linux/wgpu_linux.c
 @@ -2244,6 +2244,7 @@ UI_LINUX_DEP_LIB("freetype");
@@ -475,7 +629,7 @@ index e131f42..4c28c77 100644
      if (cacheable) {
          ui_measure_width_store(
 diff --git a/linux/x11_linux.c b/linux/x11_linux.c
-index bd563c0..81d2469 100644
+index bd563c039..793b45257 100644
 --- a/linux/x11_linux.c
 +++ b/linux/x11_linux.c
 @@ -10,6 +10,8 @@ UI_LINUX_DEP_LIB("xcb-randr");
@@ -495,7 +649,103 @@ index bd563c0..81d2469 100644
      if (ui_shell_core_is_visible(&s->core)) {
          xcb_void_cookie_t mc = xcb_map_window(s->xcb, s->xwin);
          s->x11_map_seq = (uint32_t)mc.sequence;
-@@ -1483,11 +1486,20 @@ static inline bool x11_button_code(uint8_t detail, uint32_t *out) {
+@@ -1474,6 +1477,95 @@ static void x11_emit_mods(LinuxShell *s, uint32_t mods) {
+     ui_linux_push(s, (HostEvent){ .kind = EV_MODS, .mods = mods, .t_ns = mono_ns() });
+ }
+ 
++// BloodTheme: a window with its own frame.
++static void x11_root_message(LinuxShell *s, xcb_atom_t type, const uint32_t data[5]) {
++    if (s->xroot == XCB_WINDOW_NONE || type == XCB_ATOM_NONE) return;
++    xcb_client_message_event_t cm;
++    memset(&cm, 0, sizeof(cm));
++    cm.response_type = XCB_CLIENT_MESSAGE;
++    cm.format = 32u;
++    cm.window = s->xwin;
++    cm.type = type;
++    for (int i = 0; i < 5; i++) cm.data.data32[i] = data[i];
++    xcb_send_event(s->xcb, 0, s->xroot,
++                   XCB_EVENT_MASK_SUBSTRUCTURE_REDIRECT | XCB_EVENT_MASK_SUBSTRUCTURE_NOTIFY, (const char *)&cm);
++}
++
++static bool x11_maximized(LinuxShell *s) {
++    xcb_atom_t vert = intern(s->xcb, "_NET_WM_STATE_MAXIMIZED_VERT");
++    xcb_get_property_reply_t *r = xcb_get_property_reply(s->xcb,
++        xcb_get_property(s->xcb, 0, s->xwin, s->net_state, XCB_ATOM_ATOM, 0u, 256u), NULL);
++    bool found = false;
++    if (r && r->format == 32u) {
++        const xcb_atom_t *a = xcb_get_property_value(r);
++        int n = xcb_get_property_value_length(r) / 4;
++        for (int i = 0; i < n; i++) if (a[i] == vert) found = true;
++    }
++    free(r);
++    return found;
++}
++
++// Hands the held button to the window manager, which moves or resizes until it is let go.
++static bool x11_move_resize(LinuxShell *s, uint32_t direction) {
++    xcb_query_pointer_reply_t *p = xcb_query_pointer_reply(s->xcb, xcb_query_pointer(s->xcb, s->xroot), NULL);
++    if (!p) return false;
++    const uint32_t data[5] = { (uint32_t)p->root_x, (uint32_t)p->root_y, direction, 1u, 1u };
++    free(p);
++    xcb_ungrab_pointer(s->xcb, XCB_CURRENT_TIME);
++    x11_root_message(s, intern(s->xcb, "_NET_WM_MOVERESIZE"), data);
++    xcb_flush(s->xcb);
++    return true;
++}
++
++// The direction of _NET_WM_MOVERESIZE for a press at the edge, or UINT32_MAX.
++static uint32_t x11_resize_direction(const LinuxShell *s, double x, double y) {
++    switch (frame_edges(x, y, s->w_pt, s->h_pt)) {
++        case FRAME_TOP | FRAME_LEFT: return 0u;
++        case FRAME_TOP: return 1u;
++        case FRAME_TOP | FRAME_RIGHT: return 2u;
++        case FRAME_RIGHT: return 3u;
++        case FRAME_BOTTOM | FRAME_RIGHT: return 4u;
++        case FRAME_BOTTOM: return 5u;
++        case FRAME_BOTTOM | FRAME_LEFT: return 6u;
++        case FRAME_LEFT: return 7u;
++        default: return UINT32_MAX;
++    }
++}
++
++UI_LINUX_INTERNAL uint64_t x11_window_frame(LinuxShell *s, uint64_t op) {
++    if (!s->xcb || !s->xwin) return 0u;
++    switch (op) {
++        case FRAME_OWN: {
++            s->own_frame = true;
++            xcb_atom_t hints = intern(s->xcb, "_MOTIF_WM_HINTS");
++            const uint32_t none[5] = { 2u, 0u, 0u, 0u, 0u }; // "decorations" is set, and it is none
++            xcb_change_property(s->xcb, XCB_PROP_MODE_REPLACE, s->xwin, hints, hints, 32, 5, none);
++            break;
++        }
++        case FRAME_MOVE: {
++            if (!x11_move_resize(s, 8u)) return 0u;
++            // The window manager keeps the release, so the app gets it here.
++            push_point(s, EV_UP, UI_BUTTON_LEFT << UI_BUTTON_SHIFT, -1.0, -1.0);
++            break;
++        }
++        case FRAME_MINIMIZE: {
++            const uint32_t iconic[5] = { 3u, 0u, 0u, 0u, 0u };
++            x11_root_message(s, intern(s->xcb, "WM_CHANGE_STATE"), iconic);
++            break;
++        }
++        case FRAME_TOGGLE_MAXIMIZE: {
++            const uint32_t data[5] = { 2u, intern(s->xcb, "_NET_WM_STATE_MAXIMIZED_VERT"),
++                                       intern(s->xcb, "_NET_WM_STATE_MAXIMIZED_HORZ"), 1u, 0u };
++            x11_root_message(s, s->net_state, data);
++            break;
++        }
++        case FRAME_IS_MAXIMIZED: return x11_maximized(s);
++        default: return 0u;
++    }
++    xcb_flush(s->xcb);
++    return 1u;
++}
++
+ static inline bool x11_button_code(uint8_t detail, uint32_t *out) {
+     switch (detail) {
+         case 1u: *out = UI_BUTTON_LEFT; return true;
+@@ -1483,11 +1575,20 @@ static inline bool x11_button_code(uint8_t detail, uint32_t *out) {
      }
  }
  
@@ -517,7 +767,31 @@ index bd563c0..81d2469 100644
          uint8_t type = ev->response_type & 0x7Fu;
          bool synthetic = (ev->response_type & 0x80u) != 0u;
          if (type == XCB_CLIENT_MESSAGE) {
-@@ -1926,6 +1938,7 @@ UI_LINUX_INTERNAL void teardown_x11(LinuxShell *s) {
+@@ -1570,6 +1671,23 @@ UI_LINUX_INTERNAL void pump_x11(LinuxShell *s) {
+                 const xcb_button_press_event_t *bp = (const xcb_button_press_event_t *)ev;
+                 uint32_t btn = 0u;
+                 if (x11_button_code(bp->detail, &btn)) {
++                    // The window manager keeps the release of a resize, so a new press forgets the old one.
++                    if (type == XCB_BUTTON_PRESS) s->frame_swallow &= (uint8_t)~(1u << btn);
++                    // A press at the edge of a window with its own frame resizes it and never reaches the app.
++                    if (type == XCB_BUTTON_PRESS && btn == UI_BUTTON_LEFT && s->own_frame && !s->fullscreen) {
++                        uint32_t dir = x11_resize_direction(s, bp->event_x / effective_scale(s), bp->event_y / effective_scale(s));
++                        if (dir != UINT32_MAX && !x11_maximized(s)) {
++                            s->frame_swallow |= (uint8_t)(1u << btn);
++                            x11_move_resize(s, dir);
++                            free(ev);
++                            continue;
++                        }
++                    }
++                    if (type == XCB_BUTTON_RELEASE && (s->frame_swallow & (1u << btn))) {
++                        s->frame_swallow &= (uint8_t)~(1u << btn);
++                        free(ev);
++                        continue;
++                    }
+                     push_point(s, type == XCB_BUTTON_PRESS ? EV_DOWN : EV_UP, x11_pointer_mods(s, bp->state) | (btn << UI_BUTTON_SHIFT),
+                         bp->event_x / effective_scale(s), bp->event_y / effective_scale(s));
+                 } else if (type == XCB_BUTTON_PRESS && (bp->detail == 4 || bp->detail == 5)) {
+@@ -1926,6 +2044,7 @@ UI_LINUX_INTERNAL void teardown_x11(LinuxShell *s) {
              if (s->x11_cursors[i] != XCB_CURSOR_NONE) xcb_free_cursor(s->xcb, s->x11_cursors[i]);
          }
          if (s->x11_cursor_font != (xcb_font_t)XCB_NONE) xcb_close_font(s->xcb, s->x11_cursor_font);
@@ -525,8 +799,19 @@ index bd563c0..81d2469 100644
          if (s->xwin) { xcb_destroy_window(s->xcb, s->xwin); s->xwin = 0; }
          if (s->x11_argb_colormap) xcb_free_colormap(s->xcb, s->x11_argb_colormap);
          xcb_disconnect(s->xcb);
+diff --git a/mac/shell_mac.m b/mac/shell_mac.m
+index cd0ca25f5..1d425204b 100644
+--- a/mac/shell_mac.m
++++ b/mac/shell_mac.m
+@@ -6968,3 +6968,6 @@ bool ui_shell_test_modal_present_no_glyph_budget(void) {
+ 
+ uint64_t blood_ui_capabilities(void) { return UI_CAP_MAC_ALL; }
+ uint64_t blood_ui_now_ns(void) { return any_scripted_headless() ? 0uLL : mac_mono_ns(); }
++
++// BloodTheme: a window frame of the app's own is not built for this system yet.
++uint64_t blood_ui_window_frame(uint64_t host, uint64_t op) { (void)host; (void)op; return 0u; }
 diff --git a/package.blood b/package.blood
-index 7f33bc1..d269ec5 100644
+index 7f33bc1f5..d269ec5c9 100644
 --- a/package.blood
 +++ b/package.blood
 @@ -16,7 +16,6 @@ Package {
@@ -550,3 +835,58 @@ index 7f33bc1..d269ec5 100644
                  "optional=dbus-1",
              ]
              ld_flags: ["-L/usr/local/lib", "-Wl,-rpath,/usr/local/lib"]
+diff --git a/ui_host_abi_gen.h b/ui_host_abi_gen.h
+index 2f0447cea..bd0520fd1 100644
+--- a/ui_host_abi_gen.h
++++ b/ui_host_abi_gen.h
+@@ -124,6 +124,7 @@ extern uint64_t blood_ui_set_window_level(uint64_t host, uint64_t level);
+ extern void blood_ui_set_logical_size(uint64_t host, uint32_t w_pt, uint32_t h_pt);
+ extern uint64_t blood_ui_set_min_size(uint64_t host, float min_w_pt, float min_h_pt);
+ extern uint64_t blood_ui_set_cursor(uint64_t host, uint32_t kind);
++extern uint64_t blood_ui_window_frame(uint64_t host, uint64_t op);
+ extern uint64_t blood_ui_set_overlay_hits(uint64_t host, const ClipRect *rects_ptr, uint64_t rects_len, uint64_t blocking_len);
+ extern uint64_t blood_ui_toggle_fullscreen(uint64_t host);
+ extern uint64_t blood_ui_post_event(uint64_t host, uint64_t kind, uint64_t mods, int64_t a, int64_t b);
+diff --git a/win/shell_win.c b/win/shell_win.c
+index 010850e34..f29f05529 100644
+--- a/win/shell_win.c
++++ b/win/shell_win.c
+@@ -6160,3 +6160,6 @@ uint64_t blood_ui_clipboard_read(uint64_t host, uint8_t *out, uint64_t cap) {
+ uint64_t blood_ui_clipboard_write(uint64_t host, const uint8_t *text, uint64_t len) {
+     return ui_win_clipboard_set_utf8(host, text, len) ? 1 : 0;
+ }
++
++// BloodTheme: a window frame of the app's own is not built for this system yet.
++uint64_t blood_ui_window_frame(uint64_t host, uint64_t op) { (void)host; (void)op; return 0u; }
+diff --git a/window/core.blood b/window/core.blood
+index ade49aa8d..5c00bc6af 100644
+--- a/window/core.blood
++++ b/window/core.blood
+@@ -1553,6 +1553,27 @@ pub fn Window.set_panel_origin(mut sh: ui.Window, x: f32, y: f32) -> bool needs
+     sh.core.host_handle() != 0u64 && sh.caps.has(ui.CAP_PANEL_ORIGIN) && ui.WindowHost.set_panel_origin(sh.core.host_handle(), x, y) == 1u64
+ }
+ 
++/// What an app that draws its own window frame asks of the system (BloodTheme).
++@derive(Copy, Eq, Show)
++pub enum FrameOp {
++    /// Take the system's frame away. The edges then resize the window.
++    Own
++    /// Move the window with the mouse button that is held now. Call it from a drag.
++    Move
++    Minimize
++    /// Maximize, or restore.
++    ToggleMaximize
++    IsMaximized
++}
++
++/// Does `op`. `false` when the window is not maximized (`.IsMaximized`), or when this system or
++/// window cannot do it. Only standard windows on Linux can so far.
++@budget(max_heap_allocs: 0)
++pub fn Window.frame(mut sh: ui.Window, op: ui.FrameOp) -> bool needs { ui.WindowHost } {
++    let code: u64 = match op { .Own => 0u64, .Move => 1u64, .Minimize => 2u64, .ToggleMaximize => 3u64, .IsMaximized => 4u64 }
++    sh.core.host_handle() != 0u64 && ui.WindowHost.window_frame(sh.core.host_handle(), code) == 1u64
++}
++
+ /// Hides the window and yields/transfers activation to `target_pid` (`CAP_HIDE_TO_APP`).
+ @budget(max_heap_allocs: 0)
+ pub fn Window.hide_to_app(mut sh: ui.Window, target_pid: i32) -> bool needs { ui.WindowHost } {

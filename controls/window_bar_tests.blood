@@ -29,6 +29,7 @@ priv fn on_frame(mut s: Frame, move msg: FrameMsg, move cmds: ui.Cmds<FrameMsg>)
         .Window { action } => match action {
             .ToggleLeft => s.left = !s.left,
             .ToggleRight => s.right = !s.right,
+            .Drag => s.got.push("drag"),
             .Minimize => s.got.push("minimize"),
             .Maximize => s.maximized = !s.maximized,
             .Close => s.got.push("close"),
@@ -98,4 +99,16 @@ test "in every theme, wide and narrow, the frame stays inside" {
             assert ui.lint_layout(c.w, ui.LayoutLintConfig {}).is_empty()
         }
     }
+}
+
+test "dragging the empty part of the bar asks to move the window once" {
+    let s = Frame {}
+    let c = open_frame(mut s)
+    let .Some(r) = c.w.rect_of(frame_root().child("bar").child("row").child("middle")) else { assert false; return }
+    let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    for ev in [ui.Input.Move { x, y }, ui.Input.Down { x, y }, ui.Input.Move { x: x + 20.0, y }, ui.Input.Move { x: x + 40.0, y }, ui.Input.Up { x: x + 40.0, y }] {
+        c.w.input_with(mut s, ev, draw_frame, on_frame)
+        c.turn(mut s)
+    }
+    assert s.got == ["drag"]
 }
