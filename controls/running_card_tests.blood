@@ -120,3 +120,26 @@ test "the card stays inside its width, in every state and theme" {
         }
     }
 }
+
+test "the progress is drawn only while it starts, and is held to 0 and 1" {
+    let s = Runner { card: model(.Running) }
+    let c = open_run(s)
+    let bar = ui.Id.root().child("run").child("track").child("fill")
+    assert c.w.rect_of(bar) is .None
+    s.card.state = .Starting
+    for (progress, held) in [(1.5f32, "100 %"), (-1.0f32, "0 %")] {
+        s.card.progress = progress
+        c.turn(s)
+        assert c.w.rect_of(bar) is .Some(_)
+        assert c.w.a11y.speak(bar).contains(held)
+    }
+}
+
+test "the unit is told also where it does not fit beside the value" {
+    for wide in [140.0f32, 180.0, 260.0] {
+        let s = Runner { card: model(.Running), wide }
+        s.card.value = "12,345,678.90"
+        let c = open_run(s)
+        assert c.tells("USD")
+    }
+}

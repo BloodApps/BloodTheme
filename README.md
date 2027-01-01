@@ -88,6 +88,10 @@ They include a music player bar, rows of a list of songs, a filter bar, menus, c
 
 ### Sign-in
 
+`controls.sign_in_button` is the "Sign in with …" button for Google, ChatGPT, GitHub and Claude, and there is a dialog that shows how the sign-in goes. Signing in stays in your app. See [the buttons](docs/signin-buttons.md), [the dialog](docs/signin-modal.md) and [what each provider asks for](docs/signin.md). The logos are trademarks of their owners and are not covered by the license of BloodTheme.
+
+### Running card
+
 `controls.running_card` shows something that runs and costs money and stops or starts it:
 
 ```blood
@@ -102,8 +106,6 @@ controls.running_card(mut v, "run", card, controls.RunningWords {}, look, width)
 | `controls.RunningWords` | the names of the states and the button, in English unless you set them |
 | `controls.running_announcement` | the text the app passes to `ui.Window.a11y_announce` when the state changes |
 | `controls.running_button_id` | the `ui` id of the button |
-
-`controls.sign_in_button` is the "Sign in with …" button for Google, ChatGPT, GitHub and Claude, and there is a dialog that shows how the sign-in goes. Signing in stays in your app. See [the buttons](docs/signin-buttons.md), [the dialog](docs/signin-modal.md) and [what each provider asks for](docs/signin.md). The logos are trademarks of their owners and are not covered by the license of BloodTheme.
 
 ### Music player bar
 
