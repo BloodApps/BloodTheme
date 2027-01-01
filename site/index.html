@@ -33,14 +33,21 @@
 <main>
   <section>
     <h2><span class="num">01</span> <span data-de="Beispiel-App">Example app</span></h2>
-    <div class="app">
-      <aside>
-        <strong>BloodExample</strong>
+    <div class="app noright">
+      <aside class="left">
+        <strong class="winname">BloodExample</strong>
         <span class="label" data-de="Bibliothek">Library</span>
         <span class="item on" data-de="Alle Einträge">All entries</span>
         <span class="item" data-de="Entwürfe">Drafts</span>
         <span class="item" data-de="Einstellungen">Settings</span>
       </aside>
+      <div class="main">
+        <div class="winbar">
+          <button type="button" class="wintoggle" data-side="left" aria-pressed="true" aria-label="Left side"><svg viewBox="0 0 16 16" aria-hidden="true"><rect class="fill" x="2" y="3" width="4" height="10"/><path d="M2 3h12v10H2zM6 3v10"/></svg></button>
+          <span class="winname">BloodExample</span>
+          <button type="button" class="wintoggle" data-side="right" aria-pressed="false" aria-label="Right side"><svg viewBox="0 0 16 16" aria-hidden="true"><rect class="fill" x="10" y="3" width="4" height="10"/><path d="M2 3h12v10H2zM10 3v10"/></svg></button>
+          <span class="winbuttons" aria-hidden="true"><span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10"/></svg></span><span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5h9v9h-9z"/></svg></span><span class="close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></span></span>
+        </div>
       <div class="content">
         <div class="row">
           <input type="search" aria-label="Search" placeholder="Search …" data-de-placeholder="Suchen …">
@@ -52,7 +59,15 @@
           <li><div><b>Cold Start</b><small data-de="Datei fehlt">file missing</small></div><span class="pill bad"><i class="dot"></i><span data-de="Fehlt">Missing</span></span></li>
         </ul>
       </div>
+      </div>
+      <aside class="right">
+        <div class="winbar"><span class="winbuttons" aria-hidden="true"><span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10"/></svg></span><span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5h9v9h-9z"/></svg></span><span class="close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></span></span></div>
+        <span class="label" data-de="Details">Details</span>
+        <span class="item">Crimson Tide</span>
+        <span class="item" data-de="heute geändert">changed today</span>
+      </aside>
     </div>
+    <p data-de="Der eigene Fensterrahmen (controls.window_bar): beide Seitenbereiche lassen sich ein- und ausblenden. Unter macOS bleiben die Systemknöpfe oben links.">The app's own window frame (controls.window_bar): both side areas can be shown and hidden. On macOS the system buttons stay at the top left.</p>
   </section>
 <section>
 <h2><span class="num">02</span> <span data-de="Bausteine">Parts</span></h2>
