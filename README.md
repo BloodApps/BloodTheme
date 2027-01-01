@@ -587,13 +587,13 @@ h1 { font: var(--heading-weight) var(--text-h1) var(--font-heading); }
 
 ## Add it to an app
 
-You need the Blood version that this package is built and tested with: `toolchain` in the `workspace.blood` of the commit you take. That is 0.0.26 for v0.3.0 and 0.0.30 on `main`. Name the full commit of the [release](https://github.com/BloodApps/BloodTheme/releases) you want. In the folder of your app's `package.blood`:
+You need the Blood version that this package is built and tested with: `toolchain` in the `workspace.blood` of the commit you take. That is 0.0.30 for v0.4.0. Name the full commit of the [release](https://github.com/BloodApps/BloodTheme/releases) you want. In the folder of your app's `package.blood`:
 
 ```sh
 blood pkg add https://github.com/BloodApps/BloodTheme.git --rev <full commit SHA> --path theme
 ```
 
-`--path theme` is required, because the package is in that folder. The command adds the dependency to `package.blood` and pins it in `package.lock`. No `Grant` is needed. `git ls-remote https://github.com/BloodApps/BloodTheme.git 'refs/tags/v0.3.0^{}' refs/tags/v0.3.0` prints the commit of v0.3.0: take the line that ends in `^{}` if there is one. Then call it:
+`--path theme` is required, because the package is in that folder. The command adds the dependency to `package.blood` and pins it in `package.lock`. No `Grant` is needed. `git ls-remote https://github.com/BloodApps/BloodTheme.git 'refs/tags/v0.4.0^{}' refs/tags/v0.4.0` prints the commit of v0.4.0: take the line that ends in `^{}` if there is one. Then call it:
 
 ```blood
 let themes = theme.all()                 // for the settings
