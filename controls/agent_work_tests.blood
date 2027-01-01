@@ -15,6 +15,7 @@ priv struct Work {
     open: bool = false
     unfolded: bool = false
     finished: bool = false
+    copied: bool = false
     folded: bool = true
     detail: bool = false
     running: bool = false
@@ -49,7 +50,7 @@ priv fn draw_work(s: Work, mut v: ui.View<WorkMsg>) {
             controls.CodeLine { text: "    let cold = slots.filter(|slot| slot.temperature <= -12)", mark: .Removed },
             controls.CodeLine { text: "    schedule(cold)", mark: .Added },
         ]
-        controls.code_block(mut v, "code", controls.CodeBlock { name: "schedule.blood", lines }, "Copy", s.look, s.width, .CopyCode)
+        controls.code_block(mut v, "code", controls.CodeBlock { name: "schedule.blood", lines, copied: s.copied }, "Copy", s.look, s.width, .CopyCode)
     }
 }
 
@@ -78,7 +79,10 @@ priv fn on_work(mut s: Work, move msg: WorkMsg, move cmds: ui.Cmds<WorkMsg>) -> 
             .Stop => s.got.push("stop"),
             .Toggle => s.folded = !s.folded,
         },
-        .CopyCode => s.got.push("copy"),
+        .CopyCode => {
+            s.copied = true
+            s.got.push("copy")
+        }
     }
     move cmds
 }
@@ -131,6 +135,18 @@ test "a failed task can be tried again, and each row says its state" {
     assert s.got == ["retry 2"]
 }
 
+test "after copying the button says so, and changed lines are counted" {
+    let s = Work {}
+    let c = open_work(mut s)
+    let copy = controls.code_copy_id(work_root(), "code")
+    assert c.w.a11y.speak(copy) == "Copy, button"
+    assert c.w.rect_of(work_root().child("code").child("head").child("added")) is .Some(_)
+    let .Some(bar) = c.w.rect_of(work_root().child("code").child("lines").child("line2").child("bar")) else { assert false; return }
+    assert bar.h >= 10.0
+    c.press(mut s, copy)
+    assert c.w.a11y.speak(copy) == "Copied, button"
+}
+
 test "a task with details opens to show them" {
     let s = Work {}
     let c = open_work(mut s)
@@ -162,7 +178,7 @@ test "an approved plan can be stopped, and code can be copied" {
 test "in every theme, wide and on a phone, the work of an assistant stays inside and its texts fit" {
     for t in theme.all() {
         for width in [288.0f32, 560.0] {
-            let s = Work { look: controls.Look.of(t, false), open: true, detail: true, unfolded: true, running: width > 300.0, finished: width < 300.0, width }
+            let s = Work { look: controls.Look.of(t, false), open: true, detail: true, unfolded: true, running: width > 300.0, finished: width < 300.0, copied: width < 300.0, width }
             let c = open_work(mut s)
             let found = ui.lint_layout(c.w, ui.LayoutLintConfig {})
             assert found.is_empty()

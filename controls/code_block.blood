@@ -25,12 +25,20 @@ pub struct CodeLine {
 pub struct CodeBlock {
     pub name: str = ""
     pub lines: Vec<controls.CodeLine> = []
+    /// The code was just copied: the button says so. The app sets it and takes it back.
+    pub copied: bool = false
+    /// What the button says while `copied`.
+    pub copied_word: str = "Copied"
 }
 
 /// The `ui` id of the button that copies.
 pub fn code_copy_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("head").child("copy").child("action") }
 
-/// The block, `width` points wide. `copy_word` is what a screen reader says for the button.
+priv const CODE_BAR: f32 = 3.0
+priv const CODE_TINT: f32 = 0.1
+
+/// The block, `width` points wide. `copy_word` is on the button that copies. Where lines are added or
+/// removed, their numbers stand in the head, and such a line has a tint and a bar in front.
 pub fn code_block<Msg>(
     mut v: ui.View<Msg>,
     key: str,
@@ -47,27 +55,53 @@ pub fn code_block<Msg>(
     let code = font(look.code, look.d.text_size.small, 1.5)
     let digits = std.f32.ceil(v.measure_text("${block.lines.len()}", code)) + 1.0
     let mark = std.f32.ceil(v.measure_text("+", code)) + 1.0
-    let room = std.f32.max(inner - digits - mark - gap * 2.0, 1.0)
+    let room = std.f32.max(inner - CODE_BAR - digits - 1.0 - mark - gap * 4.0, 1.0)
+    let added: u64 = 0
+    let removed: u64 = 0
+    for line in block.lines {
+        if line.mark == .Added { added += 1 }
+        if line.mark == .Removed { removed += 1 }
+    }
+    let changed = added + removed > 0
+    let (plus, minus) = ("+$added", "-$removed")
+    let stats = if changed { std.f32.ceil(v.measure_text(plus, code)) + std.f32.ceil(v.measure_text(minus, code)) + 2.0 + gap * 2.0 } else { 0.0 }
+    let word = if block.copied { block.copied_word.clone() } else { copy_word.clone() }
+    let button = std.f32.min(card_button_wide(mut v, word, look), inner * 0.5)
+    let name_room = std.f32.max(inner - 16.0 - button - stats - gap * 3.0, 1.0)
     let style = card_style(mut v, look)
     v.col(key, ui.Box { w: .Fixed(width), h: .Hug, gap: look.d.space.xs.to_f32(), pad: ui.Insets.all(look.d.space.m.to_f32() + look.d.line_width.to_f32()), style }) { mut v =>
         v.row("head", ui.Box { w: .Fixed(inner), h: .Fixed(high), gap, align: .Center }) { mut v =>
-            let wide = std.f32.min(std.f32.ceil(v.measure_text(block.name, code)) + 1.0, std.f32.max(inner - high - gap * 2.0, 1.0))
-            write_cut(mut v, "name", block.name, code, p.quiet, wide)
+            icon(mut v, "file", .File, 16.0, ink(p.quiet))
+            let wide = std.f32.min(std.f32.ceil(v.measure_text(block.name, code)) + 1.0, name_room)
+            write_cut(mut v, "name", block.name, code, p.text, wide)
             v.col("space", ui.Box { w: .Fill }) { mut _v => }
-            flat_button(mut v, "copy", copy_word, .Sign { sign: .Copy, chosen: false }, look, high, high, move copy)
-        }
-        for i in 0..block.lines.len() {
-            // The sign in front says it too, not only the colour.
-            let (sign, colour): (str, u32) = match block.lines[i].mark {
-                .Same => (" ", p.text),
-                .Added => ("+", p.ok),
-                .Removed => ("-", p.bad),
+            if changed {
+                v.text("added", plus, v.style(ui.Style { font: code, color: .Some(ink(p.ok)) }))
+                v.text("removed", minus, v.style(ui.Style { font: code, color: .Some(ink(p.bad)) }))
             }
-            v.row("line$i", ui.Box { w: .Fixed(inner), h: .Hug, gap }) { mut v =>
-                v.text_box("number", "${i + 1}", .Fixed(digits), .Hug, v.style(ui.Style { font: code, color: .Some(ink(p.quiet)) }))
-                v.decorative()
-                v.text_box("mark", sign, .Fixed(mark), .Hug, v.style(ui.Style { font: code, color: .Some(ink(colour)) }))
-                card_text(mut v, "text", block.lines[i].text, code, colour, room)
+            card_button_as(mut v, "copy", word, look, if block.copied { .Success } else { .Quiet }, .Small, true, button, move copy)
+        }
+        let rule = v.style(ui.Style { bg: .Some(ink(p.line)) })
+        v.col("rule", ui.Box { w: .Fixed(inner), h: .Fixed(1.0), style: rule }) { mut _v => }
+        v.col("lines", ui.Box { w: .Fixed(inner), h: .Hug }) { mut v =>
+            for i in 0..block.lines.len() {
+                // The sign in front says it too, not only the colour.
+                let (sign, colour, tone): (str, u32, Option<u32>) = match block.lines[i].mark {
+                    .Same => (" ", p.text, .None),
+                    .Added => ("+", p.ok, .Some(p.ok)),
+                    .Removed => ("-", p.bad, .Some(p.bad)),
+                }
+                let tint = v.style(ui.Style { bg: .Some(match tone { .Some(t) => mix(p.panel, t, CODE_TINT), .None => ui.Color.clear() }) })
+                v.row("line$i", ui.Box { w: .Fixed(inner), h: .Hug, gap, style: tint }) { mut v =>
+                    let bar = v.style(ui.Style { bg: .Some(match tone { .Some(t) => ink(t), .None => ui.Color.clear() }) })
+                    v.col("bar", ui.Box { w: .Fixed(CODE_BAR), h: .Fill, style: bar }) { mut _v => }
+                    v.text_box("number", "${i + 1}", .Fixed(digits), .Hug, v.style(ui.Style { font: code, color: .Some(ink(p.quiet)) }))
+                    v.decorative()
+                    let edge = v.style(ui.Style { bg: .Some(ink(p.line)) })
+                    v.col("edge", ui.Box { w: .Fixed(1.0), h: .Fill, style: edge }) { mut _v => }
+                    v.text_box("mark", sign, .Fixed(mark), .Hug, v.style(ui.Style { font: code, color: .Some(ink(colour)) }))
+                    card_text(mut v, "text", block.lines[i].text, code, p.text, room)
+                }
             }
         }
     }
