@@ -4,6 +4,8 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [0.4.0] - 2027-01-01
+
 ### Added
 
 - `controls.player_island`: the music player as an island floating above the bottom edge, which is not drawn while
@@ -169,7 +171,8 @@ The first release.
 - The fonts of every theme with their licences in `theme/fonts/`, `theme.heading_font` for headings with letters that a font lacks, and an example that loads the fonts into a window.
 - `ui.sh`, which puts Blood's window library `ui`, with a patch for text and input methods on Linux, and `theme` into the build folder of an app. [The guide](docs/window.md) says what an app has to do.
 
-[Unreleased]: https://github.com/BloodApps/BloodTheme/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/BloodApps/BloodTheme/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/BloodApps/BloodTheme/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/BloodApps/BloodTheme/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/BloodApps/BloodTheme/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/BloodApps/BloodTheme/compare/v0.1.0...v0.2.0
