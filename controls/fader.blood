@@ -1,0 +1,148 @@
+/// A fader: a handle on a line that sets one value, upright or lying.
+///
+/// It only draws and says which value the user wants. The app keeps the value and turns it into what it
+/// means, such as decibels, and passes that back as text:
+///
+/// ```blood
+/// let gain = controls.Fader { value: s.gain, reset_to: 0.8, shown: "-3.2 dB" }
+/// controls.fader(mut v, "gain", "Volume", gain, look, 160.0) { value => .Gain { value } }
+/// ```
+namespace controls
+
+/// What a fader shows.
+pub struct Fader {
+    /// Where the handle is, from 0 (bottom or left) to 1 (top or right).
+    pub value: f32 = 0.0
+    /// Where a double click, Delete or Backspace puts the handle.
+    pub reset_to: f32 = 0.0
+    /// How far one arrow key goes. PageUp and PageDown go 10 times as far, a notch of the wheel twice
+    /// as far. 0 or less counts as 0.01.
+    pub step: f32 = 0.01
+    /// The value in words, such as "-3.2 dB". A screen reader says it. It is not drawn.
+    pub shown: str = ""
+    /// `false`: the handle stands upright on a line from left to right.
+    pub vertical: bool = true
+}
+
+/// The short side of a fader in points, unless the controls of the theme are higher.
+pub const FADER_WIDTH: f32 = 28.0
+
+// The handle, as long as it is along the line and across it, and the line.
+priv const HANDLE_LONG: f32 = 10.0
+priv const HANDLE_ACROSS: f32 = 18.0
+priv const LINE_WIDE: f32 = 4.0
+
+// A value from 0 to 1. Anything that is no number counts as 0.
+priv fn fraction(x: f32) -> f32 { if x > 0.0 { std.f32.min(x, 1.0) } else { 0.0 } }
+
+// The value for the pointer at `at`, measured from the start of the fader, which is `length` long.
+priv fn value_at(at: f32, length: f32, vertical: bool) -> f32 {
+    let travel = length - HANDLE_LONG
+    if travel <= 0.0 { return 0.0 }
+    let along = fraction((at - HANDLE_LONG / 2.0) / travel)
+    if vertical { 1.0 - along } else { along }
+}
+
+/// The fader, `length` points long. `label` is its name for screen readers and is not drawn. `send`
+/// turns the wanted value, from 0 to 1, into a message of the app.
+///
+/// Pressing or dragging puts the handle under the pointer. A double click goes back to
+/// `Fader.reset_to`. The wheel moves it while the pointer is over it. With the keyboard, the arrows
+/// move by a step, PageUp and PageDown by ten, Home goes to 0, End to 1, and Delete or Backspace to
+/// `Fader.reset_to`.
+pub fn fader<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    key: str,
+    label: str,
+    f: controls.Fader,
+    look: controls.Look,
+    length: f32,
+    send: |f32| -> Msg,
+) {
+    let across = std.f32.max(look.d.control_height.to_f32(), FADER_WIDTH)
+    let long = std.f32.max(length, HANDLE_LONG * 2.0)
+    let (wide, high) = if f.vertical { (across, long) } else { (long, across) }
+    let value = fraction(f.value)
+    let rest = fraction(f.reset_to)
+    let step = if f.step > 0.0 { f.step } else { 0.01 }
+    v.stack(key, ui.Box { w: .Fixed(wide), h: .Fixed(high) }) { mut v =>
+        v.col("face", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            v.decorative()
+            draw_fader(mut v, value, f.vertical, look, wide, high)
+        }
+        let clear = ui.Color.clear()
+        let style = v.style(ui.Style {
+            bg: .Some(clear)
+            hover_bg: .Some(clear)
+            pressed_bg: .Some(clear)
+            border_w: 2.0
+            border: .Some(clear)
+            // Also the sign that it has the keyboard.
+            pressed_border: .Some(ink(look.p.text))
+            radius: std.f32.min(look.d.corners.small.to_f32(), across / 2.0)
+            pad: ui.Insets.zero()
+        })
+        // Pressing it with the keyboard or a screen reader changes nothing.
+        v.button_box("action", "", .Fill, .Fill, style, send(value))
+        v.describe_label(label)
+        v.describe(0u8, f.shown)
+        v.describe_range(value * 100.0, 0.0, 100.0, true, true)
+        let vertical = f.vertical
+        v.on_drag(|e: ui.DragEvent| -> Option<Msg> {
+            if e.kind is .Cancel { return .None }
+            let (at, size) = if vertical { (e.y - e.rect.y, e.rect.h) } else { (e.x - e.rect.x, e.rect.w) }
+            // A press on the handle itself must not move it.
+            if e.kind != .Move {
+                let travel = size - HANDLE_LONG
+                let middle = HANDLE_LONG / 2.0 + travel * (if vertical { 1.0 - value } else { value })
+                if std.f32.abs(at - middle) <= HANDLE_LONG / 2.0 { return .None }
+            }
+            let to = value_at(at, size, vertical)
+            if to == value { .None } else { .Some(send(to)) }
+        })
+        v.on_input(|move e: ui.InputEvent| -> ui.Reply<Msg> {
+            match e.kind {
+                .Down { button, clicks } => if button is .Left && clicks >= 2 { .Send(send(rest)) } else { .Pass },
+                .Wheel { dx, dy, precise } => {
+                    // Up and right raise the value.
+                    let turned = if std.f32.abs(dx) > std.f32.abs(dy) { dx } else { -dy }
+                    if turned == 0.0 { return .Pass }
+                    let travel = std.f32.max(long - HANDLE_LONG, 1.0)
+                    let by = if precise { turned / travel } else if turned > 0.0 { step * 2.0 } else { -step * 2.0 }
+                    .Send(send(fraction(value + by)))
+                },
+                _ => .Pass,
+            }
+        })
+        let (less, more) = (send(fraction(value - step)), send(fraction(value + step)))
+        v.on_key(.Left, ui.Mods {}, less.clone())
+        v.on_key(.Down, ui.Mods {}, move less)
+        v.on_key(.Right, ui.Mods {}, more.clone())
+        v.on_key(.Up, ui.Mods {}, move more)
+        v.on_key(.PageDown, ui.Mods {}, send(fraction(value - step * 10.0)))
+        v.on_key(.PageUp, ui.Mods {}, send(fraction(value + step * 10.0)))
+        v.on_key(.Home, ui.Mods {}, send(0.0))
+        v.on_key(.End, ui.Mods {}, send(1.0))
+        v.on_key(.Delete, ui.Mods {}, send(rest))
+        v.on_key(.Backspace, ui.Mods {}, send(rest))
+    }
+}
+
+// The line and the handle on it.
+priv fn draw_fader<Msg>(mut v: ui.View<Msg>, value: f32, vertical: bool, look: controls.Look, wide: f32, high: f32) {
+    let p = look.p
+    v.canvas("line", ui.Size { w: wide, h: high }) { mut c, _t =>
+        let long = if vertical { high } else { wide }
+        let across = if vertical { wide } else { high }
+        let travel = long - HANDLE_LONG
+        let start = HANDLE_LONG / 2.0 + travel * (if vertical { 1.0 - value } else { value })
+        let middle = across / 2.0
+        if vertical {
+            fill(mut c, middle - LINE_WIDE / 2.0, HANDLE_LONG / 2.0, LINE_WIDE, travel, ink(p.line))
+            fill(mut c, middle - HANDLE_ACROSS / 2.0, start - HANDLE_LONG / 2.0, HANDLE_ACROSS, HANDLE_LONG, ink(p.text))
+        } else {
+            fill(mut c, HANDLE_LONG / 2.0, middle - LINE_WIDE / 2.0, travel, LINE_WIDE, ink(p.line))
+            fill(mut c, start - HANDLE_LONG / 2.0, middle - HANDLE_ACROSS / 2.0, HANDLE_LONG, HANDLE_ACROSS, ink(p.text))
+        }
+    }
+}
