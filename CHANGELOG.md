@@ -12,6 +12,10 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
   line, the progress of a start and a button to stop or start it.
 - A double click on the empty part of the window bar maximizes or restores the window.
 
+### Changed
+
+- Showcase: links to the other pages of BloodApps, with the same blood between the pages, and Bloody.
+
 ## [0.2.1] - 2027-01-01
 
 ### Fixed

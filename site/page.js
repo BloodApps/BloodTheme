@@ -41,13 +41,13 @@ function press(buttons, chosen) {
   for (const button of buttons) button.setAttribute("aria-pressed", String(button === chosen));
 }
 
-// The address keeps the choice (#theme-mode), so that a look can be shared.
+// The address keeps the choice (#theme-mode), so that a look can be shared. The state belongs to blood.js.
 function show(theme, mode) {
   root.dataset.theme = theme;
   root.dataset.mode = mode;
   press(document.querySelectorAll("[data-theme-set]"), document.querySelector(`[data-theme-set="${theme}"]`));
   press(document.querySelectorAll("[data-mode-set]"), document.querySelector(`[data-mode-set="${mode}"]`));
-  history.replaceState(null, "", `#${theme}-${mode}`);
+  history.replaceState(history.state, "", `#${theme}-${mode}`);
   swatches();
   document.getElementById("code").textContent = `theme.find("${theme}").${mode}.accent`;
 }
@@ -413,6 +413,11 @@ for (const button of document.querySelectorAll(".wintoggle")) {
     button.closest(".app").classList.toggle(`no${button.dataset.side}`, !open);
   });
 }
+
+// Who stops Bloody also stops the blood between the pages (blood.js reads data-calm).
+const pause = document.querySelector("[data-bloody-pause]");
+new MutationObserver(() => root.toggleAttribute("data-calm", pause.getAttribute("aria-pressed") === "true"))
+  .observe(pause, { attributeFilter: ["aria-pressed"] });
 
 controls();
 const [wanted, mode] = location.hash.slice(1).split("-");
