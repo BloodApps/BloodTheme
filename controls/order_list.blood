@@ -236,7 +236,7 @@ priv fn order_handle<Msg>(
             border_w: look.d.line_width.to_f32()
             radius: std.f32.min(look.d.corners.small.to_f32(), side / 2.0)
             pad: ui.Insets.zero()
-            animate: !look.less_motion
+            transition: movement_fade(.Switch, look)
             focus_for: v.scope_id().child("action")
         })
         // A press alone moves the row to where it is.

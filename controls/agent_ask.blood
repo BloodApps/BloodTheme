@@ -183,7 +183,7 @@ priv fn ask_fold<Msg>(mut v: ui.View<Msg>, name: str, look: controls.Look, side:
             pressed_border: .Some(ink(p.text))
             corners: .Capsule
             pad: ui.Insets.zero()
-            animate: !look.less_motion
+            transition: movement_fade(.Switch, look)
             focus_for: v.scope_id().child("action")
         })
         v.button_box("action", "", .Fill, .Fill, style, move msg)

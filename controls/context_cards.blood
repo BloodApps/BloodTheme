@@ -55,7 +55,7 @@ pub fn context_cards<Msg>(
         card_text(mut v, "all", "${words.all}  ${chunks.len()}", head, p.text, width)
         v.describe_heading()
         for i in 0..chunks.len() {
-            let enter = v.style(ui.Style { fade_enter: !look.less_motion, enter_dy: if look.less_motion { 0.0 } else { gap } })
+            let enter = v.style(ui.Style { fade_enter: !look.less_motion, enter_dy: if look.less_motion { 0.0 } else { gap }, transition: movement_fade(.Open, look) })
             v.col("chunk$i", ui.Box { w: .Fixed(width), h: .Hug, style: enter }) { mut v =>
                 let style = card_style(mut v, look)
                 v.col("card", ui.Box { w: .Fixed(width), h: .Hug, gap, pad: ui.Insets.all(side + line), style }) { mut v =>

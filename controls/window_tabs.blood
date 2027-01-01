@@ -269,7 +269,7 @@ pub fn window_tab<Msg>(
             border_w: look.d.line_width.to_f32()
             radius: std.f32.min(look.d.corners.medium.to_f32(), TAB_HIGH / 2.0)
             pad: ui.Insets.zero()
-            animate: !look.less_motion
+            transition: movement_fade(.Switch, look)
             focus_for: v.scope_id().child("action")
         })
         v.button_box("action", "", .Fill, .Fill, style, move msg)
@@ -340,7 +340,7 @@ priv fn window_tab_arrow<Msg>(mut v: ui.View<Msg>, key: str, name: str, sign: co
             border_w: look.d.line_width.to_f32()
             radius: std.f32.min(look.d.corners.small.to_f32(), TAB_ARROW / 2.0)
             pad: ui.Insets.zero()
-            animate: !look.less_motion
+            transition: movement_fade(.Switch, look)
             focus_for: v.scope_id().child("action")
         })
         v.button_box("action", "", .Fill, .Fill, style, move msg)
@@ -367,7 +367,7 @@ priv fn window_tab_add<Msg>(mut v: ui.View<Msg>, key: str, name: str, look: cont
             border_w: look.d.line_width.to_f32()
             radius: std.f32.min(look.d.corners.round.to_f32(), TAB_HIGH / 2.0)
             pad: ui.Insets.zero()
-            animate: !look.less_motion
+            transition: movement_fade(.Switch, look)
             focus_for: v.scope_id().child("action")
         })
         v.button_box("action", "", .Fill, .Fill, style, move msg)

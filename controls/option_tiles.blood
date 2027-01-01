@@ -82,7 +82,7 @@ priv fn tile<Msg>(mut v: ui.View<Msg>, key: str, t: controls.Tile, chosen: bool,
             border_w: if marked { TILE_CHOSEN_EDGE } else { look.d.line_width.to_f32() }
             radius
             pad: ui.Insets.zero()
-            animate: !look.less_motion
+            transition: movement_fade(.Switch, look)
             focus_for: v.scope_id().child("action")
         })
         if off {

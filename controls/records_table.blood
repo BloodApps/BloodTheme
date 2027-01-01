@@ -113,7 +113,7 @@ priv fn record_box<Msg>(mut v: ui.View<Msg>, key: str, name: str, state: control
             pressed_border: .Some(ink(p.text))
             radius: std.f32.min(look.d.corners.small.to_f32(), width / 2.0)
             pad: ui.Insets.zero()
-            animate: !look.less_motion
+            transition: movement_fade(.Switch, look)
             focus_for: v.scope_id().child("action")
         })
         v.button_box("action", "", .Fill, .Fill, style, move msg)
@@ -143,7 +143,7 @@ priv fn record_head<Msg>(mut v: ui.View<Msg>, key: str, label: str, chosen: bool
             pressed_border: .Some(ink(p.text))
             radius: std.f32.min(look.d.corners.small.to_f32(), high / 2.0)
             pad: ui.Insets.zero()
-            animate: !look.less_motion
+            transition: movement_fade(.Switch, look)
             focus_for: v.scope_id().child("action")
         })
         v.button_box("action", "", .Fill, .Fill, style, move msg)
@@ -279,7 +279,7 @@ pub fn records_table<Msg>(
                         pressed_border: .Some(ink(p.text))
                         radius: std.f32.min(look.d.corners.small.to_f32(), tall / 2.0)
                         pad: ui.Insets.zero()
-                        animate: !look.less_motion
+                        transition: movement_fade(.Switch, look)
                         focus_for: v.scope_id().child("action")
                     })
                     v.button_box("action", "", .Fill, .Fill, style, send(.Open { record: i }))

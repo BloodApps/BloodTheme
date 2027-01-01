@@ -17,8 +17,7 @@ namespace controls
 }
 
 /// The springs of `kind` in the theme of `look`: `enter` on the way in, `exit` on the way out.
-/// `.None` means at once, for a theme that does not move here or with `less_motion`. For fading
-/// colours and opacity take out the swing with `motion.flat`.
+/// `.None` means at once, for a theme that does not move here or with `less_motion`.
 pub fn movement_token(kind: controls.Movement, look: controls.Look) -> Option<motion.Token> {
     let m = look.d.motion
     let ms: u32 = match kind { .Press => m.press_ms, .Switch => m.switch_ms, .Open => m.open_ms, .Edge | .Room => m.move_ms }
@@ -32,6 +31,17 @@ pub fn movement_token(kind: controls.Movement, look: controls.Look) -> Option<mo
         enter: motion.Spring { duration: long, bounce }
         exit: motion.Spring { duration: if leaves { long * 2.0 / 3.0 } else { long }, bounce: if leaves { 0.0 } else { bounce } }
     })
+}
+
+/// `movement_token` for `ui.Style.transition`: places, sizes and turns. It may swing where the theme does.
+/// `ui.Style` has one spring for both ways, so it is the one of the way in.
+pub fn movement_curve(kind: controls.Movement, look: controls.Look) -> ui.Transition {
+    match movement_token(kind, look) { .Some(token) => .Curve(token.enter), .None => .Snap }
+}
+
+/// `movement_curve` without a swing, for what fades: a colour that overshoots is a wrong colour.
+pub fn movement_fade(kind: controls.Movement, look: controls.Look) -> ui.Transition {
+    match movement_token(kind, look) { .Some(token) => .Curve(motion.Spring { bounce: 0.0, ..token.enter }), .None => .Snap }
 }
 
 /// How far something that comes and goes is at this moment.

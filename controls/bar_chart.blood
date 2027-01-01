@@ -99,7 +99,7 @@ pub fn bar_chart<Msg: std.Clone>(
                             border: .Some(if !here { ui.Color.clear() } else if marked == .Some(i) { ink(p.on_accent) } else { ink(p.text) })
                             border_w: 2.0
                             radius: std.f32.min(look.d.corners.small.to_f32(), std.f32.min(wide, high) / 2.0)
-                            animate: !look.less_motion
+                            transition: movement_fade(.Switch, look)
                         })
                         v.col("fill", ui.Box { w: .Fixed(wide), h: .Fixed(high), style }) { mut _v => }
                     }
