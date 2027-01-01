@@ -21,6 +21,8 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
   (`.Elsewhere`) and a download button in the column of the format (`fetch`).
 - `controls.media_row` can show a heart (`like`, `.Like`, `media_like_id`), with the new signs
   `controls.Icon` `.Heart` and `.HeartFull`.
+- `controls.media_row` can show a speech bubble with the number of comments (`comments`,
+  `.Comments`, `media_comments_id`), with the new sign `controls.Icon.Comment`.
 - `controls.colour_swatches`: a row of round colour samples to choose one colour from, by mouse or
   keyboard, with a name per colour for screen readers.
 - The websites share one menu (`web/menu.js`) that every page loads when it is shown, so that a change to it or a new
@@ -32,7 +34,8 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
   themes had the same 0.4 seconds before. In X-ray and with `less_motion` they change at once. An app needs no change for it.
 - **Breaking:** an app that builds a `theme.Motion` itself has to set `bounce`.
 - **Breaking:** a `match` over these needs new cases: `controls.RowSound` (`.Elsewhere`) and
-  `controls.RowAction` (`.Fold`, `.Keep` and `.Like`) and `controls.Icon` (`.Heart` and `.HeartFull`).
+  `controls.RowAction` (`.Fold`, `.Keep`, `.Like` and `.Comments`) and `controls.Icon` (`.Heart`,
+  `.HeartFull` and `.Comment`).
 - BloodTheme now needs Blood 0.0.30, and its `ui` is the one of that release. An app sets `toolchain`
   to 0.0.30 when it takes this commit, and follows the `UPGRADE.md` of the releases from 0.0.27 on.
 - Linux: windows follow fractional scaling on Wayland.

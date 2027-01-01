@@ -56,6 +56,8 @@ pub enum Icon {
     Heart,
     /// Liked: a full heart.
     HeartFull,
+    /// A speech bubble, for comments.
+    Comment,
 }
 
 /// Draws `which` into a square of `size` points. It is only a picture: give the part around it a name.
@@ -117,6 +119,7 @@ pub fn icon<Msg>(mut v: ui.View<Msg>, key: str, which: controls.Icon, size: f32,
             }
             .Heart => heart(mut c, z, false, colour, pen),
             .HeartFull => heart(mut c, z, true, colour, pen),
+            .Comment => path(mut c, z, [(2.0, 3.5), (3.5, 2.0), (12.5, 2.0), (14.0, 3.5), (14.0, 9.5), (12.5, 11.0), (7.5, 11.0), (4.5, 14.0), (4.5, 11.0), (3.5, 11.0), (2.0, 9.5), (2.0, 3.5)], pen),
             .Drop => {
                 path(mut c, z, [(4.2, 7.6), (8.0, 1.5), (11.8, 7.6)], pen)
                 // The round lower part, from one side over the bottom to the other.
