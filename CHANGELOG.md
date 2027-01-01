@@ -11,9 +11,18 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
   is dragged shut. `controls.sidebar_nav_sized` is `sidebar_nav` with a width of your own.
 - `controls.faded_text`: one line that fades out where it is too long, instead of being cut with "…". The places
   of `sidebar_nav` use it.
+- `Choice.options`: a line of `controls.choice_menu` with a few names side by side, of which one is in use. A press
+  on one arrives as `ChoiceAction.Set`, so a `match` over `ChoiceAction` needs that case.
 
 ### Changed
 
+- `controls.player_island` has its progress in the middle, to the sides and in height, with more room to the two
+  times. A long name gives way to the progress. An island with marks is 4 points higher for that. A small island has
+  the same room on all sides of its names.
+- `controls.choice_menu`, `controls.comment_card` and the signs and buttons of `controls.player_island` have no
+  bright frame any more. A lighter ground shows what has the keyboard.
+- An open `controls.comment_card` has the bin beside the pen, and Delete on a sign of `controls.player_island` sends
+  the new `MarkAction.Remove`, so a `match` over `MarkAction` needs that case.
 - `controls.sidebar_nav`: the chosen place is filled, a step lighter than the light under the mouse, and has
   no frame around it.
 - `controls.window_bar` sets the app name (`WindowBar.title`) in the middle of the bar, not at its start.

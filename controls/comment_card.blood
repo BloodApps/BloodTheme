@@ -105,7 +105,7 @@ priv const INTO: (f32, f32) = (8.0, 6.0)
 priv const LOVED: (f32, f32) = (14.0, 6.0)
 
 /// The `ui` id of a part of the card `key` while it is in `mode`, drawn in `scope` (`v.scope_id()` there):
-/// "play" and "edit" of `.Open`, or "words" (the text field), "play", "love", "save", "remove" and "close"
+/// "play", "edit" and "remove" of `.Open`, or "words" (the text field), "play", "love", "save", "remove" and "close"
 /// of `.Edit`.
 pub fn comment_part_id(scope: ui.Id, key: str, mode: controls.CommentMode, part: str) -> ui.Id {
     let face = scope.child(key).child("place").child("card").child("face")
@@ -168,7 +168,7 @@ pub fn comment_card<Msg: std.Clone>(
                     overlay: true
                     blocks_input: !(card.mode is .Seen)
                     bg: .Some(ink(p.panel))
-                    border: .Some(ink(p.quiet))
+                    border: .Some(ink(p.line))
                     border_w: rule
                     radius: std.f32.min(look.d.corners.large.to_f32(), 14.0)
                     clip_children: true
@@ -185,7 +185,7 @@ pub fn comment_card<Msg: std.Clone>(
                     v.canvas("arrow", ui.Size { w: TIP * 2.0, h: TIP + 1.0 }) { mut c, _t =>
                         let (a, b, d) = (ui.canvas.Pt.new(0.0, 0.0), ui.canvas.Pt.new(TIP * 2.0, 0.0), ui.canvas.Pt.new(TIP, TIP))
                         c.tri_solid(a, b, d, ink(p.panel), 0u32)
-                        let pen = ui.canvas.StrokeStyle { width: std.f32.max(rule, 0.5), ink: ink(p.quiet) }
+                        let pen = ui.canvas.StrokeStyle { width: std.f32.max(rule, 0.5), ink: ink(p.line) }
                         c.line(a, d, pen)
                         c.line(d, b, pen)
                     }
@@ -287,6 +287,7 @@ priv fn read_face<Msg: std.Clone>(mut v: ui.View<Msg>, card: controls.CommentCar
                 play_from(mut v, words, look, send(.Play))
                 v.spacer("room", .Fill, .Hug)
                 card_tool(mut v, "edit", .Edit, p.text, words.edit, look, 1.0, send(.Edit))
+                card_tool(mut v, "remove", .Bin, p.text, words.remove, look, 1.0, send(.Remove))
             }
         }
     }
@@ -311,7 +312,7 @@ priv fn write_face<Msg: std.Clone>(mut v: ui.View<Msg>, card: controls.CommentCa
             color: .Some(ink(if typed.value.is_empty() { p.quiet } else { p.text }))
             caret_ink: .Some(ink(p.text))
             bg: .Some(ink(p.bg)), hover_bg: .Some(ink(p.bg)), pressed_bg: .Some(ink(p.bg))
-            border: .Some(ink(p.quiet)), pressed_border: .Some(ink(p.text))
+            border: .Some(ink(p.line)), pressed_border: .Some(ink(p.quiet))
             border_w: std.f32.max(look.d.line_width.to_f32(), 1.0)
             radius: std.f32.min(look.d.corners.medium.to_f32(), button / 2.0)
             pad: ui.Insets.xy(12.0, 8.0)

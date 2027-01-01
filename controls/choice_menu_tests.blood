@@ -11,6 +11,8 @@ priv struct Picker {
     open: bool = true
     at: ui.Rect = ui.Rect { x: 40.0, y: 40.0, w: 60.0, h: 36.0 }
     got: Vec<controls.ChoiceAction> = []
+    /// The line that gets the keyboard with the next step.
+    next: Option<u64> = .None
 }
 
 priv fn draw_picker(s: Picker, mut v: ui.View<PickMsg>) {
@@ -25,6 +27,7 @@ priv fn on_picker(mut s: Picker, move msg: PickMsg, move cmds: ui.Cmds<PickMsg>)
     match move msg {
         .Choose { action } => {
             if action is .Close || action is .Pick { .. } { s.open = false }
+            if action is .Step { .. } && s.next is .Some(ix) { cmds.focus(choice(ix)) }
             s.got.push(action)
         }
     }
@@ -170,5 +173,27 @@ test "the menu comes out of its button, from above or from below" {
         let first = c.rect(panel).y
         c.turn(mut s)
         assert (first - c.rect(panel).y - sign * 8.0).abs() < 0.5
+    }
+}
+
+test "a line with options sets the one that is pressed, and the arrow keys go from one to the next" {
+    for chosen in 0..3u64 {
+        let s = picker()
+        s.choices.push(controls.Choice { label: "Pop up", options: ["Lively", "Quiet", "Off"], chosen })
+        s.choices.push(controls.Choice { label: "Last" })
+        let c = open_picker(mut s)
+        assert c.w.a11y.speak(choice(3)).contains(["Pop up: Lively", "Pop up: Quiet", "Pop up: Off"][chosen])
+        let line = c.rect(choice(3))
+        assert c.rect(choice(4)).y >= line.y + line.h
+        let part = (line.w - 16.0) / 3.0
+        c.press(mut s, line.x + 8.0 + part * 2.5, line.y + line.h - 15.0)
+        c.press(mut s, line.x + 8.0 + part * 0.5, line.y + line.h - 15.0)
+        assert s.got == [controls.ChoiceAction.Set { choice: 3, option: 2 }, controls.ChoiceAction.Set { choice: 3, option: 0 }] && s.open
+        s.next = .Some(3)
+        c.send(mut s, .Key { key: .Down })
+        s.got = []
+        c.send(mut s, .Key { key: .Right })
+        c.send(mut s, .Key { key: .Left })
+        assert s.got == [controls.ChoiceAction.Set { choice: 3, option: std.num.min(chosen + 1, 2) }, controls.ChoiceAction.Set { choice: 3, option: if chosen > 0 { chosen - 1 } else { 0 } }]
     }
 }

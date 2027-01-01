@@ -52,6 +52,9 @@ fn contrast(a: u32, b: u32) -> f32 {
 /// `a` moved `part` of the way to `b`.
 fn mix(a: u32, b: u32, part: f32) -> ui.Color { ink(a).mix_srgb(ink(b), part) }
 
+/// The ground of what has the keyboard or is pressed, where that is shown without a frame.
+fn chosen_fill(p: theme.Palette) -> ui.Color { mix(p.panel, p.text, 0.2) }
+
 /// The colour of the accent while the mouse is on it or presses it: moved away from the text on it, or
 /// towards that text where the accent already is at the end.
 fn accent_moved(p: theme.Palette, part: f32) -> ui.Color {

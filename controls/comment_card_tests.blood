@@ -80,9 +80,10 @@ test "an open card plays, edits and closes, and a press beside it does not reach
     let w = note_scene(s)
     note_press_part(mut w, mut s, "play")
     note_press_part(mut w, mut s, "edit")
+    note_press_part(mut w, mut s, "remove")
     w.input_with(mut s, .Key { key: .Escape }, note_draw, note_on)
     note_press(mut w, mut s, 20.0, 20.0)
-    assert s.got == ["play", "edit", "close", "beside"]
+    assert s.got == ["play", "edit", "remove", "close", "beside"]
 }
 
 test "a card that is written saves only what can be saved, and a new one has nothing to remove" {
