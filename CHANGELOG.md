@@ -56,6 +56,10 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
   to 0.0.30 when it takes this commit, and follows the `UPGRADE.md` of the releases from 0.0.27 on.
 - Linux: windows follow fractional scaling on Wayland.
 
+### Fixed
+
+- The ground of `controls.sidebar_nav` follows the edge of the window at once while the user changes its size.
+
 ## [0.3.0] - 2027-01-01
 
 ### Added

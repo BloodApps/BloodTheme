@@ -83,6 +83,8 @@ priv fn way_of(kind: controls.Movement, look: controls.Look) -> f32 {
 @derive(Copy, Eq, Show) pub struct Presence {
     /// Whether to draw it at all. It stays true until it has left.
     pub shown: bool,
+    /// False while it leaves. Its buttons can still be pressed then, so leave out what must not happen twice.
+    pub open: bool,
     /// Its opacity, from 0 to 1.
     pub opacity: f32,
     /// How many points it still is from its place, towards where it comes from. A little below 0
@@ -110,7 +112,7 @@ pub fn presence<Msg>(mut v: ui.View<Msg>, key: str, open: bool, kind: controls.M
         .Some(token) => in_steps(v.spring(key, target, token), look)
         .None => target
     }
-    controls.Presence { shown: open || part > 0.0, opacity: std.f32.min(std.f32.max(part, 0.0), 1.0), away: (1.0 - part) * way_of(kind, look) }
+    controls.Presence { shown: open || part > 0.0, open, opacity: std.f32.min(std.f32.max(part, 0.0), 1.0), away: (1.0 - part) * way_of(kind, look) }
 }
 
 /// The number called `name` on its way to `target`, with the speed of `kind`: how far a bar is filled, how
@@ -160,6 +162,19 @@ priv fn fading<Msg>(mut v: ui.View<Msg>, name: str, rgb: u32, token: motion.Toke
     }
     out
 }
+
+// `way` for a surface with the colour `ground`, and at once while the window changes its size or its
+// theme. A surface with its own way would run after the edge of the window, and after a `fading_look`.
+// `ui` holds still by itself only for an app that never asks for a new picture while the size changes.
+fn while_still<Msg>(mut v: ui.View<Msg>, way: ui.Transition, ground: u32) -> ui.Transition {
+    // Numbers that run after the size and the colour, so they differ until both rest.
+    let rest = motion.Token { enter: RESTING, exit: RESTING }
+    let (wide, high, colour) = (v.width(), v.height(), ground.to_f32() / 65536.0)
+    let (w, h, c) = (v.spring("window wide", wide, rest), v.spring("window high", high, rest), v.spring("ground", colour, rest))
+    if w == wide && h == high && c == colour { way } else { .Snap }
+}
+
+priv const RESTING: motion.Spring = motion.Spring { duration: 0.1, bounce: 0.0 }
 
 // Monitor moves in jumps. A spring cannot, so its way is rounded to the nearest step.
 priv fn in_steps(part: f32, look: controls.Look) -> f32 {

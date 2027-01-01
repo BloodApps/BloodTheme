@@ -374,3 +374,75 @@ test "while the side bar folds and opens, its edge slides and no sign moves" {
         assert (between > 4) == (t.design.motion.move_ms > 0)
     }
 }
+
+priv struct Resizing {
+    look: controls.Look
+    size: ui.Size
+    first: bool = false
+}
+
+// An app that remembers the size of its window and centres its card by that.
+priv fn draw_resizing(s: Resizing, mut v: ui.View<bool>) {
+    let look = controls.fading_look(mut v, s.look.clone())
+    v.col("root", ui.Box { w: .Fill, h: .Fill, align: .Center }) { mut v =>
+        if s.first { v.spacer("first", .Fixed(1.0), .Fixed(50.0)) }
+        controls.card(mut v, "card", look, std.f32.min(s.size.w - 100.0, 560.0)) { mut v => v.spacer("room", .Fixed(1.0), .Fixed(40.0)) }
+    }
+}
+
+priv fn on_resizing(mut s: Resizing, move msg: bool, move cmds: ui.Cmds<bool>) -> ui.Cmds<bool> {
+    s.first = msg
+    move cmds
+}
+
+test "a card glides when something opens above it, and follows the edge of the window at once" {
+    for t in theme.all() {
+        let w = ui.Scene.open<bool>(256, 600.0, 400.0)
+        let s = Resizing { look: controls.Look.of(t, false), size: ui.Size { w: 600.0, h: 400.0 } }
+        let card = ui.Id.root().child("root").child("card")
+        let now: u64 = 0
+        let seen: Vec<ui.Rect> = []
+        for i in 0..240u64 {
+            now += 1
+            if i == 60 { ui.dispatch_with(mut w, mut s, true, draw_resizing, on_resizing) }
+            if i >= 150 && i < 160 {
+                let wide = 600.0 + (i - 149).to_f32() * 20.0
+                w.input_with(mut s, .Resize { width: wide, height: 400.0 }, draw_resizing, on_resizing)
+                s.size = ui.Size { w: wide, h: 400.0 }
+                w.invalidate()
+            }
+            w.input_with(mut s, .Tick { now_ns: now * TICK }, draw_resizing, on_resizing)
+            let sh = ui.FakeShell {}
+            let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_resizing)
+            let .Some(r) = w.rect_of(card) else { assert false; return }
+            seen.push(r)
+            if i >= 150 { assert (r.x + r.w / 2.0 - s.size.w / 2.0).abs() < 0.01 }
+        }
+        assert (seen[61].y < 49.0) == (t.design.motion.open_ms > 10)
+        assert seen[149].y == 50.0 && !w.wants_frame_now()
+    }
+}
+
+test "a card takes the colour of the fading theme without running after it" {
+    let w = ui.Scene.open<bool>(256, 600.0, 400.0)
+    let s = Resizing { look: look_of("vein"), size: ui.Size { w: 600.0, h: 400.0 } }
+    let card = ui.Id.root().child("root").child("card")
+    let (dark, light) = (ink(theme.find("vein").dark.panel), ink(theme.find("vein").light.panel))
+    let between: u64 = 0
+    for i in 1..90u64 {
+        if i == 10 { s.look = controls.Look.of(theme.find("vein"), true) }
+        // An app that moves something itself asks for every picture.
+        if i >= 10 && i < 60 { w.invalidate() }
+        w.input_with(mut s, .Tick { now_ns: i * TICK }, draw_resizing, on_resizing)
+        let sh = ui.FakeShell {}
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_resizing)
+        let .Some(at) = w.slab.shown.find(card) else { assert false; return }
+        // What is seen is what this draw asked for.
+        let (seen, asked) = (w.slab.shown.style[at].bg, w.slab.v.decl.styles[w.slab.v.decl.style[at].to_u64()].bg)
+        assert seen == asked
+        if seen != .Some(dark) && seen != .Some(light) { between += 1 }
+        if i == 9 { assert seen == .Some(dark) }
+        if i == 89 { assert seen == .Some(light) && !w.wants_frame_now() }
+    }
+    assert between > 5
+}
