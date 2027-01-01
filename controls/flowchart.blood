@@ -78,13 +78,11 @@ pub fn flowchart<Msg>(
                     let style = v.style(ui.Style {
                         bg: .Some(ink(p.panel))
                         hover_bg: .Some(ink(p.raised))
-                        pressed_bg: .Some(ink(p.raised))
+                        pressed_bg: .Some(chosen_fill(p))
                         border_w: if selected { line_w * 1.5 } else { line_w }
                         border: .Some(ink(if selected { p.accent_text } else { p.line }))
-                        pressed_border: .Some(ink(p.text))
                         radius: std.f32.min(look.d.corners.large.to_f32(), tall / 2.0)
                         pad: ui.Insets.zero()
-                        focus_for: v.scope_id().child("action")
                     })
                     v.button_box("action", "", .Fill, .Fill, style, send(i))
                     let spoken = "${i + 1}. "

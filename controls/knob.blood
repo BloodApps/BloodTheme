@@ -95,8 +95,27 @@ pub fn knob<Msg>(mut v: ui.View<Msg>, key: str, k: controls.Knob, label: str, te
     let hit = std.f32.max(size, look.d.control_height.to_f32())
     v.col(key, ui.Box { align: .Center, gap: look.d.space.xs.to_f32() }) { mut v =>
         v.stack("dial", ui.Box { w: .Fixed(hit), h: .Fixed(hit) }) { mut v =>
-            let owner = v.scope_id().child("action")
-            let clear = v.style(ui.Style { bg: .Some(ui.Color.clear()), pad: ui.Insets.zero() })
+            v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                v.decorative()
+                let disc = v.style(ui.Style {
+                    bg: .Some(ink(p.raised))
+                    border: .Some(ink(k.color.unwrap_or(p.accent_text)))
+                    border_w: KNOB_EDGE
+                    radius: size / 2.0
+                })
+                v.stack("disc", ui.Box { w: .Fixed(size), h: .Fixed(size), style: disc }) { mut v =>
+                    v.canvas("pointer", ui.Size { w: size, h: size }) { mut c, _t =>
+                        let angle = (part * 2.0 - 1.0) * KNOB_SWEEP * std.f32.PI
+                        let (side, up) = (std.f32.sin(angle), std.f32.cos(angle))
+                        let middle = size / 2.0
+                        let (near, far) = (size * 0.1, size / 2.0 - KNOB_EDGE - 2.0)
+                        c.line(pt(middle + near * side, middle - near * up), pt(middle + far * side, middle - far * up),
+                            ui.canvas.StrokeStyle { width: 2.0, ink: ink(p.text) })
+                    }
+                }
+            }
+            // Over the disc. Its wash is the sign that it has the keyboard.
+            let clear = v.style(ui.Style { bg: .Some(ui.Color.clear()), pressed_bg: .Some(focus_wash(p)), radius: hit / 2.0, pad: ui.Insets.zero() })
             v.button_box("action", "", .Fill, .Fill, clear, send(.Set { value: k.held(value + k.by(false)) }))
             v.describe_label(label)
             v.describe_range(value, k.min, k.max, true)
@@ -143,26 +162,6 @@ pub fn knob<Msg>(mut v: ui.View<Msg>, key: str, k: controls.Knob, label: str, te
                     _ => .Pass,
                 }
             })
-            v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
-                v.decorative()
-                let disc = v.style(ui.Style {
-                    bg: .Some(ink(p.raised))
-                    border: .Some(ink(k.color.unwrap_or(p.accent_text)))
-                    border_w: KNOB_EDGE
-                    radius: size / 2.0
-                    focus_for: owner
-                })
-                v.stack("disc", ui.Box { w: .Fixed(size), h: .Fixed(size), style: disc }) { mut v =>
-                    v.canvas("pointer", ui.Size { w: size, h: size }) { mut c, _t =>
-                        let angle = (part * 2.0 - 1.0) * KNOB_SWEEP * std.f32.PI
-                        let (side, up) = (std.f32.sin(angle), std.f32.cos(angle))
-                        let middle = size / 2.0
-                        let (near, far) = (size * 0.1, size / 2.0 - KNOB_EDGE - 2.0)
-                        c.line(pt(middle + near * side, middle - near * up), pt(middle + far * side, middle - far * up),
-                            ui.canvas.StrokeStyle { width: 2.0, ink: ink(p.text) })
-                    }
-                }
-            }
         }
         if k.show_label && !label.is_empty() {
             v.col("label", ui.Box {}) { mut v =>

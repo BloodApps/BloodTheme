@@ -71,7 +71,6 @@ priv fn screen_picture<Msg>(mut v: ui.View<Msg>, picture: ui.ImageId, words: con
             pressed_bg: .Some(ui.Color.from_rgb(0x000000, 0.28))
             border_w: look.d.line_width.to_f32()
             border: .Some(ink(p.line))
-            pressed_border: .Some(ink(p.text))
             radius
             pad: ui.Insets.zero()
         })

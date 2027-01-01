@@ -89,10 +89,6 @@ pub fn search_palette<Msg>(
                 bg: .Some(ui.Color.clear())
                 hover_bg: .Some(ui.Color.clear())
                 pressed_bg: .Some(ui.Color.clear())
-                border: .Some(ui.Color.clear())
-                // The edge shows where the keyboard is.
-                pressed_border: .Some(ink(p.quiet))
-                border_w: rule
                 radius: look.d.corners.small.to_f32()
                 pad: ui.Insets.zero()
             })
@@ -167,17 +163,13 @@ priv fn search_line<Msg>(mut v: ui.View<Msg>, key: str, label: str, marked: bool
     v.stack(key, ui.Box { w: .Fixed(width), h: .Fixed(high) }) { mut v =>
         let clear = ui.Color.clear()
         // The marked line keeps its fill, also while the light follows the mouse elsewhere.
-        let fill = if marked { ink(p.raised) } else { clear }
+        let fill = if marked { chosen_fill(p) } else { clear }
         let style = v.style(ui.Style {
             bg: .Some(fill)
             hover_bg: .Some(fill)
-            pressed_bg: .Some(ink(p.raised))
-            border_w: look.d.line_width.to_f32()
-            border: .Some(clear)
-            pressed_border: .Some(ink(p.text))
+            pressed_bg: .Some(chosen_fill(p))
             radius: std.f32.min(look.d.corners.small.to_f32(), high / 2.0)
             pad: ui.Insets.zero()
-            focus_for: v.scope_id().child("action")
         })
         v.button_box("action", "", .Fill, .Fill, style, move msg)
         v.describe_label(label)

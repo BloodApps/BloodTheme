@@ -76,14 +76,12 @@ priv fn tile<Msg>(mut v: ui.View<Msg>, key: str, t: controls.Tile, chosen: bool,
         let style = v.style(ui.Style {
             bg: .Some(if marked { ink(p.raised) } else { clear })
             hover_bg: .Some(if off { clear } else { ink(p.raised) })
-            pressed_bg: .Some(if off { clear } else { ink(p.raised) })
+            pressed_bg: .Some(if off { clear } else { chosen_fill(p) })
             border: .Some(if marked { ink(p.accent_text) } else if off { ink(p.line).with_alpha(0.6) } else { ink(p.line) })
-            pressed_border: .Some(ink(p.text))
             border_w: if marked { TILE_CHOSEN_EDGE } else { look.d.line_width.to_f32() }
             radius
             pad: ui.Insets.zero()
             transition: movement_fade(.Switch, look)
-            focus_for: v.scope_id().child("action")
         })
         if off {
             v.col("action", ui.Box { w: .Fill, h: .Fill, style }) { mut v =>

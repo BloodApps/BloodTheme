@@ -312,7 +312,7 @@ priv fn write_face<Msg: std.Clone>(mut v: ui.View<Msg>, card: controls.CommentCa
             color: .Some(ink(if typed.value.is_empty() { p.quiet } else { p.text }))
             caret_ink: .Some(ink(p.text))
             bg: .Some(ink(p.bg)), hover_bg: .Some(ink(p.bg)), pressed_bg: .Some(ink(p.bg))
-            border: .Some(ink(p.line)), pressed_border: .Some(ink(p.quiet))
+            border: .Some(ink(p.line))
             border_w: std.f32.max(look.d.line_width.to_f32(), 1.0)
             radius: std.f32.min(look.d.corners.medium.to_f32(), button / 2.0)
             pad: ui.Insets.xy(12.0, 8.0)
@@ -366,8 +366,8 @@ priv fn save_button<Msg: std.Clone>(mut v: ui.View<Msg>, ready: bool, words: con
     v.stack("save", ui.Box { w: .Fixed(high), h: .Fixed(high), style: v.style(ui.Style { opacity: if ready { part } else { part * 0.45 } }) }) { mut v =>
         if ready {
             let style = v.style(ui.Style {
-                bg: .Some(ink(p.accent)), hover_bg: .Some(ink(p.accent)), pressed_bg: .Some(ink(p.accent))
-                border: .Some(ink(p.accent)), pressed_border: .Some(ink(p.text)), hover_border: .Some(ink(p.accent_text))
+                bg: .Some(ink(p.accent)), hover_bg: .Some(ink(p.accent)), pressed_bg: .Some(accent_moved(p, 0.24))
+                border: .Some(ink(p.accent)), hover_border: .Some(ink(p.accent_text))
                 border_w: std.f32.max(look.d.line_width.to_f32(), 1.0)
                 radius: std.f32.min(look.d.corners.round.to_f32(), high / 2.0)
                 pad: ui.Insets.zero()

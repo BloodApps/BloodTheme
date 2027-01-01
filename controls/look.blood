@@ -61,3 +61,9 @@ fn accent_moved(p: theme.Palette, part: f32) -> ui.Color {
     let far: u32 = if contrast(p.on_accent, 0xffffff) > contrast(p.on_accent, 0x000000) { 0xffffff } else { 0x000000 }
     mix(p.accent, if contrast(p.accent, far) < 1.9 { p.on_accent } else { far }, part)
 }
+
+/// The ground of what is chosen while something else has the keyboard. Lighter than `chosen_fill`.
+fn selected_fill(p: theme.Palette) -> ui.Color { mix(p.panel, p.text, 0.12) }
+
+/// `chosen_fill` as a see-through layer, over a drawing or a picture that a fill would hide.
+fn focus_wash(p: theme.Palette) -> ui.Color { ink(p.text).with_alpha(0.14) }

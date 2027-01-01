@@ -544,9 +544,9 @@ fn timeline_reach<Msg: std.Clone>(
     high: f32,
     send: |controls.TimelineAction| -> Msg,
 ) {
-    // The rows show the keyboard with a ring round the time, not with an edge of their own: see `timeline_ring`.
+    // Its wash shows that the rows have the keyboard.
     let clear = ui.Color.clear()
-    let reach = v.style(ui.Style { bg: .Some(clear), hover_bg: .Some(clear), pressed_bg: .Some(clear), pad: ui.Insets.zero() })
+    let reach = v.style(ui.Style { bg: .Some(clear), hover_bg: .Some(clear), pressed_bg: .Some(focus_wash(look.p)), pad: ui.Insets.zero() })
     // No `on_click`: it would take Space, which belongs to the app.
     v.rect("reach", ui.Box { w: .Fixed(wide), h: .Fixed(high), style: reach })
     v.describe_label(words.timeline)

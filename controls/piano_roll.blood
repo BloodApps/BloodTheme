@@ -397,10 +397,7 @@ priv fn roll_reach_style(shades: controls.RollInk) -> ui.Style {
     ui.Style {
         bg: .Some(clear)
         hover_bg: .Some(clear)
-        pressed_bg: .Some(clear)
-        border_w: 2.0
-        border: .Some(clear)
-        pressed_border: .Some(ink(shades.picked))
+        pressed_bg: .Some(ink(shades.picked).with_alpha(0.14))
         pad: ui.Insets.zero()
     }
 }

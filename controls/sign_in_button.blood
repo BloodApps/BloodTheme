@@ -114,7 +114,7 @@ pub struct SignInButton {
     /// Whether the app is light. It picks the light or the dark button.
     pub light: bool
     pub state: controls.SignInState = .Ready
-    /// Size of the words in points, at least 10. Everything but the edge and the focus ring grows with
+    /// Size of the words in points, at least 10. Everything but the edge and the room around it grows with
     /// it: at 14 the button is 40 points high.
     pub size: f32 = 14.0
     /// Width of the button in points. 0, or less than its contents need, makes it as wide as they are.
@@ -214,9 +214,8 @@ priv const BETWEEN: f32 = 10.0
 priv const ROUND: f32 = 8.0
 // Google's rectangular button has a smaller corner.
 priv const GOOGLE_ROUND: f32 = 4.0
-// The edge and the focus ring do not grow. The ring is 2 points wide and 2 points away.
+// The edge and the room around the button, which shows the keyboard, do not grow.
 priv const EDGE: f32 = 1.0
-priv const RING: f32 = 2.0
 priv const AROUND: f32 = 4.0
 
 // `a` moved `part` of the way to `b`, as `0xRRGGBB`, mixed as a browser mixes.
@@ -267,7 +266,7 @@ priv fn button_wide<Msg>(mut v: ui.View<Msg>, b: controls.SignInButton, words: c
 
 /// The button of `b.provider`. `send` turns what the user wants into a message of the app.
 ///
-/// It takes 4 points more on every side than the button that is seen, for the focus ring, and a line
+/// It takes 4 points more on every side than the button that is seen, where it shows the keyboard, and a line
 /// below a waiting button, except GitHub's. Enter, Space and a click press it. A screen reader hears
 /// the words; a logo is only a picture. It uses the system font, not the fonts of a theme, except for
 /// Google's button with `SignInButton.google_face`.
@@ -309,14 +308,11 @@ priv fn draw_button<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, b: controls.S
 
     v.col(key, ui.Box { w: .Fixed(outer), align: .Center }) { mut v =>
         let clear = ui.Color.clear()
-        // Around the button: nothing, until it has the keyboard. Then the ring, and the fill between.
+        // Around the button: nothing, until it has the keyboard. Then a wash in the colour of its words.
         let ring = v.style(ui.Style {
             bg: .Some(clear)
             hover_bg: .Some(clear)
-            pressed_bg: .Some(fill)
-            border_w: RING
-            border: .Some(clear)
-            pressed_border: .Some(text)
+            pressed_bg: .Some(ui.Color.from_rgb(paint.text, 0.24))
             radius: round + AROUND
         })
         v.col("action", ui.Box { w: .Fixed(wide + AROUND * 2.0), h: .Fixed(high + AROUND * 2.0), pad: ui.Insets.all(AROUND), style: ring }) { mut v =>

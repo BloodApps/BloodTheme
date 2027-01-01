@@ -217,7 +217,7 @@ priv fn table_chip_wide<Msg>(mut v: ui.View<Msg>, label: str, table: controls.Da
     wide + counted + if table_dot(table, filter) == .Neutral { 0.0 } else { TABLE_DOT + 6.0 }
 }
 
-// A pill with a dot, the word and how many. The chosen one is raised off the ground with an edge.
+// A pill with a dot, the word and how many. The chosen one is filled and raised off the ground.
 priv fn table_chip<Msg>(mut v: ui.View<Msg>, label: str, table: controls.DataTable, filter: u64, chosen: bool, look: controls.Look, width: f32, move msg: Msg) {
     let p = look.p
     let text = font(look.strong, look.d.text_size.small, 1.3)
@@ -228,19 +228,15 @@ priv fn table_chip<Msg>(mut v: ui.View<Msg>, label: str, table: controls.DataTab
     v.stack("chip", ui.Box { w: .Fixed(width), h: .Fixed(TABLE_CHIP) }) { mut v =>
         let clear = ui.Color.clear()
         let style = v.style(ui.Style {
-            bg: .Some(if chosen { ink(p.panel) } else { clear })
-            hover_bg: .Some(if chosen { ink(p.panel) } else { ink(p.raised) })
-            pressed_bg: .Some(ink(p.raised))
-            border_w: look.d.line_width.to_f32()
-            border: .Some(if chosen { ink(p.quiet) } else { clear })
-            pressed_border: .Some(ink(p.text))
+            bg: .Some(if chosen { selected_fill(p) } else { clear })
+            hover_bg: .Some(if chosen { selected_fill(p) } else { ink(p.raised) })
+            pressed_bg: .Some(chosen_fill(p))
             corners: .Capsule
             shadow_blur: if chosen { under.blur.to_f32() } else { 0.0 }
             shadow_dy: if chosen { under.y.to_f32() } else { 0.0 }
             shadow_alpha: if chosen { under.alpha.to_f32() / 100.0 } else { 0.0 }
             transition: movement_fade(.Switch, look)
             pad: ui.Insets.zero()
-            focus_for: v.scope_id().child("action")
         })
         v.button_box("action", "", .Fill, .Fill, style, move msg)
         v.describe_label(if count.is_empty() { label.clone() } else { "$label, $count" })
@@ -272,12 +268,8 @@ priv fn table_button_style<Msg>(mut v: ui.View<Msg>, look: controls.Look) -> ui.
     v.style(ui.Style {
         bg: .Some(ui.Color.clear())
         hover_bg: .Some(ink(look.p.raised))
-        pressed_bg: .Some(ink(look.p.raised))
-        border_w: look.d.line_width.to_f32()
-        border: .Some(ui.Color.clear())
-        pressed_border: .Some(ink(look.p.text))
+        pressed_bg: .Some(chosen_fill(look.p))
         transition: movement_fade(.Switch, look)
         pad: ui.Insets.zero()
-        focus_for: v.scope_id().child("action")
     })
 }

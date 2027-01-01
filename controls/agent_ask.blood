@@ -177,14 +177,10 @@ priv fn ask_fold<Msg>(mut v: ui.View<Msg>, name: str, look: controls.Look, side:
         let style = v.style(ui.Style {
             bg: .Some(ui.Color.clear())
             hover_bg: .Some(ink(p.raised))
-            pressed_bg: .Some(ink(p.raised))
-            border_w: look.d.line_width.to_f32()
-            border: .Some(ui.Color.clear())
-            pressed_border: .Some(ink(p.text))
+            pressed_bg: .Some(chosen_fill(p))
             corners: .Capsule
             pad: ui.Insets.zero()
             transition: movement_fade(.Switch, look)
-            focus_for: v.scope_id().child("action")
         })
         v.button_box("action", "", .Fill, .Fill, style, move msg)
         v.describe_label(name)

@@ -131,9 +131,9 @@ All buttons have the same sizes: 40 points high at 14 point words with 20 point 
 - **ChatGPT**: white or black with the logo, as OpenAI's [formats](https://developers.openai.com/siwc/website). The edge, so that a white button shows on white, and the disabled look are those of its own SDK. OpenAI's formats are 45 points high and its SDK's button at least 44. Ours is 40, like the others in a row.
 - **GitHub** publishes no button, so its greys are ours.
 
-- `size` is the size of the words in points, 14 by default and at least 10. Everything but the edge and the focus ring grows with it. At 14 the button is 40 points high.
+- `size` is the size of the words in points, 14 by default and at least 10. Everything but the edge and the room around it grows with it. At 14 the button is 40 points high.
 - `width` makes the button wider than its contents. For [several providers](#several-providers) use `sign_in_buttons`.
-- Around the visible button the control takes 4 points on every side for the focus ring.
+- Around the visible button the control takes 4 points on every side, which are filled while it has the keyboard.
 
 ## Keyboard and screen readers
 

@@ -91,7 +91,7 @@ pub fn bar_chart<Msg: std.Clone>(
                         v.describe_label(chart.bars[i].text)
                         v.spacer("room", .Fixed(wide), .Fixed(BAR_TALL - high))
                         let here = read == .Some(i)
-                        let fill = if marked == .Some(i) { ink(p.accent) } else if here { ink(p.quiet) } else { ink(p.raised) }
+                        let fill = if marked == .Some(i) { if here { accent_moved(p, 0.24) } else { ink(p.accent) } } else if here { ink(p.quiet) } else { ink(p.raised) }
                         let style = v.style(ui.Style {
                             bg: .Some(fill)
                             // The bar being read also has an edge. On the accent it is the colour of text
@@ -142,11 +142,8 @@ priv fn take_input<Msg: std.Clone>(
     let style = v.style(ui.Style {
         bg: .Some(clear)
         hover_bg: .Some(clear)
-        pressed_bg: .Some(clear)
-        border_w: 2.0
-        border: .Some(clear)
         // Also the sign that it has the keyboard.
-        pressed_border: .Some(ink(look.p.text))
+        pressed_bg: .Some(focus_wash(look.p))
         radius: look.d.corners.small.to_f32()
         pad: ui.Insets.zero()
     })

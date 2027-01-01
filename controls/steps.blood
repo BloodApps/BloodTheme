@@ -176,23 +176,14 @@ fn step_rest(p: theme.Palette, step: u64) -> ui.Color {
     if (step / 4) % 2 == 0 { ink(p.raised) } else { mix(p.panel, p.quiet, 0.12) }
 }
 
-// The ring that shows the step of the keyboard, on a ground of `under`: `text`, or `panel` where that
-// stands out more.
-fn step_ring(p: theme.Palette, under: u32) -> u32 {
-    if contrast(p.text, under) >= contrast(p.panel, under) { p.text } else { p.panel }
-}
-
-// A part without a look over the steps, which takes the mouse and the keyboard. Its ring shows that
+// A part without a look over the steps, which takes the mouse and the keyboard. Its wash shows that
 // the row has the keyboard.
 priv fn step_input_style<Msg>(mut v: ui.View<Msg>, look: controls.Look) -> ui.StyleId {
     let clear = ui.Color.clear()
     v.style(ui.Style {
         bg: .Some(clear)
         hover_bg: .Some(clear)
-        pressed_bg: .Some(clear)
-        border_w: 2.0
-        border: .Some(clear)
-        pressed_border: .Some(ink(look.p.text))
+        pressed_bg: .Some(focus_wash(look.p))
         radius: look.d.corners.small.to_f32()
         pad: ui.Insets.zero()
     })
@@ -241,9 +232,6 @@ pub fn step_row<Msg: std.Clone>(
             let clear = ui.Color.clear()
             let style = v.style(ui.Style {
                 bg: .Some(clear)
-                border_w: 2.0
-                border: .Some(clear)
-                pressed_border: .Some(ink(if steps.on[cursor] { step_ring(look.p, colour) } else { look.p.text }))
                 radius
                 focus_for: owner
             })
@@ -331,10 +319,6 @@ pub fn step_levels<Msg: std.Clone>(
             let clear = ui.Color.clear()
             let style = v.style(ui.Style {
                 bg: .Some(clear)
-                border_w: 2.0
-                border: .Some(clear)
-                // Where the steps are narrow, the bar fills the place and the ring lies on it.
-                pressed_border: .Some(ink(if steps.on[cursor] && bar >= places.wide { step_ring(look.p, colour) } else { look.p.text }))
                 radius: std.f32.min(look.d.corners.small.to_f32(), places.wide / 2.0)
                 focus_for: owner
             })

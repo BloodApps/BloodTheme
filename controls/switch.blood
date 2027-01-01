@@ -21,11 +21,6 @@ pub fn toggle_switch<Msg>(mut v: ui.View<Msg>, key: str, label: str, on: bool, l
     let high = std.f32.max(look.d.control_height.to_f32(), SWITCH_HIGH)
     let round = std.f32.min(look.d.corners.round.to_f32(), SWITCH_HIGH / 2.0)
     v.stack(key, ui.Box { w: .Fixed(SWITCH_WIDE), h: .Fixed(high) }) { mut v =>
-        let owner = v.scope_id().child("action")
-        let style = v.style(ui.Style { bg: .Some(ui.Color.clear()), pad: ui.Insets.zero() })
-        v.button_box("action", "", .Fill, .Fill, style, move msg)
-        v.describe_label(label)
-        v.describe_switch(on)
         let target: f32 = if on { SWITCH_WIDE - SWITCH_THUMB - 2.0 } else { 2.0 }
         v.col("face", ui.Box { w: .Fill, h: .Fill, justify: .Center }) { mut v =>
             v.decorative()
@@ -35,7 +30,6 @@ pub fn toggle_switch<Msg>(mut v: ui.View<Msg>, key: str, label: str, on: bool, l
                 border: .Some(if on { ink(p.accent_text) } else { ui.Color.clear() })
                 border_w: look.d.line_width.to_f32()
                 radius: round
-                focus_for: owner
                 transition: movement_fade(.Switch, look)
             })
             v.row("track", ui.Box { w: .Fixed(SWITCH_WIDE), h: .Fixed(SWITCH_HIGH), align: .Center, style: track }) { mut v =>
@@ -52,5 +46,10 @@ pub fn toggle_switch<Msg>(mut v: ui.View<Msg>, key: str, label: str, on: bool, l
                 v.col("thumb", ui.Box { w: .Fixed(SWITCH_THUMB), h: .Fixed(SWITCH_THUMB), style: thumb }) { mut _v => }
             }
         }
+        // Over the track. Its wash is the sign that it has the keyboard.
+        let style = v.style(ui.Style { bg: .Some(ui.Color.clear()), pressed_bg: .Some(focus_wash(p)), radius: round, pad: ui.Insets.zero() })
+        v.button_box("action", "", .Fill, .Fill, style, move msg)
+        v.describe_label(label)
+        v.describe_switch(on)
     }
 }

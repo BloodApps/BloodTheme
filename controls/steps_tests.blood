@@ -199,13 +199,12 @@ priv fn step_contrast(a: ui.Color, b: ui.Color) -> f32 {
     (std.f32.max(x, y) + 0.05) / (std.f32.min(x, y) + 0.05)
 }
 
-test "in every theme a step that is on, and the ring on it, stand out" {
+test "in every theme a step that is on stands out" {
     for t in theme.all() {
         for p in [t.dark, t.light] {
             for step in [0u64, 4] {
                 assert step_contrast(ink(p.accent_text), step_rest(p, step)) >= 3.0
             }
-            assert contrast(step_ring(p, p.accent_text), p.accent_text) >= 3.0
         }
     }
 }

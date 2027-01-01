@@ -324,14 +324,18 @@ test "the keyboard stays on the button while the sound downloads and after it" {
     assert s.got.len() == 2 && s.got[1] == controls.RowAction.Wait
 }
 
-test "a button with the keyboard has the focus ring of ui around it" {
+test "a button with the keyboard is filled, with no ring and no frame" {
     let s = table(.Playing)
     s.m.link = true
     let c = open_rows(s)
     for _i in 0..2u64 {
         let _ = c.tab(mut s)
         c.turn(s)
-        assert c.w.slab.shown.focus_anchor != ui.NO_NODE
+        assert c.w.slab.shown.focus_anchor == ui.NO_NODE
+        let node = c.w.slab.v.decl.find(c.w.focused()).unwrap_or(ui.NO_NODE).to_u64()
+        let style = c.w.slab.v.decl.styles[c.w.slab.v.decl.style[node].to_u64()]
+        assert style.pressed_bg.unwrap_or(ui.Color.clear()).a > 0.0
+        assert style.pressed_border is .None
     }
 }
 

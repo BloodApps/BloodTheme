@@ -74,7 +74,9 @@ let design = theme.Design { control_height: 56, ..t.design }
 
 ### Edges in `accent_text`
 
-Some accents, such as the orange of Rescue, are too pale to stand alone on a light surface. So **in every theme**, draw an edge in `accent_text` around switches that are on, progress bars, focus rings and the frame of a selected item. On the side bar, draw that edge in `side_text` instead: there `accent_text` can be invisible. The chosen place of `controls.sidebar_nav` is the exception: it is filled, a step lighter than the light under the mouse, and has no edge.
+Some accents, such as the orange of Rescue, are too pale to stand alone on a light surface. So **in every theme**, draw an edge in `accent_text` around switches that are on and progress bars. On the side bar, draw that edge in `side_text` instead: there `accent_text` can be invisible.
+
+Nothing gets a frame for being chosen or for having the keyboard: it is **filled**. The controls draw no focus ring of `ui` either, except around the cursor of `step_sequencer` and `drum_grid`, which a fill cannot show.
 
 ## Sign-in page
 
@@ -191,7 +193,7 @@ Set `RowWords.delete`, such as to `.Some("Delete")`, for a bin at the end of eve
 
 With `choose_format` the format is a button, for a song that can be had in more than one format. It sends `.Format`, and the app shows the choice with `choice_menu` below. With `warn` the second line shows a problem while the sound itself is fine, such as another format that did not arrive.
 
-The download button is there only while the sound is missing, or to try again after a download failed. A screen reader hears what each button does with the title, the name of the source also where only its sign shows, the length and size by name, and how far a download is. A button with the keyboard gets the focus ring of `ui`, so give `ui` the same mode, dark or light, as the rows. Put the rows into a list of `ui` to scroll them.
+The download button is there only while the sound is missing, or to try again after a download failed. A screen reader hears what each button does with the title, the name of the source also where only its sign shows, the length and size by name, and how far a download is. A button with the keyboard is filled. Put the rows into a list of `ui` to scroll them.
 
 #### Versions of a song
 
@@ -284,7 +286,7 @@ controls.profile_card(mut v, "person$ix", card, look, width) { button => .Person
 | `controls.profile_initials` | the letters on the badge |
 | `controls.PROFILE_CARD_MIN_WIDTH`, `controls.PROFILE_BADGE` | a card is at least 240 points wide, the badge is 44 across |
 
-The buttons send their place in `actions`. They work with the mouse and the keyboard, and a screen reader hears the name with them ("Edit: Ada Example") and gets a cut text in full. A button with the keyboard gets the focus ring of `ui`, so give `ui` the same mode, dark or light, as the cards.
+The buttons send their place in `actions`. They work with the mouse and the keyboard, and a screen reader hears the name with them ("Edit: Ada Example") and gets a cut text in full. A button with the keyboard is filled.
 
 ### Window frame
 

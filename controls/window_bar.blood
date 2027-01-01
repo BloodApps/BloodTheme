@@ -249,12 +249,8 @@ priv fn window_button<Msg>(
         let style = v.style(ui.Style {
             bg: .Some(ui.Color.clear())
             hover_bg: .Some(ink(if closes { p.accent } else { p.raised }))
-            pressed_bg: .Some(if closes { accent_moved(p, 0.24) } else { ink(p.raised) })
-            pressed_border: .Some(ink(p.text))
-            border_w: look.d.line_width.to_f32()
-            border: .Some(ui.Color.clear())
+            pressed_bg: .Some(if closes { accent_moved(p, 0.24) } else { chosen_fill(p) })
             pad: ui.Insets.zero()
-            focus_for: v.scope_id().child("action")
         })
         v.button_box("action", "", .Fill, .Fill, style, move msg)
         v.describe_label(name)

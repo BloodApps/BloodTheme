@@ -338,8 +338,8 @@ priv fn chosen_part<Msg: std.Clone>(mut v: ui.View<Msg>, part: (u64, u64), words
             v.stack("grip", ui.Box { w: .Fixed(GRIP), h: .Fixed(high) }) { mut v =>
                 let clear = ui.Color.clear()
                 v.button_box("action", "", .Fill, .Fill, v.style(ui.Style {
-                    bg: .Some(clear), hover_bg: .Some(clear), pressed_bg: .Some(clear), border: .Some(clear)
-                    border_w: 2.0, pressed_border: .Some(ink(p.text)), radius: 6.0, pad: ui.Insets.zero()
+                    bg: .Some(clear), hover_bg: .Some(clear), pressed_bg: .Some(focus_wash(p))
+                    radius: 6.0, pad: ui.Insets.zero()
                 }), send(.Mark { action: part_to(first, at, from, to) }))
                 v.describe_label(if first { words.part_start.clone() } else { words.part_end.clone() })
                 v.describe_range(at.to_f32() / 1000.0, 0.0, length.to_f32() / 1000.0, true, true)
