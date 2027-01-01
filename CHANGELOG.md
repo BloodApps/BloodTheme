@@ -4,6 +4,14 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Added
+
+- `controls.side_handle`: the edge of a side bar that the mouse drags wider or narrower, for a bar on the left or
+  on the right. `controls.side_size` keeps the width between `SideLimits.min` and `max` and folds the bar when it
+  is dragged shut. `controls.sidebar_nav_sized` is `sidebar_nav` with a width of your own.
+- `controls.faded_text`: one line that fades out where it is too long, instead of being cut with "…". The places
+  of `sidebar_nav` use it.
+
 ### Changed
 
 - `controls.sidebar_nav`: the chosen place is filled, a step lighter than the light under the mouse, and has

@@ -1,0 +1,115 @@
+/// A side bar that the mouse drags wider and narrower, without a window.
+namespace controls
+
+priv struct Sides {
+    look: controls.Look = controls.Look.of(theme.find("vein"), false)
+    edge: controls.SideEdge = .Left
+    wide: f32 = 220.0
+    folded: bool = false
+    picked: u64 = 0
+}
+
+@derive(Copy)
+priv enum SidesMsg { Dragged { wanted: f32 }, Nav { action: controls.NavAction } }
+
+priv const LONG: str = "Android in a virtual machine with a very long name"
+
+priv fn draw_sides(s: Sides, mut v: ui.View<SidesMsg>) {
+    let width = if s.folded { controls.NAV_FOLDED_WIDTH } else { s.wide }
+    let justify: ui.Justify = if s.edge == .Left { .Start } else { .End }
+    v.row("root", ui.Box { w: .Fill, h: .Fill, justify }) { mut v =>
+        v.stack("side", ui.Box { w: .Fixed(width), h: .Fixed(600.0) }) { mut v =>
+            let places: Vec<controls.NavItem> = [controls.NavItem { label: "Home" }, controls.NavItem { label: LONG }]
+            let groups: Vec<controls.NavGroup> = [controls.NavGroup { items: places }]
+            controls.sidebar_nav_sized(mut v, "nav", "", groups, s.picked, s.folded, s.wide, controls.NavWords { fold: "" }, s.look, 600.0) { move action => .Nav { action } }
+            let outer = if s.edge == .Left { 0.0 } else { 800.0 }
+            controls.side_handle(mut v, "handle", s.edge, outer, s.look) { move wanted => .Dragged { wanted } }
+        }
+    }
+}
+
+priv fn on_sides(mut s: Sides, move msg: SidesMsg, move cmds: ui.Cmds<SidesMsg>) -> ui.Cmds<SidesMsg> {
+    match move msg {
+        .Dragged { wanted } => {
+            let size = controls.side_size(wanted, controls.NAV_FOLDED_WIDTH, controls.SideLimits {})
+            s.folded = size.folded
+            if !size.folded { s.wide = size.width }
+        },
+        .Nav { action } => if action is .Pick { item } { s.picked = item },
+    }
+    move cmds
+}
+
+priv struct SidesShown {
+    w: ui.Scene<SidesMsg>
+    sh: ui.FakeShell
+}
+
+priv fn open_sides(mut s: Sides) -> SidesShown {
+    let c = SidesShown { w: ui.Scene.open<SidesMsg>(1024, 800.0, 600.0), sh: ui.FakeShell {} }
+    c.turn(mut s)
+    c
+}
+
+priv fn SidesShown.turn(mut c: SidesShown, mut s: Sides) {
+    for _i in 0..3u64 {
+        c.w.invalidate()
+        let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, draw_sides)
+    }
+}
+
+priv fn SidesShown.send(mut c: SidesShown, mut s: Sides, ev: ui.Input) {
+    c.w.input_with(mut s, ev, draw_sides, on_sides)
+    c.turn(mut s)
+}
+
+priv fn edge_handle() -> ui.Id { controls.side_handle_id(ui.Id.root().child("root").child("side"), "handle") }
+
+// Takes the edge of the bar and lets it go at `x`.
+priv fn SidesShown.drag(mut c: SidesShown, mut s: Sides, x: f32) {
+    let .Some(r) = c.w.rect_of(edge_handle()) else { assert false; return }
+    let (from, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    c.send(mut s, .Move { x: from, y })
+    c.send(mut s, .Down { x: from, y })
+    c.send(mut s, .Move { x, y })
+    c.send(mut s, .Up { x, y })
+}
+
+test "a side bar is held within its widths and folds when it is dragged shut" {
+    let limits = controls.SideLimits {}
+    assert controls.side_size(260.0, 56.0, limits) == controls.SideSize { folded: false, width: 260.0 }
+    assert controls.side_size(900.0, 56.0, limits) == controls.SideSize { folded: false, width: 420.0 }
+    assert controls.side_size(160.0, 56.0, limits) == controls.SideSize { folded: false, width: 200.0 }
+    assert controls.side_size(100.0, 56.0, limits) == controls.SideSize { folded: true, width: 200.0 }
+}
+
+test "the mouse drags a left side bar wider, shut and open again" {
+    let s = Sides {}
+    let c = open_sides(mut s)
+    c.drag(mut s, 300.0)
+    assert s.wide == 300.0 && !s.folded
+    c.drag(mut s, 20.0)
+    assert s.folded && s.wide == 300.0
+    c.drag(mut s, 250.0)
+    assert !s.folded && s.wide == 250.0
+}
+
+test "the mouse drags a right side bar by its left edge" {
+    let s = Sides { edge: .Right }
+    let c = open_sides(mut s)
+    c.drag(mut s, 500.0)
+    assert s.wide == 300.0 && !s.folded
+    c.drag(mut s, 790.0)
+    assert s.folded
+}
+
+test "the places below the edge can be pressed, and a long name is all there" {
+    let s = Sides {}
+    let c = open_sides(mut s)
+    let item = controls.nav_item_id(ui.Id.root().child("root").child("side"), "nav", 1)
+    let .Some(r) = c.w.rect_of(item) else { assert false; return }
+    let (x, y) = (r.x + 20.0, r.y + r.h / 2.0)
+    for ev in [ui.Input.Move { x, y }, ui.Input.Down { x, y }, ui.Input.Up { x, y }] { c.send(mut s, ev) }
+    assert s.picked == 1
+    assert c.w.a11y.speak(item).contains(LONG)
+}

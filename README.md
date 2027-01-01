@@ -423,6 +423,8 @@ Each sends what the user wants (`controls.QuestionAction` and so on) and has wor
 | Name | What it is |
 | --- | --- |
 | `controls.sidebar_nav` | the places at the side in groups, with signs and counts, which folds; a line to search, a button at the foot and an account line if wanted (`controls.NavGroup`, `controls.NavWords`) |
+| `controls.side_handle` | the edge of a side bar that the mouse drags wider or narrower, left or right; dragged shut, the bar folds (`controls.SideLimits`, `controls.side_size`) |
+| `controls.faded_text` | one line that fades out where it is too long |
 | `controls.search_palette` | a search field with a button that empties it, and the found lines under their groups, moved with Up and Down (`controls.SearchResult`) |
 | `controls.filter_table` | filter chips with counts and a table with sortable columns and status pills, as cards where it gets narrow (`controls.DataTable`) |
 
