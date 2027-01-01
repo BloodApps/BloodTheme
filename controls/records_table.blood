@@ -1,5 +1,7 @@
-/// A list of records, such as customers or contacts: each with its initials, name, tags, the last
-/// contact and how strong the tie is, with a box to select it.
+/// A table of records, such as customers or contacts: each with its initials, name, tags as pills,
+/// the last contact and how strong the tie is, with a box to select it and one to select all. Under
+/// the rows stand their count and the average strength. Where it gets narrow, as on a phone, each
+/// record takes two lines instead of columns.
 ///
 /// It only draws and says what the user wants. The app sorts and keeps the selection.
 ///
@@ -33,6 +35,8 @@ pub enum RecordAction {
     Sort { by: controls.RecordSort },
     Select { record: u64 },
     Open { record: u64 },
+    /// The box in the head: select every record, or none if all are selected.
+    SelectAll,
 }
 
 /// The words, for an app in another language.
@@ -46,18 +50,157 @@ pub struct RecordWords {
     pub weak: str = "Weak"
     pub strong: str = "Strong"
     pub very_strong: str = "Very strong"
+    pub tags: str = "Tags"
+    pub select_all: str = "Select all"
+    /// Said behind the number of records.
+    pub count: str = "count"
+    /// Said behind the average strength in percent.
+    pub average: str = "average"
 }
 
 /// The `ui` id of the button that sorts, `name` of "name", "last" and "strength".
 pub fn record_sort_id(scope: ui.Id, key: str, name: str) -> ui.Id { scope.child(key).child("heads").child(name).child("action") }
+/// The `ui` id of the box that selects all records.
+pub fn record_select_all_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("heads").child("select").child("action") }
 /// The `ui` id of the box of the record `record`.
 pub fn record_select_id(scope: ui.Id, key: str, record: u64) -> ui.Id { scope.child(key).child("record$record").child("select").child("action") }
 /// The `ui` id of the record `record`.
 pub fn record_open_id(scope: ui.Id, key: str, record: u64) -> ui.Id { scope.child(key).child("record$record").child("open").child("action") }
 
 priv const RECORD_BADGE: f32 = 28.0
+priv const RECORD_MARK: f32 = 20.0
+priv const RECORD_NUMBER: f32 = 18.0
+priv const RECORD_BOX: f32 = 28.0
+/// From this width on, the records stand in columns.
+priv const RECORD_COLUMNS: f32 = 500.0
 
-/// The records, `width` points wide. Each takes two lines, so that they fit a phone too.
+// Where the columns of a wide table stand.
+@derive(Copy)
+priv struct RecordCols {
+    name: f32,
+    tags: f32,
+    last: f32,
+    strength: f32,
+}
+
+priv fn record_cols(rest: f32, gap: f32) -> controls.RecordCols {
+    let cells = std.f32.max(rest - gap * 3.0, 4.0)
+    controls.RecordCols { name: cells * 0.32, tags: cells * 0.3, last: cells * 0.17, strength: cells * 0.21 }
+}
+
+priv fn strength_colour(p: theme.Palette, strength: u64) -> u32 {
+    match strength { 0 => p.quiet, 1 => p.bad, 2 => p.warn, _ => p.ok }
+}
+
+// A dot 8 points wide in front of a strength.
+priv fn strength_dot<Msg>(mut v: ui.View<Msg>, key: str, colour: u32) {
+    v.canvas(key, ui.Size { w: 8.0, h: 8.0 }) { mut c, _t =>
+        c.arc(ui.canvas.Pt.new(4.0, 4.0), 2.0, 0.0, std.f32.PI * 2.0, ui.canvas.StrokeStyle { width: 4.0, ink: ink(colour) })
+    }
+    v.decorative()
+}
+
+// A box that can be pressed, `width` points wide.
+priv fn record_box<Msg>(mut v: ui.View<Msg>, key: str, name: str, state: controls.TickState, look: controls.Look, width: f32, high: f32, move msg: Msg) {
+    let p = look.p
+    v.stack(key, ui.Box { w: .Fixed(width), h: .Fixed(high) }) { mut v =>
+        let style = v.style(ui.Style {
+            bg: .Some(ui.Color.clear())
+            hover_bg: .Some(ink(p.raised))
+            pressed_bg: .Some(ink(p.raised))
+            border_w: look.d.line_width.to_f32()
+            border: .Some(ui.Color.clear())
+            pressed_border: .Some(ink(p.text))
+            radius: std.f32.min(look.d.corners.small.to_f32(), width / 2.0)
+            pad: ui.Insets.zero()
+            animate: !look.less_motion
+            focus_for: v.scope_id().child("action")
+        })
+        v.button_box("action", "", .Fill, .Fill, style, move msg)
+        v.describe_label(name)
+        v.describe_switch(state == .On)
+        v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            v.decorative()
+            tick_box(mut v, "box", state, p.accent, p.on_accent, look)
+        }
+    }
+}
+
+// A head that sorts, its text at the left. The column the records are sorted by has an arrow.
+priv fn record_head<Msg>(mut v: ui.View<Msg>, key: str, label: str, chosen: bool, look: controls.Look, width: f32, move msg: Msg) {
+    let p = look.p
+    let high = look.d.control_height.to_f32()
+    let f = font(look.strong, look.d.text_size.small, 1.3)
+    let shown = if chosen { "$label ↓" } else { label.clone() }
+    let wide = std.f32.min(std.f32.ceil(v.measure_text(shown, f)) + 1.0, std.f32.max(width, 1.0))
+    v.stack(key, ui.Box { w: .Fixed(width), h: .Fixed(high) }) { mut v =>
+        let style = v.style(ui.Style {
+            bg: .Some(ui.Color.clear())
+            hover_bg: .Some(ink(p.raised))
+            pressed_bg: .Some(ink(p.raised))
+            border_w: look.d.line_width.to_f32()
+            border: .Some(ui.Color.clear())
+            pressed_border: .Some(ink(p.text))
+            radius: std.f32.min(look.d.corners.small.to_f32(), high / 2.0)
+            pad: ui.Insets.zero()
+            animate: !look.less_motion
+            focus_for: v.scope_id().child("action")
+        })
+        v.button_box("action", "", .Fill, .Fill, style, move msg)
+        v.describe_label(label)
+        v.describe_switch(chosen)
+        v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center }) { mut v =>
+            v.decorative()
+            write_cut(mut v, "text", shown, f, if chosen { p.text } else { p.quiet }, wide)
+        }
+    }
+}
+
+// As many tags as fit into `width`, and "+N" for the rest.
+priv fn record_tags<Msg>(mut v: ui.View<Msg>, tags: Vec<str>, look: controls.Look, width: f32) {
+    let f = font(look.strong, look.d.text_size.small, 1.3)
+    let (pad, gap): (f32, f32) = (16.0, 4.0)
+    let widths: Vec<f32> = []
+    for tag in tags { widths.push(std.f32.ceil(v.measure_text(tag, f)) + pad + 1.0) }
+    let more = std.f32.ceil(v.measure_text("+${tags.len()}", f)) + pad + 1.0
+    let used: f32 = 0.0
+    let shown: u64 = 0
+    for i in 0..tags.len() {
+        let next = used + widths[i] + if i > 0 { gap } else { 0.0 }
+        let room = if i + 1 < tags.len() { width - more - gap } else { width }
+        if next > room { break }
+        used = next
+        shown += 1
+    }
+    // The first tag is shown even if it has to be cut.
+    let cut_first = shown == 0 && !tags.is_empty()
+    if cut_first { shown = 1 }
+    v.row("tags", ui.Box { w: .Fixed(width), h: .Hug, gap, align: .Center }) { mut v =>
+        for i in 0..shown {
+            let most = if cut_first { std.f32.max(width - if tags.len() > 1 { more + gap } else { 0.0 }, pad + 1.0) } else { widths[i] }
+            value_pill(mut v, "tag$i", tags[i].clone(), .Neutral, look, most)
+        }
+        if shown < tags.len() { value_pill(mut v, "more", "+${tags.len() - shown}", .Neutral, look, more) }
+    }
+}
+
+// A text in a column `width` points wide.
+priv fn record_cell<Msg>(mut v: ui.View<Msg>, key: str, text: str, f: ui.Font, colour: u32, width: f32) {
+    v.row(key, ui.Box { w: .Fixed(width), h: .Hug }) { mut v =>
+        let wide = std.f32.min(std.f32.ceil(v.measure_text(text, f)) + 1.0, width)
+        write_cut(mut v, "text", text, f, colour, wide)
+    }
+}
+
+// The initials of a record in a disc `size` points wide.
+priv fn record_badge<Msg>(mut v: ui.View<Msg>, name: str, f: ui.Font, look: controls.Look, size: f32) {
+    let badge = v.style(ui.Style { bg: .Some(ink(look.p.raised)), border: .Some(ink(look.p.quiet)), border_w: look.d.line_width.to_f32(), corners: .Circle })
+    v.row("badge", ui.Box { w: .Fixed(size), h: .Fixed(size), align: .Center, justify: .Center, style: badge }) { mut v =>
+        v.text("letters", profile_initials(name), v.style(ui.Style { font: f, color: .Some(ink(look.p.text)) }))
+    }
+}
+
+/// The records, `width` points wide. `sorted` is what the app sorted them by, and gets an arrow.
 pub fn records_table<Msg>(
     mut v: ui.View<Msg>,
     key: str,
@@ -65,6 +208,7 @@ pub fn records_table<Msg>(
     words: controls.RecordWords,
     look: controls.Look,
     width: f32,
+    sorted: Option<controls.RecordSort> = .None,
     send: |move controls.RecordAction| -> Msg,
 ) {
     let p = look.p
@@ -73,17 +217,41 @@ pub fn records_table<Msg>(
     let high = look.d.control_height.to_f32()
     let strong = font(look.strong, look.d.text_size.body, 1.3)
     let small = font(look.text, look.d.text_size.small, 1.3)
-    let room = std.f32.max(inner - high - RECORD_BADGE - gap * 4.0, 1.0)
-    let tall = std.f32.max(std.f32.ceil(strong.line_height + small.line_height) + gap, high)
+    let tiny = font(look.text, 9, 1.3)
+    let wide_table = inner >= RECORD_COLUMNS
+    let lead = if wide_table { RECORD_NUMBER + RECORD_BOX + gap * 2.0 } else { RECORD_BOX + gap }
+    let open = std.f32.max(inner - lead, 1.0)
+    let cols = record_cols(open, gap)
+    let tall = if wide_table { high } else { std.f32.max(std.f32.ceil(strong.line_height + small.line_height) + gap, high) }
+    let selected: u64 = 0
+    let total: u64 = 0
+    for r in records {
+        if r.selected { selected += 1 }
+        total += std.num.min(r.strength, 4)
+    }
+    let all: controls.TickState = if selected == 0 { .Off } else if selected == records.len() { .On } else { .Mixed }
+    let average = if records.is_empty() { 0 } else { (total * 100 + records.len() * 2) / (records.len() * 4) }
+    let count = "${records.len()} ${words.count}"
+    let averaged = "$average% ${words.average}"
     let style = card_style(mut v, look)
     v.col(key, ui.Box { w: .Fixed(width), h: .Hug, gap: look.d.space.xs.to_f32(), pad: ui.Insets.all(look.d.space.m.to_f32() + look.d.line_width.to_f32()), style }) { mut v =>
-        let third = std.f32.max((inner - gap * 2.0) / 3.0, 1.0)
-        v.row("heads", ui.Box { w: .Fixed(inner), h: .Fixed(high), gap }) { mut v =>
-            card_tab(mut v, "name", words.name, false, look, third, send(.Sort { by: .Name }))
-            card_tab(mut v, "last", words.last, false, look, third, send(.Sort { by: .Last }))
-            card_tab(mut v, "strength", words.strength, false, look, third, send(.Sort { by: .Strength }))
+        v.row("heads", ui.Box { w: .Fixed(inner), h: .Fixed(high), gap, align: .Center }) { mut v =>
+            if wide_table { v.spacer("number", .Fixed(RECORD_NUMBER), .Fixed(high)) }
+            record_box(mut v, "select", words.select_all, all, look, RECORD_BOX, high, send(.SelectAll))
+            if wide_table {
+                record_head(mut v, "name", words.name, sorted == .Some(.Name), look, cols.name, send(.Sort { by: .Name }))
+                record_cell(mut v, "tags", words.tags, font(look.strong, look.d.text_size.small, 1.3), p.quiet, cols.tags)
+                record_head(mut v, "last", words.last, sorted == .Some(.Last), look, cols.last, send(.Sort { by: .Last }))
+                record_head(mut v, "strength", words.strength, sorted == .Some(.Strength), look, cols.strength, send(.Sort { by: .Strength }))
+            } else {
+                let third = std.f32.max((open - gap * 2.0) / 3.0, 1.0)
+                record_head(mut v, "name", words.name, sorted == .Some(.Name), look, third, send(.Sort { by: .Name }))
+                record_head(mut v, "last", words.last, sorted == .Some(.Last), look, third, send(.Sort { by: .Last }))
+                record_head(mut v, "strength", words.strength, sorted == .Some(.Strength), look, third, send(.Sort { by: .Strength }))
+            }
         }
         for i in 0..records.len() {
+            row_rule(mut v, "rule$i", inner, look)
             let strength = std.num.min(records[i].strength, 4)
             let said = match strength {
                 0 => words.none.clone(),
@@ -97,9 +265,10 @@ pub fn records_table<Msg>(
             for tag in records[i].tags { under = "$under · $tag" }
             let spoken = "${records[i].name}, $under"
             v.row("record$i", ui.Box { w: .Fixed(inner), h: .Fixed(tall), gap, align: .Center }) { mut v =>
-                flat_button(mut v, "select", "${words.select}: ${records[i].name}", .Sign { sign: if records[i].selected { .Ticked } else { .Unticked }, chosen: records[i].selected }, look, high, tall, send(.Select { record: i }))
-                v.describe_switch(records[i].selected)
-                let open = std.f32.max(inner - high - gap, 1.0)
+                if wide_table {
+                    record_cell(mut v, "number", "${i + 1}", small, p.quiet, RECORD_NUMBER)
+                }
+                record_box(mut v, "select", "${words.select}: ${records[i].name}", if records[i].selected { .On } else { .Off }, look, RECORD_BOX, tall, send(.Select { record: i }))
                 v.stack("open", ui.Box { w: .Fixed(open), h: .Fixed(tall) }) { mut v =>
                     let style = v.style(ui.Style {
                         bg: .Some(if records[i].selected { ink(p.raised) } else { ui.Color.clear() })
@@ -110,24 +279,48 @@ pub fn records_table<Msg>(
                         pressed_border: .Some(ink(p.text))
                         radius: std.f32.min(look.d.corners.small.to_f32(), tall / 2.0)
                         pad: ui.Insets.zero()
+                        animate: !look.less_motion
                         focus_for: v.scope_id().child("action")
                     })
                     v.button_box("action", "", .Fill, .Fill, style, send(.Open { record: i }))
                     v.describe_label(spoken)
                     v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, gap }) { mut v =>
                         v.decorative()
-                        let badge = v.style(ui.Style { bg: .Some(ink(p.raised)), border: .Some(ink(p.quiet)), border_w: look.d.line_width.to_f32(), corners: .Circle })
-                        v.row("badge", ui.Box { w: .Fixed(RECORD_BADGE), h: .Fixed(RECORD_BADGE), align: .Center, justify: .Center, style: badge }) { mut v =>
-                            v.text("letters", profile_initials(records[i].name), v.style(ui.Style { font: small, color: .Some(ink(p.text)) }))
-                        }
-                        v.col("words", ui.Box { w: .Fixed(room), h: .Hug }) { mut v =>
-                            let name_wide = std.f32.min(std.f32.ceil(v.measure_text(records[i].name, strong)) + 1.0, room)
-                            write_cut(mut v, "name", records[i].name, strong, p.text, name_wide)
-                            let under_wide = std.f32.min(std.f32.ceil(v.measure_text(under, small)) + 1.0, room)
-                            write_cut(mut v, "under", under, small, p.quiet, under_wide)
+                        if wide_table {
+                            v.row("name", ui.Box { w: .Fixed(cols.name), h: .Hug, gap, align: .Center }) { mut v =>
+                                record_badge(mut v, records[i].name, tiny, look, RECORD_MARK)
+                                record_cell(mut v, "text", records[i].name, font(look.strong, look.d.text_size.small, 1.3), p.text, std.f32.max(cols.name - RECORD_MARK - gap, 1.0))
+                            }
+                            record_tags(mut v, records[i].tags.clone(), look, cols.tags)
+                            record_cell(mut v, "last", records[i].last, small, p.quiet, cols.last)
+                            v.row("strength", ui.Box { w: .Fixed(cols.strength), h: .Hug, gap: 6.0, align: .Center }) { mut v =>
+                                strength_dot(mut v, "dot", strength_colour(p, strength))
+                                record_cell(mut v, "text", said, small, p.text, std.f32.max(cols.strength - 14.0, 1.0))
+                            }
+                        } else {
+                            let room = std.f32.max(open - RECORD_BADGE - gap, 1.0)
+                            record_badge(mut v, records[i].name, small, look, RECORD_BADGE)
+                            v.col("words", ui.Box { w: .Fixed(room), h: .Hug }) { mut v =>
+                                record_cell(mut v, "name", records[i].name, strong, p.text, room)
+                                v.row("about", ui.Box { w: .Fixed(room), h: .Hug, gap: 6.0, align: .Center }) { mut v =>
+                                    strength_dot(mut v, "dot", strength_colour(p, strength))
+                                    record_cell(mut v, "under", under, small, p.quiet, std.f32.max(room - 14.0, 1.0))
+                                }
+                            }
                         }
                     }
                 }
+            }
+        }
+        row_rule(mut v, "rule_end", inner, look)
+        v.row("foot", ui.Box { w: .Fixed(inner), h: .Hug, gap, align: .Center }) { mut v =>
+            if wide_table {
+                v.spacer("lead", .Fixed(std.f32.max(lead - gap, 0.0)), .Fixed(1.0))
+                record_cell(mut v, "count", count, small, p.quiet, cols.name)
+                v.spacer("middle", .Fixed(cols.tags + cols.last + gap), .Fixed(1.0))
+                record_cell(mut v, "average", averaged, small, p.quiet, cols.strength)
+            } else {
+                record_cell(mut v, "count", "$count · $averaged", small, p.quiet, inner)
             }
         }
     }

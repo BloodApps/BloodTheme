@@ -38,6 +38,7 @@ priv fn on_records(mut s: Records, move msg: RecordsMsg, move cmds: ui.Cmds<Reco
             .Sort { by } => s.got.push(if by == .Strength { "by strength" } else { "by other" }),
             .Select { record } => s.got.push("select $record"),
             .Open { record } => s.got.push("open $record"),
+            .SelectAll => s.got.push("all"),
         },
         .Diff { action } => match action {
             .Toggle { row } => {
@@ -87,6 +88,17 @@ test "a record can be sorted by, selected and opened" {
     c.press(mut s, controls.record_select_id(records_root(), "people", 1))
     c.press(mut s, controls.record_open_id(records_root(), "people", 0))
     assert s.got == ["by strength", "select 1", "open 0"]
+}
+
+test "all records can be selected from the head, wide and narrow" {
+    for width in [288.0f32, 640.0] {
+        let s = Records { width }
+        let c = open_records(mut s)
+        c.press(mut s, controls.record_select_all_id(records_root(), "people"))
+        c.press(mut s, controls.record_sort_id(records_root(), "people", "strength"))
+        c.press(mut s, controls.record_open_id(records_root(), "people", 1))
+        assert s.got == ["all", "by strength", "open 1"]
+    }
 }
 
 test "a change can be left out, and the rest applied" {
