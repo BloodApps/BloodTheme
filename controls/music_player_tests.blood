@@ -373,16 +373,28 @@ priv fn draw_island(s: Desk, mut v: ui.View<Msg>) {
     controls.player_island(mut v, "player", s.m, controls.PlayerWords {}, s.look, s.wide, 12.0) { action => .Do { action } }
 }
 
-test "the island is there only while something is chosen" {
-    let play = ui.Id.root().child("player").child("card").child("in").child("play").child("action")
-    let s = song(.Idle)
-    let w: ui.Scene<Msg> = ui.Scene.open<Msg>(256, s.wide, 100.0)
+priv fn island_at(mut w: ui.Scene<Msg>, mut s: Desk, tick: u64) -> Option<ui.Rect> {
+    w.input_with(mut s, .Tick { now_ns: tick * 10_000_000 }, draw_island, on_island)
     let sh = ui.FakeShell {}
     let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_island)
-    assert w.rect_of(play) is .None
+    w.rect_of(ui.Id.root().child("player").child("card").child("in").child("play").child("action"))
+}
+
+priv fn on_island(mut s: Desk, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> { move cmds }
+
+test "the island rises while something is chosen and leaves afterwards" {
+    let s = song(.Idle)
+    let w: ui.Scene<Msg> = ui.Scene.open<Msg>(256, s.wide, 160.0)
+    assert island_at(mut w, mut s, 1) is .None
     s.m.state = .Playing
     w.invalidate()
-    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_island)
-    let .Some(r) = w.rect_of(play) else { assert false; return }
-    assert r.y >= 0.0 && r.y + r.h <= controls.PLAYER_HEIGHT
+    let .Some(first) = island_at(mut w, mut s, 2) else { assert false; return }
+    for i in 3..120u64 { let _ = island_at(mut w, mut s, i) }
+    let .Some(there) = island_at(mut w, mut s, 120) else { assert false; return }
+    assert first.y > there.y
+    assert there.y >= 0.0 && there.y + there.h <= controls.PLAYER_HEIGHT
+    s.m.state = .Idle
+    w.invalidate()
+    for i in 121..260u64 { let _ = island_at(mut w, mut s, i) }
+    assert island_at(mut w, mut s, 261) is .None
 }

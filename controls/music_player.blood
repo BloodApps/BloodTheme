@@ -119,9 +119,10 @@ pub fn music_player<Msg: std.Clone>(
 /// something that lies above the page. The island is `width` points wide, and `below` points of room
 /// stay free under it.
 ///
-/// While `m.state` is `.Idle` it is not drawn and takes no room. When something is chosen it rises
-/// from the bottom edge and fades in, and it fades out when nothing is chosen any more. With
-/// `Look.less_motion` it appears and leaves at once.
+/// While nothing was chosen it is not drawn and takes no room. It moves as `Movement.Edge` of
+/// docs/motion.md: it rises from the bottom edge and fades in when something is chosen, and it sinks
+/// back and fades out when nothing is chosen any more. Call it in every draw, also while `m.state` is
+/// `.Idle`, so that it can move.
 ///
 /// The parts of the bar have the `ui` ids of `music_player` below `key` and then `card`.
 pub fn player_island<Msg: std.Clone>(
@@ -134,7 +135,9 @@ pub fn player_island<Msg: std.Clone>(
     below: f32,
     send: |controls.PlayerAction| -> Msg,
 ) {
-    if m.state is .Idle { return }
+    let chosen = match m.state { .Idle => false, _ => true }
+    let at = controls.presence(mut v, key, chosen, .Edge, look)
+    if !at.shown { return }
     let shadow = look.shadows.window
     let round = look.d.corners.round.to_f32()
     let style = v.style(ui.Style {
@@ -147,11 +150,10 @@ pub fn player_island<Msg: std.Clone>(
         shadow_blur: shadow.blur.to_f32()
         shadow_dy: shadow.y.to_f32()
         shadow_alpha: shadow.alpha.to_f32() / 100.0
-        fade_enter: !look.less_motion
-        fade_exit: !look.less_motion
-        enter_dy: if look.less_motion { 0.0 } else { look.d.space.xl.to_f32() }
+        opacity: at.opacity
     })
     v.col(key, ui.Box { w: .Fixed(width), h: .Fixed(PLAYER_HEIGHT + below) }) { mut v =>
+        v.spacer("away", .Fill, .Fixed(std.f32.max(at.away, 0.0)))
         player_surface(mut v, "card", m, words, look, width, style, send)
     }
 }
