@@ -1,0 +1,382 @@
+/// A comment at a place of something that plays, as a card that points down to that place: it pops up
+/// while the place plays, can be opened to read, and grows into the card that changes it.
+///
+/// It only draws and says what the user wants. The app keeps the comment, the text that is typed and
+/// how long the card has been there, from which the words know how far they have come.
+///
+/// ```blood
+/// // In the `v.stack` that holds the whole window, before the player island:
+/// if s.card is .Some(card) && !(card.mode is .Seen) { controls.comment_behind(mut v, "behind", .Card { action: .Close }) }
+/// // And after the island:
+/// if s.card is .Some(card) {
+///     controls.comment_card(mut v, "card${card.id}", card.shown, s.typed, controls.CommentWords {}, look, s.place, window) { move action => .Card { action } }
+/// }
+/// ```
+namespace controls
+
+/// What the card is there for.
+@derive(Copy, Eq, Show)
+pub enum CommentMode {
+    /// It popped up by itself. It has no buttons and lets the mouse through.
+    Seen,
+    /// Opened to read, with "play from here" and a pen.
+    Open,
+    /// It is written or changed.
+    Edit,
+}
+
+/// How a card comes.
+@derive(Copy, Eq, Show)
+pub enum CommentEntry {
+    /// The card first, and then one word after the other.
+    Words,
+    /// All of it at once, fading in.
+    Fade,
+}
+
+/// One comment as the card shows it.
+pub struct CommentCard {
+    /// Where the comment is, in milliseconds.
+    pub at_ms: u64,
+    /// Where the part ends that it is about. `.None` for a spot.
+    pub until_ms: Option<u64> = .None,
+    /// Empty for a place that is only loved, or for the small card at a mark that is being moved.
+    pub text: str = "",
+    pub loved: bool = false,
+    pub mode: controls.CommentMode = .Seen,
+    /// It is new: there is nothing yet to play from or to remove.
+    pub fresh: bool = false,
+    /// There is something to save. The app knows it, because it knows what the comment was before.
+    pub can_save: bool = false,
+    pub entry: controls.CommentEntry = .Words,
+    /// How long ago the card came and how long ago it took on its `mode`, in milliseconds. They only
+    /// matter below `COMMENT_COMES_MS`: as long as one is smaller, draw every picture anew.
+    pub age_ms: u64 = COMMENT_COMES_MS,
+    pub mode_ms: u64 = COMMENT_COMES_MS,
+}
+
+/// From this age on nothing in a card moves any more, in milliseconds.
+pub const COMMENT_COMES_MS: u64 = 4_000
+
+/// What the user wants.
+pub enum CommentAction {
+    /// Play from the place of the comment.
+    Play,
+    /// Change it: the pen.
+    Edit,
+    /// Something was typed.
+    Type { change: ui.FieldChange },
+    /// Love the place, or no longer.
+    Love,
+    Save,
+    Remove,
+    /// Close the card without saving.
+    Close,
+}
+
+/// The words, for an app in another language.
+pub struct CommentWords {
+    /// What the card and its text field are called.
+    pub comment: str = "Comment"
+    /// In the empty text field.
+    pub hint: str = "What happens here?"
+    /// The text of a place that is loved and has no comment.
+    pub favourite: str = "Favourite part"
+    pub play: str = "Play from here"
+    pub edit: str = "Edit comment"
+    pub love: str = "Love this place"
+    pub save: str = "Save"
+    pub remove: str = "Remove"
+    pub close: str = "Close"
+}
+
+// The widest a card gets to read and to write, and the narrowest one with buttons.
+priv const READ: f32 = 300.0
+priv const WRITE: f32 = 430.0
+priv const LEAST: f32 = 210.0
+priv const CARD_PAD: (f32, f32) = (14.0, 10.0)
+// How far the card stays from the edges of the window, and its tip from what it points at.
+priv const CARD_EDGE: f32 = 8.0
+priv const TIP: f32 = 7.0
+// A round button reaches this far into the edge of the card, to the right and below, because the sign in
+// its middle already keeps a distance.
+priv const INTO: (f32, f32) = (8.0, 6.0)
+// The heart before the words, and the gap after it.
+priv const LOVED: (f32, f32) = (14.0, 6.0)
+
+/// The `ui` id of a part of the card `key` while it is in `mode`, drawn in `scope` (`v.scope_id()` there):
+/// "play" and "edit" of `.Open`, or "words" (the text field), "play", "love", "save", "remove" and "close"
+/// of `.Edit`.
+pub fn comment_part_id(scope: ui.Id, key: str, mode: controls.CommentMode, part: str) -> ui.Id {
+    let face = scope.child(key).child("place").child("card").child("face")
+    let side = face.child(if mode is .Edit { "write" } else { "read" })
+    match part {
+        "words" => side.child("words"),
+        "close" => side.child("top").child("close").child("action"),
+        _ => side.child("foot").child(part).child("action"),
+    }
+}
+
+/// Takes the presses beside an open card. Draw it below whatever can still be pressed while the card is
+/// open, such as the player.
+pub fn comment_behind<Msg>(mut v: ui.View<Msg>, key: str, move close: Msg) {
+    v.rect(key, ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { overlay: true, bg: .Some(ui.Color.clear()), pad: ui.Insets.zero() }) })
+    v.on_click(move close)
+    v.decorative()
+}
+
+/// The card, above the point `at` of the window, which has the size `window`. Draw it only while there is
+/// one, in the `v.stack` that holds the whole window, with a `key` of its own for each comment: then one
+/// fades away while the next comes.
+///
+/// `typed` is the text field of `.Edit`. The app gives the keyboard to it (`comment_part_id`).
+pub fn comment_card<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    key: str,
+    card: controls.CommentCard,
+    typed: ui.TextField,
+    words: controls.CommentWords,
+    look: controls.Look,
+    at: (f32, f32),
+    window: ui.Size,
+    send: |move controls.CommentAction| -> Msg,
+) {
+    let p = look.p
+    let (side, top) = CARD_PAD
+    let rule = look.d.line_width.to_f32()
+    let widest = std.f32.max(window.w - CARD_EDGE * 2.0 - (side + rule) * 2.0, 1.0)
+    let button = look.d.control_height.to_f32()
+    let said = said_lines(mut v, card, words, look, std.f32.min(READ, widest))
+    let line = std.f32.ceil(font(look.text, look.d.text_size.body, 1.4).line_height)
+    let (inner_wide, inner_high) = match card.mode {
+        .Seen => (said.wide, line * said.lines.to_f32()),
+        .Open => (std.f32.min(std.f32.max(said.wide, LEAST), widest), line * said.lines.to_f32() + 2.0 + button - INTO.1),
+        .Edit => (std.f32.min(WRITE, widest), button * 3.0 + 12.0 - INTO.1),
+    }
+    // One card grows into the other. The words of it are laid out for where it goes.
+    let wide = movement_number(mut v, "$key wide", inner_wide, .Room, look) + (side + rule) * 2.0
+    let high = movement_number(mut v, "$key high", inner_high, .Room, look) + (top + rule) * 2.0
+    let left = std.f32.max(std.f32.min(at.0 - wide / 2.0, window.w - wide - CARD_EDGE), CARD_EDGE)
+    let above = std.f32.max(at.1 - TIP - high, CARD_EDGE)
+    let tip = std.f32.min(std.f32.max(at.0 - left, 16.0), std.f32.max(wide - 16.0, 16.0))
+    v.stack(key, ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { overlay: true, blocks_input: false, ..movement_enter(.Open, 1.0, look) }) }) { mut v =>
+        if !(card.mode is .Seen) { v.key(.Escape, ui.Mods {}, send(.Close)) }
+        v.col("place", ui.Box { style: v.style(movement_leave(.Open, look)), ..moved(left, above) }) { mut v =>
+            v.stack("card", ui.Box { w: .Fixed(wide), h: .Fixed(high + TIP) }) { mut v =>
+                if card.mode is .Seen { v.decorative() } else { v.describe_label(words.comment) }
+                let face = v.style(ui.Style {
+                    overlay: true
+                    blocks_input: !(card.mode is .Seen)
+                    bg: .Some(ink(p.panel))
+                    border: .Some(ink(p.quiet))
+                    border_w: rule
+                    radius: std.f32.min(look.d.corners.large.to_f32(), 14.0)
+                    clip_children: true
+                    shadow_blur: 14.0, shadow_dy: 6.0, shadow_alpha: 0.24
+                })
+                v.stack("face", ui.Box { w: .Fixed(wide), h: .Fixed(high), pad: ui.Insets { left: side + rule, top: top + rule, right: 0.0, bottom: 0.0 }, style: face }) { mut v =>
+                    if card.mode is .Edit {
+                        write_face(mut v, card, typed, words, look, inner_wide, send)
+                    } else {
+                        read_face(mut v, card, said, words, look, inner_wide, line, send)
+                    }
+                }
+                v.row("tip", moved(tip - TIP, high - rule - 0.5)) { mut v =>
+                    v.canvas("arrow", ui.Size { w: TIP * 2.0, h: TIP + 1.0 }) { mut c, _t =>
+                        let (a, b, d) = (ui.canvas.Pt.new(0.0, 0.0), ui.canvas.Pt.new(TIP * 2.0, 0.0), ui.canvas.Pt.new(TIP, TIP))
+                        c.tri_solid(a, b, d, ink(p.panel), 0u32)
+                        let pen = ui.canvas.StrokeStyle { width: std.f32.max(rule, 0.5), ink: ink(p.quiet) }
+                        c.line(a, d, pen)
+                        c.line(d, b, pen)
+                    }
+                    v.decorative()
+                }
+            }
+        }
+    }
+}
+
+// The time and the words, each at its place.
+priv struct Said {
+    time: str
+    words: Vec<(str, f32, f32)>
+    wide: f32
+    lines: u64
+    // All of it, for a screen reader.
+    whole: str
+}
+
+priv fn said_lines<Msg>(mut v: ui.View<Msg>, card: controls.CommentCard, words: controls.CommentWords, look: controls.Look, room: f32) -> Said {
+    let code = font(look.code, look.d.text_size.small, 1.4)
+    let text = font(look.text, look.d.text_size.body, 1.4)
+    let time = span_text(card.at_ms, card.until_ms)
+    let (sign, gap) = LOVED
+    let x = (if card.loved { sign + gap } else { 0.0 }) + std.f32.ceil(v.measure_text(time, code))
+    let said = if card.text.is_empty() && card.loved { words.favourite.clone() } else { card.text.replace("\n", " ") }
+    let space = std.f32.max(v.measure_text("n n", text) - v.measure_text("nn", text), 1.0)
+    let out: Vec<(str, f32, f32)> = []
+    let (widest, line): (f32, u64) = (x, 0)
+    let high = std.f32.ceil(text.line_height)
+    // The first word keeps some distance from the time.
+    let next = x + 8.0
+    for word in said.split(" ") {
+        if word.is_empty() { continue }
+        let wide = std.f32.ceil(v.measure_text("$word", text))
+        if next > 0.0 && next + wide > room {
+            line += 1
+            next = 0.0
+        }
+        // A single word wider than the card is cut.
+        let shown = if wide > room { cut(mut v, "$word", text, room) } else { "$word" }
+        out.push((shown, next, line.to_f32() * high))
+        widest = std.f32.max(widest, std.f32.min(next + wide, room))
+        next = next + wide + space
+    }
+    Said { whole: if said.is_empty() { time.clone() } else { "$time $said" }, time, words: out, wide: std.f32.ceil(widest), lines: line + 1 }
+}
+
+// A spot as "1:24", a part as "1:24 – 1:38".
+priv fn span_text(at_ms: u64, until_ms: Option<u64>) -> str {
+    if until_ms is .Some(end) && end / 1000 > at_ms / 1000 { "${clock_text(at_ms)} – ${clock_text(end)}" } else { clock_text(at_ms) }
+}
+
+// How far something has come at `ms` that waits for `delay` and then takes `long`: from 0 to 1, fast at
+// first. Without movement everything is there at once.
+priv fn arrived(ms: u64, delay: u64, long: u64, look: controls.Look) -> f32 {
+    if movement_token(.Open, look) is .None { return 1.0 }
+    if ms <= delay { return 0.0 }
+    let rest = 1.0 - std.f32.min((ms - delay).to_f32() / std.num.max(long, 1).to_f32(), 1.0)
+    1.0 - rest * rest * rest
+}
+
+priv fn read_face<Msg: std.Clone>(mut v: ui.View<Msg>, card: controls.CommentCard, said: Said, words: controls.CommentWords, look: controls.Look, wide: f32, line: f32, send: |move controls.CommentAction| -> Msg) {
+    let p = look.p
+    let button = look.d.control_height.to_f32()
+    // However long the comment is, its last word starts within the time a card has to come.
+    let step = std.num.min(65, 2_800 / std.num.max(said.words.len(), 1))
+    let by_word = card.entry is .Words
+    v.col("read", ui.Box { w: .Hug, h: .Hug, gap: 2.0 }) { mut v =>
+        v.stack("said", ui.Box { w: .Fixed(wide), h: .Fixed(line * said.lines.to_f32()) }) { mut v =>
+            v.describe_label(said.whole)
+            let (sign, gap) = LOVED
+            let first = if by_word { arrived(card.age_ms, 140, 260, look) } else { 1.0 }
+            if card.loved {
+                v.row("loved", ui.Box { h: .Fixed(line), align: .Center, style: v.style(ui.Style { opacity: first }) }) { mut v =>
+                    icon(mut v, "icon", .HeartFull, sign, ink(p.accent_text))
+                    v.decorative()
+                }
+            }
+            v.row("time", ui.Box { h: .Hug, style: v.style(ui.Style { opacity: first }), ..moved(if card.loved { sign + gap } else { 0.0 }, 0.0) }) { mut v =>
+                v.row("line", ui.Box { h: .Fixed(line), align: .Center }) { mut v =>
+                    write(mut v, "text", said.time, look.code, look.d.text_size.small, p.accent_text)
+                    v.decorative()
+                }
+            }
+            for i in 0..said.words.len() {
+                let (word, x, y) = said.words[i].clone()
+                let part = if by_word { arrived(card.age_ms, 205 + i * step, 260, look) } else { 1.0 }
+                v.row("word$i", ui.Box { style: v.style(ui.Style { opacity: part }), ..moved(x, y + (1.0 - part) * 7.0) }) { mut v =>
+                    v.text("text", word, v.style(ui.Style { font: font(look.text, look.d.text_size.body, 1.4), color: .Some(ink(p.text)) }))
+                    v.decorative()
+                }
+            }
+        }
+        if card.mode is .Open {
+            let part = arrived(card.mode_ms, 180, 240, look)
+            v.row("foot", ui.Box { w: .Fixed(wide + INTO.0), h: .Fixed(button), align: .Center, style: v.style(ui.Style { opacity: part }) }) { mut v =>
+                play_from(mut v, words, look, send(.Play))
+                v.spacer("room", .Fill, .Hug)
+                card_tool(mut v, "edit", .Edit, p.text, words.edit, look, 1.0, send(.Edit))
+            }
+        }
+    }
+}
+
+priv fn write_face<Msg: std.Clone>(mut v: ui.View<Msg>, card: controls.CommentCard, typed: ui.TextField, words: controls.CommentWords, look: controls.Look, wide: f32, send: |move controls.CommentAction| -> Msg) {
+    let p = look.p
+    let button = look.d.control_height.to_f32()
+    // A new comment comes as a whole with its card.
+    let grown = card.mode_ms < card.age_ms
+    let (first, field) = if grown { (arrived(card.mode_ms, 60, 200, look), arrived(card.mode_ms, 50, 220, look)) } else { (1.0f32, 1.0f32) }
+    v.col("write", ui.Box { w: .Hug, h: .Hug, gap: 6.0 }) { mut v =>
+        v.row("top", ui.Box { w: .Fixed(wide + INTO.0), h: .Fixed(button), align: .Center, style: v.style(ui.Style { opacity: first }) }) { mut v =>
+            write(mut v, "time", span_text(card.at_ms, card.until_ms), look.code, look.d.text_size.small, p.accent_text)
+            v.spacer("room", .Fill, .Hug)
+            card_tool(mut v, "close", .Close, p.quiet, words.close, look, 1.0, send(.Close))
+        }
+        let text = font(look.text, look.d.text_size.body, 1.4)
+        let style = v.style(ui.Style {
+            font: text
+            // The hint is quieter than what was typed.
+            color: .Some(ink(if typed.value.is_empty() { p.quiet } else { p.text }))
+            caret_ink: .Some(ink(p.text))
+            bg: .Some(ink(p.bg)), hover_bg: .Some(ink(p.bg)), pressed_bg: .Some(ink(p.bg))
+            border: .Some(ink(p.quiet)), pressed_border: .Some(ink(p.text))
+            border_w: std.f32.max(look.d.line_width.to_f32(), 1.0)
+            radius: std.f32.min(look.d.corners.medium.to_f32(), button / 2.0)
+            pad: ui.Insets.xy(12.0, 8.0)
+            opacity: field
+        })
+        v.text_field("words", words.hint, typed, ui.FieldSpec { w: .Fixed(wide), h: .Fixed(button), font: .Some(text), style }) { move change => send(.Type { change: move change }) }
+        if card.can_save { v.on_key(.Enter, ui.Mods {}, send(.Save)) }
+        v.describe_label(words.comment)
+        v.row("foot", ui.Box { w: .Fixed(wide + INTO.0), h: .Fixed(button), align: .Center, gap: 2.0 }) { mut v =>
+            if !card.fresh { play_from(mut v, words, look, send(.Play)) }
+            v.spacer("room", .Fill, .Hug)
+            save_button(mut v, card.can_save, words, look, if grown { arrived(card.mode_ms, 150, 240, look) } else { 1.0 }, send(.Save))
+            card_tool(mut v, "love", if card.loved { .HeartFull } else { .Heart }, p.accent_text, words.love, look, if grown { arrived(card.mode_ms, 200, 240, look) } else { 1.0 }, send(.Love))
+            v.describe_switch(card.loved)
+            if !card.fresh { card_tool(mut v, "remove", .Bin, p.text, words.remove, look, if grown { arrived(card.mode_ms, 250, 240, look) } else { 1.0 }, send(.Remove)) }
+        }
+    }
+}
+
+// "Play from here" as small, quiet words.
+priv fn play_from<Msg: std.Clone>(mut v: ui.View<Msg>, words: controls.CommentWords, look: controls.Look, move msg: Msg) {
+    let small = font(look.text, look.d.text_size.small, 1.3)
+    let wide = std.f32.ceil(v.measure_text(words.play, small)) + 1.0
+    let high = std.f32.ceil(look.d.control_height.to_f32() * 0.75)
+    // The words begin at the edge of the text, and the light of the mouse goes around them.
+    v.stack("play", ui.Box { w: .Fixed(wide + 12.0), h: .Fixed(high) }) { mut v =>
+        tool_button(mut v, words.play, look, move msg)
+        v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center }) { mut v =>
+            v.decorative()
+            v.text("text", words.play.clone(), v.style(ui.Style { font: small, color: .Some(ink(look.p.quiet)) }))
+        }
+    }
+}
+
+// A round button with a sign, which comes from the right while `part` goes from 0 to 1.
+priv fn card_tool<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, sign: controls.Icon, colour: u32, name: str, look: controls.Look, part: f32, move msg: Msg) {
+    let high = look.d.control_height.to_f32()
+    v.stack(key, ui.Box { w: .Fixed(high), h: .Fixed(high), style: v.style(ui.Style { opacity: part }) }) { mut v =>
+        tool_button(mut v, name, look, move msg)
+        v.col("sign", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, style: v.style(ui.Style { scale: 0.7 + 0.3 * part }) }) { mut v =>
+            v.decorative()
+            icon(mut v, "icon", sign, 18.0, ink(colour))
+        }
+    }
+}
+
+// Save, which lights up once there is something to save.
+priv fn save_button<Msg: std.Clone>(mut v: ui.View<Msg>, ready: bool, words: controls.CommentWords, look: controls.Look, part: f32, move msg: Msg) {
+    let p = look.p
+    let high = look.d.control_height.to_f32()
+    v.stack("save", ui.Box { w: .Fixed(high), h: .Fixed(high), style: v.style(ui.Style { opacity: if ready { part } else { part * 0.45 } }) }) { mut v =>
+        if ready {
+            let style = v.style(ui.Style {
+                bg: .Some(ink(p.accent)), hover_bg: .Some(ink(p.accent)), pressed_bg: .Some(ink(p.accent))
+                border: .Some(ink(p.accent)), pressed_border: .Some(ink(p.text)), hover_border: .Some(ink(p.accent_text))
+                border_w: std.f32.max(look.d.line_width.to_f32(), 1.0)
+                radius: std.f32.min(look.d.corners.round.to_f32(), high / 2.0)
+                pad: ui.Insets.zero()
+            })
+            v.button_box("action", "", .Fill, .Fill, style, move msg)
+            v.describe_label(words.save)
+        }
+        v.col("sign", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, style: v.style(ui.Style { scale: 0.7 + 0.3 * part }) }) { mut v =>
+            v.decorative()
+            icon(mut v, "icon", .Save, 18.0, ink(if ready { p.on_accent } else { p.text }))
+        }
+    }
+}

@@ -45,7 +45,7 @@ fn write_lines<Msg>(mut v: ui.View<Msg>, key: str, text: str, f: ui.Font, colour
 }
 
 // The longest start of `text` that fits with "…" behind it.
-priv fn cut<Msg>(mut v: ui.View<Msg>, text: str, f: ui.Font, width: f32) -> str {
+fn cut<Msg>(mut v: ui.View<Msg>, text: str, f: ui.Font, width: f32) -> str {
     let (fits, too_long): (u64, u64) = (0, text.len())
     while too_long - fits > 1 {
         let middle = text.floor_char_boundary((fits + too_long) / 2)

@@ -217,7 +217,7 @@ fn marked_line<Msg: std.Clone>(
 }
 
 // A box that hugs what is in it, moved right and down in the stack around it.
-priv fn moved(x: f32, y: f32) -> ui.Box { ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: std.f32.max(x, 0.0), top: y, right: 0.0, bottom: 0.0 } } }
+fn moved(x: f32, y: f32) -> ui.Box { ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: std.f32.max(x, 0.0), top: y, right: 0.0, bottom: 0.0 } } }
 
 // The time at a place of the window, on a line that spans `length`.
 priv fn line_time(x: f32, line: ui.Rect, length: u64) -> u64 {
