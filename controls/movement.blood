@@ -113,6 +113,54 @@ pub fn presence<Msg>(mut v: ui.View<Msg>, key: str, open: bool, kind: controls.M
     controls.Presence { shown: open || part > 0.0, opacity: std.f32.min(std.f32.max(part, 0.0), 1.0), away: (1.0 - part) * way_of(kind, look) }
 }
 
+/// The number called `name` on its way to `target`, with the speed of `kind`: how far a bar is filled, how
+/// wide a panel is. The first call starts at `target`. Call it in every draw, like `presence`.
+pub fn movement_number<Msg>(mut v: ui.View<Msg>, name: str, target: f32, kind: controls.Movement, look: controls.Look) -> f32 {
+    match movement_token(kind, look) { .Some(token) => v.spring(name, target, token), .None => target }
+}
+
+/// `look` with its colours on their way from those of the last draw, so that the whole window fades when
+/// the user changes the theme or switches to light. Sizes, fonts and times change at once. Call it once
+/// at the top of `draw`, in every draw, and give the result to everything below.
+///
+/// ```blood
+/// let look = controls.fading_look(mut v, controls.Look.of(theme.find(s.theme), s.light))
+/// ```
+pub fn fading_look<Msg>(mut v: ui.View<Msg>, move look: controls.Look) -> controls.Look {
+    let .Some(token) = movement_token(.Switch, look) else { return look }
+    let even = motion.Token { enter: motion.Spring { bounce: 0.0, ..token.enter }, exit: motion.Spring { bounce: 0.0, ..token.exit } }
+    let p = look.p
+    let now = theme.Palette {
+        radius: p.radius
+        bg: fading(mut v, "bg", p.bg, even)
+        side: fading(mut v, "side", p.side, even)
+        side_text: fading(mut v, "side_text", p.side_text, even)
+        side_quiet: fading(mut v, "side_quiet", p.side_quiet, even)
+        panel: fading(mut v, "panel", p.panel, even)
+        raised: fading(mut v, "raised", p.raised, even)
+        line: fading(mut v, "line", p.line, even)
+        text: fading(mut v, "text", p.text, even)
+        quiet: fading(mut v, "quiet", p.quiet, even)
+        accent: fading(mut v, "accent", p.accent, even)
+        on_accent: fading(mut v, "on_accent", p.on_accent, even)
+        accent_text: fading(mut v, "accent_text", p.accent_text, even)
+        ok: fading(mut v, "ok", p.ok, even)
+        warn: fading(mut v, "warn", p.warn, even)
+        bad: fading(mut v, "bad", p.bad, even)
+    }
+    controls.Look { p: now, ..look }
+}
+
+// A colour, each of its three parts on its way.
+priv fn fading<Msg>(mut v: ui.View<Msg>, name: str, rgb: u32, token: motion.Token) -> u32 {
+    let out: u32 = 0
+    for shift in [16u32, 8, 0] {
+        let part = v.spring("look $name $shift", ((rgb >> shift) & 0xff).to_f32(), token)
+        out = out | (std.f32.min(std.f32.max(part, 0.0), 255.0).round().to_u32() << shift)
+    }
+    out
+}
+
 // Monitor moves in jumps. A spring cannot, so its way is rounded to the nearest step.
 priv fn in_steps(part: f32, look: controls.Look) -> f32 {
     match look.d.motion.curve {

@@ -243,3 +243,81 @@ test "with less motion a dialog is there and gone at once" {
     assert seen_at(mut w, mut s, sign_panel(), 3) is .None
     assert seen_at(mut w, mut s, sign_dark(), 3) is .None
 }
+
+priv struct Changing {
+    look: controls.Look
+    part: f32 = 0.2
+    endless: bool = false
+}
+
+// The colour of the ground and the part are read back as sizes of spacers.
+priv fn draw_changing(s: Changing, mut v: ui.View<f32>) {
+    let look = controls.fading_look(mut v, s.look.clone())
+    v.col("root", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        v.spacer("colour", .Fixed((look.p.bg & 0xff).to_f32()), .Fixed(((look.p.bg >> 16) & 0xff).to_f32()))
+        let seen = controls.movement_number(mut v, "part", s.part, .Room, s.look)
+        v.spacer("part", .Fixed(seen * 100.0), .Fixed(1.0))
+        controls.progress_bar(mut v, "bar", if s.endless { .None } else { .Some(s.part) }, 0.0, "Loading", look, 120.0)
+    }
+}
+
+priv fn on_changing(mut s: Changing, move msg: f32, move cmds: ui.Cmds<f32>) -> ui.Cmds<f32> {
+    s.part = msg
+    move cmds
+}
+
+priv fn changing_at(mut w: ui.Scene<f32>, mut s: Changing, name: str, tick: u64) -> ui.Rect {
+    w.input_with(mut s, .Tick { now_ns: tick * TICK }, draw_changing, on_changing)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_changing)
+    let .Some(r) = w.rect_of(ui.Id.root().child("root").child(name)) else { assert false; return ui.Rect.zero() }
+    r
+}
+
+test "progress glides to a new value, and a screen reader hears it at once" {
+    let w = ui.Scene.open<f32>(64, 400.0, 400.0)
+    let s = Changing { look: look_of("vein") }
+    assert changing_at(mut w, mut s, "part", 1).w == 20.0
+    ui.dispatch_with(mut w, mut s, 0.8, draw_changing, on_changing)
+    let some: u64 = 0
+    let last: f32 = 20.0
+    for i in 2..60u64 {
+        let now = changing_at(mut w, mut s, "part", i).w
+        assert now >= last
+        if now > 21.0 && now < 79.0 { some += 1 }
+        last = now
+        if i == 3 { assert std.text.from_utf8_lossy(w.a11y.curr.name_bytes()).contains("80 %") }
+    }
+    assert some > 5 && last == 80.0
+    assert !w.wants_frame_now()
+}
+
+test "a bar without a known end keeps moving, and stands still with less motion" {
+    for still in [false, true] {
+        let w = ui.Scene.open<f32>(64, 400.0, 400.0)
+        let s = Changing { look: controls.Look { less_motion: still, ..look_of("vein") }, endless: true }
+        for i in 1..4u64 { let _ = changing_at(mut w, mut s, "bar", i) }
+        assert w.wants_frame_now() == !still
+    }
+}
+
+test "all colours fade to those of a new theme, and a theme without movement changes at once" {
+    let w = ui.Scene.open<f32>(64, 400.0, 400.0)
+    let s = Changing { look: look_of("vein") }
+    let (dark, light) = (theme.find("vein").dark.bg, theme.find("vein").light.bg)
+    assert changing_at(mut w, mut s, "colour", 1).w == (dark & 0xff).to_f32()
+    s.look = controls.Look.of(theme.find("vein"), true)
+    w.invalidate()
+    let between: u64 = 0
+    for i in 2..60u64 {
+        let now = changing_at(mut w, mut s, "colour", i).w
+        if now > (dark & 0xff).to_f32() + 5.0 && now < (light & 0xff).to_f32() - 5.0 { between += 1 }
+    }
+    assert between > 3
+    let end = changing_at(mut w, mut s, "colour", 60)
+    assert end.w == (light & 0xff).to_f32() && end.h == ((light >> 16) & 0xff).to_f32()
+    assert !w.wants_frame_now()
+    s.look = look_of("xray")
+    w.invalidate()
+    assert changing_at(mut w, mut s, "colour", 61).w == (theme.find("xray").dark.bg & 0xff).to_f32()
+}

@@ -88,7 +88,7 @@ They include a music player bar, rows of a list of songs, a filter bar, menus, c
 
 ### Movement
 
-[How things move](docs/motion.md) has the rules for every app: six movements with the times of the theme, and what stays still. `controls.presence` lets a dialog, a message or a player bar come and go by them, and `controls.movement_token` gives the springs for everything else.
+[How things move](docs/motion.md) has the rules for every app: six movements with the times of the theme, and what stays still. The controls move by them on their own. `controls.presence`, `controls.movement_enter` and `controls.movement_leave` let the dialogs, messages and bars of your app come and go, and `controls.fading_look` fades all colours when the user changes the theme.
 
 ### Sign-in
 
@@ -364,6 +364,7 @@ The moving signs move by themselves and stand still with `Look.less_motion`.
 | `controls.colour_swatches` | one colour from a row of round samples, each with a name for screen readers; the ring marks the chosen one |
 | `controls.order_list` | rows whose order the user sets, such as the songs of a record: a handle to drag or to move with Up and Down, number, title, a second text, a length and a button that takes the row out |
 | `controls.progress_ring` | a small ring with a short text in it |
+| `controls.progress_bar` | a bar that shows how far something is, or that something runs without a known end |
 | `controls.knob` | a rotary knob for a value in a range, with its name and value in text |
 | `controls.bar_chart` | a row of bars with a label under each and one marked, such as costs per day; Enter, the arrows, Home, End or a press read a bar (`controls.BarChart`, `controls.ChartBar`) |
 | `controls.text_row` | a label on the left and its value on the right |

@@ -93,7 +93,7 @@ pub fn tool_chips<Msg>(
                 let target = calls[i].target.clone()
                 let chip_wide = std.f32.min(std.f32.ceil(v.measure_text(target, code)) + 1.0, target_wide)
                 let name = if calls[i].running { "${calls[i].label} $target, ${words.running}" } else { "${calls[i].label} $target" }
-                v.stack("call$i", ui.Box { w: .Fixed(width), h: .Fixed(high) }) { mut v =>
+                v.stack("call$i", ui.Box { w: .Fixed(width), h: .Fixed(high), style: v.style(movement_enter(.Open, 0.0, look)) }) { mut v =>
                     let style = v.style(ui.Style {
                         bg: .Some(ui.Color.clear())
                         hover_bg: .Some(ink(p.raised))
@@ -132,7 +132,7 @@ pub fn tool_chips<Msg>(
                 if calls[i].open && !calls[i].detail.is_empty() {
                     let indent = TOOL_SIGN + gap * 2.0
                     let inner = std.f32.max(width - indent, 1.0)
-                    v.col("detail$i", ui.Box { w: .Fixed(width), h: .Hug, pad: ui.Insets { left: indent, top: 0.0, right: 0.0, bottom: look.d.space.xs.to_f32() } }) { mut v =>
+                    v.col("detail$i", ui.Box { w: .Fixed(width), h: .Hug, pad: ui.Insets { left: indent, top: 0.0, right: 0.0, bottom: look.d.space.xs.to_f32() }, style: v.style(movement_enter(.Open, 0.0, look)) }) { mut v =>
                         for j in 0..calls[i].detail.len() {
                             card_text(mut v, "line$j", calls[i].detail[j].clone(), code, p.quiet, inner)
                         }

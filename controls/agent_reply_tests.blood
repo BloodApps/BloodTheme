@@ -46,6 +46,7 @@ priv fn on_reply(mut s: Reply, move msg: ReplyMsg, move cmds: ui.Cmds<ReplyMsg>)
 priv struct ReplyShown {
     w: ui.Scene<ReplyMsg>
     sh: ui.FakeShell
+    now: u64 = 0
 }
 
 priv fn open_reply(mut s: Reply) -> ReplyShown {
@@ -54,8 +55,11 @@ priv fn open_reply(mut s: Reply) -> ReplyShown {
     c
 }
 
+// Long enough for every movement to end.
 priv fn ReplyShown.turn(mut c: ReplyShown, mut s: Reply) {
     for _i in 0..3u64 {
+        c.now += 500_000_000
+        c.w.input_with(mut s, .Tick { now_ns: c.now }, draw_reply, on_reply)
         c.w.invalidate()
         let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, draw_reply)
     }

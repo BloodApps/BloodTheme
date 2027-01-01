@@ -28,9 +28,15 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 - The websites share one menu (`web/menu.js`) that every page loads when it is shown, so that a change to it or a new
   page is on all websites at once. It folds to a strip of logos and stays folded on every website.
 - `controls.movement_enter` and `controls.movement_leave`: the styles that let a dialog or a menu of an app appear and fade away.
+- `controls.progress_bar`: a bar that is filled as the theme draws progress and glides to a new value, or shows a piece that runs
+  along it while the end is not known.
+- `controls.fading_look`: one line at the top of `draw` lets all colours fade when the user changes the theme or switches to light.
+- `controls.movement_number`: a number on its way to a new value, such as how far a bar is filled.
 
 ### Changed
 
+- The bar of `controls.running_card` and `controls.progress_ring` glide to a new value. What `controls.thinking`,
+  `controls.tool_chips`, `controls.task_plan` and the sources of `controls.streaming_text` unfold fades in.
 - `controls.choice_menu`, the menus of `controls.filter_bar` and `controls.sign_in_modal` come and go: a menu travels out of its
   button, and the window darkens behind the dialog. An app needs no change, but a test without a window has to send
   `ui.Input.Tick` before it presses something in them, because they start transparent.
