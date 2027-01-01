@@ -516,7 +516,7 @@ priv fn seek<Msg: std.Clone>(
     v.on_key(.End, ui.Mods {}, send(.Seek { ms: length }))
 }
 
-priv fn write<Msg>(mut v: ui.View<Msg>, key: str, text: str, face: u8, size: u32, colour: u32) {
+fn write<Msg>(mut v: ui.View<Msg>, key: str, text: str, face: u8, size: u32, colour: u32) {
     v.text(key, text, v.style(ui.Style { font: font(face, size, 1.3), color: .Some(ink(colour)) }))
 }
 

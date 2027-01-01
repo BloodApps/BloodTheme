@@ -1,0 +1,132 @@
+/// Tests of the comment card.
+namespace controls
+
+priv enum NoteMsg { Card { action: controls.CommentAction }, Beside, Below }
+
+priv struct NoteDesk {
+    card: Option<controls.CommentCard> = .None
+    typed: ui.TextField = ui.TextField {}
+    still: bool = true
+    x: f32 = 300.0
+    got: Vec<str> = []
+}
+
+priv const NOTE_WINDOW: ui.Size = ui.Size { w: 600.0, h: 400.0 }
+
+priv fn note_draw(s: NoteDesk, mut v: ui.View<NoteMsg>) {
+    let look = controls.Look { less_motion: s.still, ..controls.Look.of(theme.find("vein"), false) }
+    v.stack("all", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        v.button_box("below", "", .Fill, .Fill, v.style(ui.Style {}), .Below)
+        if s.card is .Some(card) {
+            if !(card.mode is .Seen) { controls.comment_behind(mut v, "behind", .Beside) }
+            controls.comment_card(mut v, "card", card, s.typed, controls.CommentWords {}, look, (s.x, 300.0), NOTE_WINDOW) { move action => .Card { action: move action } }
+        }
+    }
+}
+
+priv fn note_on(mut s: NoteDesk, move msg: NoteMsg, move cmds: ui.Cmds<NoteMsg>) -> ui.Cmds<NoteMsg> {
+    s.got.push(match move msg {
+        .Below => "below",
+        .Beside => "beside",
+        .Card { action } => match move action {
+            .Play => "play",
+            .Edit => "edit",
+            .Type { change } => {
+                let _ = s.typed.apply_change(change)
+                "type"
+            }
+            .Love => "love",
+            .Save => "save",
+            .Remove => "remove",
+            .Close => "close",
+        },
+    })
+    move cmds
+}
+
+priv fn note_press(mut w: ui.Scene<NoteMsg>, mut s: NoteDesk, x: f32, y: f32) {
+    w.input_with(mut s, .Down { x, y }, note_draw, note_on)
+    w.input_with(mut s, .Up { x, y }, note_draw, note_on)
+}
+
+priv fn note_scene(s: NoteDesk) -> ui.Scene<NoteMsg> {
+    let w = ui.Scene.open<NoteMsg>(512, NOTE_WINDOW.w, NOTE_WINDOW.h)
+    let sh = ui.FakeShell {}
+    for _i in 0..3u64 {
+        w.invalidate()
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, note_draw)
+    }
+    w
+}
+
+priv fn note_part(mode: controls.CommentMode, part: str) -> ui.Id { controls.comment_part_id(ui.Id.root().child("all"), "card", mode, part) }
+
+priv fn note_press_part(mut w: ui.Scene<NoteMsg>, mut s: NoteDesk, part: str) {
+    let .Some(card) = s.card else { return }
+    let .Some(r) = w.rect_of(note_part(card.mode, part)) else { assert false; return }
+    note_press(mut w, mut s, r.x + r.w / 2.0, r.y + r.h / 2.0)
+}
+
+test "a card that popped up has no buttons and lets the mouse through" {
+    let s = NoteDesk { card: .Some(controls.CommentCard { at_ms: 84_000, text: "More bass here", loved: true }) }
+    let w = note_scene(s)
+    assert w.rect_of(note_part(.Seen, "play")) is .None && w.rect_of(note_part(.Seen, "edit")) is .None
+    note_press(mut w, mut s, 300.0, 280.0)
+    assert s.got == ["below"]
+}
+
+test "an open card plays, edits and closes, and a press beside it does not reach the page" {
+    let s = NoteDesk { card: .Some(controls.CommentCard { at_ms: 84_000, text: "More bass here", mode: .Open }) }
+    let w = note_scene(s)
+    note_press_part(mut w, mut s, "play")
+    note_press_part(mut w, mut s, "edit")
+    w.input_with(mut s, .Key { key: .Escape }, note_draw, note_on)
+    note_press(mut w, mut s, 20.0, 20.0)
+    assert s.got == ["play", "edit", "close", "beside"]
+}
+
+test "a card that is written saves only what can be saved, and a new one has nothing to remove" {
+    let s = NoteDesk { card: .Some(controls.CommentCard { at_ms: 84_000, until_ms: .Some(90_000), mode: .Edit, fresh: true }) }
+    let w = note_scene(s)
+    for part in ["save", "remove", "play"] { assert w.rect_of(note_part(.Edit, part)) is .None }
+    note_press_part(mut w, mut s, "love")
+    note_press_part(mut w, mut s, "close")
+    assert s.got == ["love", "close"]
+    s.card = .Some(controls.CommentCard { at_ms: 84_000, mode: .Edit, can_save: true })
+    s.got = []
+    w = note_scene(s)
+    note_press_part(mut w, mut s, "words")
+    w.input_with(mut s, .Commit { text: "a" }, note_draw, note_on)
+    assert s.typed.value == "a"
+    w.input_with(mut s, .Key { key: .Enter }, note_draw, note_on)
+    for part in ["save", "remove", "play"] { note_press_part(mut w, mut s, part) }
+    assert s.got == ["type", "save", "save", "remove", "play"]
+}
+
+test "the card stays inside the window wherever it points" {
+    for mode in [controls.CommentMode.Seen, .Open, .Edit] {
+        for x in [0.0f32, 300.0, 600.0] {
+            let s = NoteDesk { x, card: .Some(controls.CommentCard { at_ms: 3_700_000, text: "One two three four five six seven eight nine ten eleven twelve", mode }) }
+            let w = note_scene(s)
+            let .Some(r) = w.rect_of(ui.Id.root().child("all").child("card").child("place").child("card").child("face")) else { assert false; return }
+            assert r.x >= 8.0 && r.x + r.w <= 592.5 && r.y >= 8.0 && r.y + r.h < 300.0
+        }
+    }
+}
+
+test "words come one after the other, and all at once where nothing moves" {
+    let moving = controls.Look.of(theme.find("vein"), false)
+    let still = controls.Look { less_motion: true, ..controls.Look.of(theme.find("vein"), false) }
+    assert arrived(100, 140, 260, moving) == 0.0
+    let half = arrived(270, 140, 260, moving)
+    assert half > 0.5 && half < 1.0
+    assert arrived(400, 140, 260, moving) == 1.0
+    assert arrived(0, 140, 260, still) == 1.0
+    assert arrived(COMMENT_COMES_MS, 205 + 2_800, 260, moving) == 1.0
+}
+
+test "a place is written as a time, and a part with both ends" {
+    assert span_text(84_000, .None) == "1:24"
+    assert span_text(84_000, .Some(84_500)) == "1:24"
+    assert span_text(84_000, .Some(98_000)) == "1:24 – 1:38"
+}
