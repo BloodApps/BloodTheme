@@ -935,3 +935,182 @@ test "with a text for choosing, a wide version row has a button that says it and
         for a in s.got { assert a == controls.RowAction.Keep }
     }
 }
+
+// A song over one of its versions, as an app with a column for the letters shows them.
+priv struct Pair {
+    words: controls.RowWords
+    look: controls.Look = controls.Look.of(theme.find("vein"), false)
+    got: Vec<(bool, controls.RowAction)> = []
+    wide: f32 = 960.0
+    rating: u8 = 0
+    kept: bool = false
+    sort: Option<controls.RowSort> = .None
+    sorted: Vec<controls.RowColumn> = []
+    versions: str = ""
+}
+
+@derive(Copy)
+priv enum PairMsg {
+    Row { version: bool, action: controls.RowAction },
+    Sort { column: controls.RowColumn },
+}
+
+priv fn draw_pair(s: Pair, mut v: ui.View<PairMsg>) {
+    v.col("list", ui.Box { w: .Fixed(s.wide) }) { mut v =>
+        controls.media_head_sorted(mut v, "head", s.words, s.look, s.wide, s.sort) { column => .Sort { column } }
+        let song = controls.MediaRow { sound: .Silent, title: "Paper Boats", subtitle: "Example", mark: .Some(controls.RowMark { text: "B", kind: 3 }), fold: .Some(controls.RowFold { count: 2, open: true, text: s.versions.clone() }), length: "3:09", format: "WAV", link: true }
+        controls.media_row(mut v, "song", song, s.words, s.look, s.wide) { action => .Row { version: false, action } }
+        let one = controls.MediaRow { sound: .Ready, title: "Paper Boats", child: true, mark: .Some(controls.RowMark { text: "A", kind: 0 }), keep: .Some(s.kept), rating: .Some(s.rating), length: "3:01", format: "WAV", link: true }
+        controls.media_row(mut v, "one", one, s.words, s.look, s.wide) { action => .Row { version: true, action } }
+    }
+}
+
+priv fn on_pair(mut s: Pair, move msg: PairMsg, move cmds: ui.Cmds<PairMsg>) -> ui.Cmds<PairMsg> {
+    match move msg {
+        .Row { version, action } => s.got.push((version, action)),
+        .Sort { column } => s.sorted.push(column),
+    }
+    move cmds
+}
+
+priv fn pair() -> Pair {
+    Pair { words: controls.RowWords { lead_mark: true, keep_final: true, keep_text: "Choose", kept_text: "Chosen" } }
+}
+
+priv struct Two {
+    w: ui.Scene<PairMsg>
+    sh: ui.FakeShell
+}
+
+priv fn open_pair(s: Pair) -> Two {
+    let c = Two { w: ui.Scene.open<PairMsg>(256, s.wide, 220.0), sh: ui.FakeShell {} }
+    c.turn(s)
+    c
+}
+
+priv fn Two.turn(mut c: Two, s: Pair) {
+    for _i in 0..3u64 {
+        c.w.invalidate()
+        let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, draw_pair)
+    }
+}
+
+priv fn Two.send(mut c: Two, mut s: Pair, move ev: ui.Input) {
+    c.w.input_with(mut s, ev, draw_pair, on_pair)
+    c.turn(s)
+}
+
+priv fn Two.rect(c: Two, id: ui.Id) -> ui.Rect {
+    let .Some(r) = c.w.rect_of(id) else { assert false; return ui.Rect.zero() }
+    r
+}
+
+priv fn Two.click(mut c: Two, mut s: Pair, id: ui.Id) {
+    let r = c.rect(id)
+    let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    c.send(mut s, .Move { x, y })
+    c.send(mut s, .Down { x, y })
+    c.send(mut s, .Up { x, y })
+}
+
+priv fn Two.heard(c: Two, id: ui.Id) -> str { c.w.a11y.speak(id) }
+
+priv fn list_id() -> ui.Id { ui.Id.root().child("list") }
+
+test "the columns of a version stand under those of its song, also with a button to choose it" {
+    for width in [640.0f32, MEDIA_ROW_WIDE, 1100.0] {
+        let s = pair()
+        s.wide = width
+        let c = open_pair(s)
+        let song = c.rect(controls.media_link_id(list_id(), "song"))
+        let one = c.rect(controls.media_link_id(list_id(), "one"))
+        assert song.x == one.x
+        // The choosing stands before those columns.
+        let choose = c.rect(controls.media_choose_id(list_id(), "one"))
+        assert choose.x + choose.w < one.x
+        // The letters have a column, so the buttons of the sound stand under each other too.
+        assert c.w.rect_of(controls.media_sound_id(list_id(), "one")) is .Some(sound) && sound.x > 0.0
+        assert ui.lint_layout(c.w, ui.LayoutLintConfig {}).is_empty()
+    }
+}
+
+test "a narrow row with a column of marks leaves out the length before its name is cut short" {
+    let s = pair()
+    s.wide = controls.MEDIA_ROW_MIN_WIDTH
+    let c = open_pair(s)
+    let what = list_id().child("song").child("cells").child("song").child("what")
+    let name = std.text.from_utf8_lossy(c.w.a11y.curr.name_bytes())
+    assert !name.contains("3:09")
+    let .Some(r) = c.w.rect_of(what) else { assert false; return }
+    assert r.w >= 48.0
+    s.wide = controls.MEDIA_ROW_NARROW - 1.0
+    assert std.text.from_utf8_lossy(open_pair(s).w.a11y.curr.name_bytes()).contains("3:09")
+    // The button of the versions shows its number only, so its words take no room from the name.
+    s.wide = controls.MEDIA_ROW_MIN_WIDTH
+    let plain = open_pair(s).rect(what).w
+    s.versions = "2 versions"
+    assert open_pair(s).rect(what).w == plain
+}
+
+test "a silent row shows a play sign that is no button" {
+    let c = open_pair(pair())
+    assert c.w.rect_of(controls.media_sound_id(list_id(), "song")) is .None
+    assert std.text.from_utf8_lossy(c.w.a11y.curr.name_bytes()).contains("No sound file")
+}
+
+test "the stars of a version send the new rating, and the last given one takes it away" {
+    for width in [controls.MEDIA_ROW_MIN_WIDTH, 420.0, 640.0, 1100.0] {
+        let s = pair()
+        s.wide = width
+        s.rating = 2
+        let c = open_pair(s)
+        let four = controls.media_star_id(list_id(), "one", 4)
+        assert c.heard(four) == "Rate: Paper Boats, A: 4 of 5 stars, radio button"
+        c.click(mut s, four)
+        c.click(mut s, controls.media_star_id(list_id(), "one", 2))
+        assert s.got == [(true, controls.RowAction.Rate { stars: 4 }), (true, controls.RowAction.Rate { stars: 0 })]
+        assert ui.lint_layout(c.w, ui.LayoutLintConfig {}).is_empty()
+    }
+}
+
+test "the kept version that is final is a mark and no button" {
+    for width in [420.0f32, 640.0, 1100.0] {
+        let s = pair()
+        s.wide = width
+        s.kept = true
+        let c = open_pair(s)
+        assert c.w.rect_of(controls.media_choose_id(list_id(), "one")) is .None
+        assert c.w.rect_of(controls.media_keep_id(list_id(), "one")) is .None
+        let all = std.text.from_utf8_lossy(c.w.a11y.curr.name_bytes())
+        assert all.contains("Kept version: Paper Boats, A")
+    }
+}
+
+test "a pencil stands in the place of the link and sends Edit" {
+    for width in [360.0f32, 960.0] {
+        let s = table(.Silent)
+        s.wide = width
+        s.m.edit = true
+        let c = open_rows(s)
+        let r = c.tab(mut s)
+        assert c.w.focused() == controls.media_edit_id(ui.Id.root().child("list"), "row")
+        assert c.said() == "Continue: Paper Boats, button"
+        c.click(mut s, r)
+        assert s.got == [controls.RowAction.Edit]
+    }
+}
+
+test "a head that sorts says so, and shows which way" {
+    let s = pair()
+    s.wide = 1100.0
+    let c = open_pair(s)
+    let title = controls.media_head_id(list_id(), "head", .Title)
+    assert c.heard(title) == "Sort by Title, button"
+    c.click(mut s, title)
+    c.click(mut s, controls.media_head_id(list_id(), "head", .Length))
+    assert s.sorted == [controls.RowColumn.Title, .Length]
+    s.sort = .Some(controls.RowSort { column: .Title, back: true })
+    c.turn(s)
+    assert c.heard(title) == "Sort by Title, descending, button"
+    assert ui.lint_layout(c.w, ui.LayoutLintConfig {}).is_empty()
+}

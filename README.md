@@ -182,12 +182,12 @@ Every row needs a key of its own that stays with its song. Two rows with the sam
 
 | Part | What it does |
 |---|---|
-| `controls.MediaRow` | what a row shows. `sound` is `.Ready`, `.Playing`, `.Paused`, `.Missing`, `.Loading`, `.Failed`, `.Unavailable` or `.Elsewhere` |
+| `controls.MediaRow` | what a row shows. `sound` is `.Ready`, `.Playing`, `.Paused`, `.Missing`, `.Loading`, `.Failed`, `.Unavailable`, `.Elsewhere` or `.Silent` |
 | `controls.RowMark`, `controls.RowFold` | the badge before a title, and the button that folds versions open |
-| `controls.RowAction` | what the user wants: `.Play`, `.Pause`, `.Download`, `.Open` (the link, or a sound that plays elsewhere), `.Delete` (the bin), `.Format` to choose the format, `.Fold` and `.Keep` for versions, `.Like` for the heart, `.Comments` for the speech bubble. `.Wait` is a press on a running download: there is nothing to do |
+| `controls.RowAction` | what the user wants: `.Play`, `.Pause`, `.Download`, `.Open` (the link, or a sound that plays elsewhere), `.Delete` (the bin), `.Format` to choose the format, `.Fold` and `.Keep` for versions, `.Like` for the heart, `.Comments` for the speech bubble, `.Rate` for a star, `.Edit` for the pencil. `.Wait` is a press on a running download: there is nothing to do |
 | `controls.RowWords` | the words of the rows and the column heads, in English unless you set them |
-| `controls.media_head` | the names of the columns |
-| `controls.media_sound_id`, `controls.media_format_id`, `controls.media_link_id`, `controls.media_delete_id`, `controls.media_fold_id`, `controls.media_keep_id`, `controls.media_like_id`, `controls.media_comments_id`, `controls.media_fetch_id` | the `ui` ids of the buttons of a row, for an app that moves the keyboard itself and to place a menu |
+| `controls.media_head`, `controls.media_head_sorted` | the names of the columns; those of the second are buttons that send a `controls.RowColumn` to sort by, and show the `controls.RowSort` of the list |
+| `controls.media_sound_id`, `controls.media_format_id`, `controls.media_link_id`, `controls.media_delete_id`, `controls.media_fold_id`, `controls.media_keep_id`, `controls.media_like_id`, `controls.media_comments_id`, `controls.media_fetch_id`, `controls.media_star_id`, `controls.media_edit_id`, `controls.media_head_id` | the `ui` ids of the buttons of a row, for an app that moves the keyboard itself and to place a menu |
 | `controls.MEDIA_ROW_HEIGHT`, `controls.MEDIA_ROW_WIDE`, `controls.MEDIA_ROW_MIN_WIDTH` | a row is 56 points high and at least 320 wide. Below 860 it shows only the sign of the source and leaves out the size |
 | `controls.MEDIA_ROW_NARROW` | below 520 points, as on a phone, a row has no column heads: the name stands over the source and the second text of the row, then come the length (or the format button) and the link |
 
@@ -212,6 +212,11 @@ let second = controls.MediaRow { sound: .Elsewhere, title: s.title.clone(), chil
 - A row with `comments` has a speech bubble with their number and sends `.Comments`; the app shows and keeps them.
 - `.Elsewhere` is a sound that plays somewhere else, such as on a website: its button sends `.Open`. With `fetch` and an empty `format`, a download button stands in the column of the format and sends `.Download`, and `.Wait` while the sound is `.Loading`. Leave `fetch` on when the download is done and fill `format`: the format keeps the keyboard there. Without `fetch` only a format that can be chosen does.
 - A screen reader hears the letters of the mark with the title on every button of the row.
+- With `RowWords.lead_mark` the badges have a column of their own before the button of the sound, a row without one shows a dash there, and versions are not indented.
+- With `rating` a row has five stars, which send `.Rate`. On a version they stand in the place of the title.
+- With `RowWords.keep_final` the kept version is a mark and no button: another one is chosen to change it.
+- The button that chooses a version stands in the room of its title, so that the columns of versions stand under those of their song.
+- `.Silent` is a row without sound: a grey play sign that cannot be pressed. With `edit` a pencil stands in the place of the link and sends `.Edit`.
 - A row of a song with versions, or of a version, makes room where its title would get too little, such as with the large controls of X-ray. A narrow one goes without the length, then without the place of a link it does not have, then without its indent and gaps. A wider one goes without the source, then a format that is no button, then the length, then its indent. A row with both `fold` and `keep` is not made for the narrowest widths.
 
 ### Filter bar
