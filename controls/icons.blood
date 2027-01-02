@@ -97,6 +97,14 @@ pub enum Icon {
     Filter,
     /// Choose several: a list with a box before each line.
     Boxes,
+    /// Take the last change back: an arrow that turns back to the left.
+    Undo,
+    /// Make a change again that was taken back: an arrow that turns to the right.
+    Redo,
+    /// Put one thing in the place of another: two arrows that pass each other.
+    Replace,
+    /// The address of something, to add it: two links of a chain. `Link` opens one instead.
+    Chain,
 }
 
 /// Draws `which` into a square of `size` points. It is only a picture: give the part around it a name.
@@ -221,6 +229,29 @@ pub fn icon<Msg>(mut v: ui.View<Msg>, key: str, which: controls.Icon, size: f32,
                     path(mut c, z, [(2.0, y), (6.5, y), (6.5, y + 4.5), (2.0, y + 4.5), (2.0, y)], pen)
                     path(mut c, z, [(9.0, y + 2.25), (14.5, y + 2.25)], pen)
                 }
+            }
+            .Undo => {
+                path(mut c, z, [(6.0, 3.0), (2.5, 6.5), (6.0, 10.0)], pen)
+                path(mut c, z, [(2.5, 6.5), (10.0, 6.5)], pen)
+                c.arc(at(z, 10.0, 9.75), 3.25 * z, -std.f32.PI / 2.0, std.f32.PI / 2.0, pen)
+                path(mut c, z, [(10.0, 13.0), (6.5, 13.0)], pen)
+            }
+            .Redo => {
+                path(mut c, z, [(10.0, 3.0), (13.5, 6.5), (10.0, 10.0)], pen)
+                path(mut c, z, [(13.5, 6.5), (6.0, 6.5)], pen)
+                c.arc(at(z, 6.0, 9.75), 3.25 * z, std.f32.PI / 2.0, std.f32.PI * 1.5, pen)
+                path(mut c, z, [(6.0, 13.0), (9.5, 13.0)], pen)
+            }
+            .Replace => {
+                path(mut c, z, [(2.0, 5.0), (13.5, 5.0)], pen)
+                path(mut c, z, [(11.0, 2.5), (13.5, 5.0), (11.0, 7.5)], pen)
+                path(mut c, z, [(14.0, 11.0), (2.5, 11.0)], pen)
+                path(mut c, z, [(5.0, 8.5), (2.5, 11.0), (5.0, 13.5)], pen)
+            }
+            .Chain => {
+                path(mut c, z, [(6.5, 4.5), (8.75, 2.25), (11.5, 2.0), (13.5, 3.25), (14.0, 5.75), (13.0, 7.5), (10.5, 9.75)], pen)
+                path(mut c, z, [(9.5, 11.5), (7.25, 13.75), (4.5, 14.0), (2.5, 12.75), (2.0, 10.25), (3.0, 8.5), (5.5, 6.25)], pen)
+                path(mut c, z, [(5.75, 10.25), (10.25, 5.75)], pen)
             }
             .Leave => {
                 path(mut c, z, [(9.5, 2.5), (13.5, 2.5), (13.5, 13.5), (9.5, 13.5)], pen)
