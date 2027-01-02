@@ -69,6 +69,7 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Changed
 
+- The column heads of `controls.media_head_sorted` get no fill under the pointer or while pressed.
 - The button that chooses a version of a media row stands in the room of its title, so the columns of versions
   line up with those of songs. The box that ticks a row has no fill behind it under the mouse.
 - The `Fine` waves are two thin lines close to the island, without rings.
