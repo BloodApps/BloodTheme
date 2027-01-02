@@ -103,6 +103,8 @@ pub enum Icon {
     Redo,
     /// Put one thing in the place of another: two arrows that pass each other.
     Replace,
+    /// The address of something, to add it: two links of a chain. `Link` opens one instead.
+    Chain,
 }
 
 /// Draws `which` into a square of `size` points. It is only a picture: give the part around it a name.
@@ -245,6 +247,11 @@ pub fn icon<Msg>(mut v: ui.View<Msg>, key: str, which: controls.Icon, size: f32,
                 path(mut c, z, [(11.0, 2.5), (13.5, 5.0), (11.0, 7.5)], pen)
                 path(mut c, z, [(14.0, 11.0), (2.5, 11.0)], pen)
                 path(mut c, z, [(5.0, 8.5), (2.5, 11.0), (5.0, 13.5)], pen)
+            }
+            .Chain => {
+                path(mut c, z, [(6.5, 4.5), (8.75, 2.25), (11.5, 2.0), (13.5, 3.25), (14.0, 5.75), (13.0, 7.5), (10.5, 9.75)], pen)
+                path(mut c, z, [(9.5, 11.5), (7.25, 13.75), (4.5, 14.0), (2.5, 12.75), (2.0, 10.25), (3.0, 8.5), (5.5, 6.25)], pen)
+                path(mut c, z, [(5.75, 10.25), (10.25, 5.75)], pen)
             }
             .Leave => {
                 path(mut c, z, [(9.5, 2.5), (13.5, 2.5), (13.5, 13.5), (9.5, 13.5)], pen)
