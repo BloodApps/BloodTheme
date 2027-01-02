@@ -530,10 +530,11 @@ priv fn head_cell<Msg>(mut v: ui.View<Msg>, column: controls.RowColumn, text: st
     let clear = ui.Color.clear()
     v.stack(key, ui.Box { w: .Fixed(width), h: .Fixed(HEAD_HIGH) }) { mut v =>
         v.stack("sort", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            // A head is a name, also under the pointer: it gets no fill, only the ring of the keyboard.
             let style = v.style(ui.Style {
                 bg: .Some(clear)
-                hover_bg: .Some(ink(p.raised))
-                pressed_bg: .Some(chosen_fill(p))
+                hover_bg: .Some(clear)
+                pressed_bg: .Some(clear)
                 radius: look.d.corners.small.to_f32()
                 pad: ui.Insets.zero()
             })
