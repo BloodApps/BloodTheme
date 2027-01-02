@@ -81,8 +81,8 @@ priv fn MarksScreen.drag(mut c: MarksScreen, mut s: MarksDesk, from: (f32, f32),
 
 priv fn marks_middle(r: ui.Rect) -> (f32, f32) { (r.x + r.w / 2.0, r.y + r.h / 2.0) }
 
-priv fn marks_line(s: MarksDesk) -> ui.Id { controls.player_line_id(ui.Id.root(), "player", s.wide) }
-priv fn marks_sign(s: MarksDesk, id: u64) -> ui.Id { controls.player_mark_id(ui.Id.root(), "player", s.wide, id) }
+priv fn marks_line(s: MarksDesk) -> ui.Id { controls.player_line_id(ui.Id.root(), "player", s.m, s.wide) }
+priv fn marks_sign(s: MarksDesk, id: u64) -> ui.Id { controls.player_mark_id(ui.Id.root(), "player", s.m, s.wide, id) }
 
 /// A song of 100 seconds at 20 seconds, with a comment, a loved part and a comment with a heart.
 priv fn marked_song(wide: f32) -> MarksDesk {
@@ -163,7 +163,7 @@ test "a drag in the lane marks a part, and its handles change it" {
     let .Part { from_ms: same, to_ms: further } = s.got[s.got.len() - 1] else { assert false; return }
     assert same == from_ms && further >= 39_900 && further <= 40_100
     // So do the arrow keys, and no end passes the other.
-    c.focus(mut s, controls.player_handle_id(ui.Id.root(), "player", s.wide, true))
+    c.focus(mut s, controls.player_handle_id(ui.Id.root(), "player", s.m, s.wide, true))
     c.send(mut s, .Key { key: .Right })
     assert s.got[s.got.len() - 1] == .Part { from_ms: same + 1_000, to_ms: further }
 }
@@ -216,7 +216,7 @@ test "the island is as high as it says, with the progress and with a waveform" {
                 assert c.w.rect_of(tool).is_none() == compact
                 if !compact {
                     let card = c.at(ui.Id.root().child("player").child("card"))
-                    for id in [marks_line(s), tool, controls.player_seek_id(ui.Id.root(), "player", wide)] {
+                    for id in [marks_line(s), tool, controls.player_seek_id(ui.Id.root(), "player", controls.MusicPlayer { state: .Paused, marking: .Some(controls.PlayerMarks {}) }, wide)] {
                         let r = c.at(id)
                         assert r.x >= card.x && r.y >= card.y && r.x + r.w <= card.x + card.w && r.y + r.h <= card.y + card.h
                     }
@@ -236,7 +236,7 @@ test "the progress stands in the middle of a wide island, whatever the names and
             if loud { s.marks.loudness = [0.2, 1.0] }
             let c = marks_show(s)
             let (x, y) = marks_middle(c.at(ui.Id.root().child("player").child("card")))
-            let seek = c.at(controls.player_seek_id(ui.Id.root(), "player", 960.0))
+            let seek = c.at(controls.player_seek_id(ui.Id.root(), "player", controls.MusicPlayer { state: .Paused, marking: .Some(controls.PlayerMarks {}) }, 960.0))
             let (to_x, to_y) = marks_middle(seek)
             assert std.f32.abs(to_x - x) <= 1.0 && std.f32.abs(to_y - y) <= 1.0
             assert seek.w > 360.0
@@ -260,4 +260,74 @@ test "a small island has the same room before and after the names, and at both i
     let sign = fold.x + fold.w / 2.0
     let (before, after) = (sign - names.x - names.w, card.x + card.w - sign)
     assert std.f32.abs(before - after) <= 2.0 && after >= 24.0 && after <= 34.0
+}
+
+// A wide island with the buttons to go back and on, and one without its own buttons for marks.
+priv fn steps_draw(s: MarksDesk, mut v: ui.View<MarksMsg>) {
+    controls.player_island(mut v, "player", steps_player(s), controls.PlayerWords {}, s.look, s.wide, 16.0) { action => .Do { action } }
+}
+
+priv fn steps_player(s: MarksDesk) -> controls.MusicPlayer {
+    let marks = controls.PlayerMarks { marks: s.marks.marks.clone(), loudness: s.marks.loudness.clone(), buttons: false, view_switch: true, double_press: true }
+    controls.MusicPlayer { state: .Paused, title: "Paper Boats", position_ms: s.m.position_ms, length_ms: s.m.length_ms, folds: true, marking: .Some(marks), steps: .Some(controls.PlayerSteps { next: false }) }
+}
+
+priv fn steps_press(mut w: ui.Scene<MarksMsg>, mut s: MarksDesk, x: f32, y: f32) {
+    w.input_with(mut s, .Move { x, y }, steps_draw, marks_on)
+    w.input_with(mut s, .Down { x, y }, steps_draw, marks_on)
+    w.input_with(mut s, .Up { x, y }, steps_draw, marks_on)
+}
+
+test "the buttons go through the list, the signs switch the line, and a double press writes there" {
+    for wide in [860.0f32, 500.0] {
+        let s = marked_song(wide)
+        let w = ui.Scene.open<MarksMsg>(1024, 1200.0, 400.0)
+        let sh = ui.FakeShell {}
+        let turn: u64 = 0
+        loop () {
+            if turn >= 3 { break () }
+            turn += 1
+            w.input_with(mut s, .Tick { now_ns: turn * 1_000_000_000 }, steps_draw, marks_on)
+            let _ = w.step_with(s, mut sh, ui.OutlineText {}, steps_draw)
+            continue()
+        }
+        let m = steps_player(s)
+        let scope = ui.Id.root()
+        // The island is as high as it says, and everything lies in it.
+        let card = w.rect_of(scope.child("player").child("card")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+        assert card.h == controls.player_island_height(m, wide)
+        let ids: Vec<ui.Id> = [controls.player_play_id(scope, "player", m, wide), controls.player_line_id(scope, "player", m, wide)]
+        for step in [controls.PlayerAction.Previous, .Next] { if controls.player_step_id(scope, "player", m, wide, step) is .Some(id) { ids.push(id) } }
+        for tool in [controls.MarkAction.Look, .Show { wave: false }, .Show { wave: true }] { if controls.player_tool_id(scope, "player", tool) is .Some(id) { ids.push(id) } }
+        // A button without a way on cannot be pressed, and buttons that were left out are not there.
+        assert ids.len() == 7
+        let next = controls.player_step_id(scope, "player", m, wide, .Next) ?? ui.Id.none()
+        assert w.rect_of(next) is .None
+        for id in ids {
+            if id == next { continue }
+            let .Some(r) = w.rect_of(id) else { assert false; continue }
+            assert r.x >= card.x && r.y >= card.y && r.x + r.w <= card.x + card.w && r.y + r.h <= card.y + card.h
+        }
+        let .Some(comment) = controls.player_tool_id(scope, "player", .Comment) else { assert false; return }
+        assert w.rect_of(comment) is .None
+        let .Some(wave) = controls.player_tool_id(scope, "player", .Show { wave: true }) else { assert false; return }
+        let .Some(r) = w.rect_of(wave) else { assert false; return }
+        s.got = []
+        steps_press(mut w, mut s, r.x + r.w / 2.0, r.y + r.h / 2.0)
+        assert s.got == [controls.MarkAction.Show { wave: true }]
+        let .Some(seek) = w.rect_of(controls.player_seek_id(scope, "player", m, wide)) else { assert false; return }
+        s.got = []
+        steps_press(mut w, mut s, seek.x + seek.w / 4.0, seek.y + seek.h / 2.0)
+        steps_press(mut w, mut s, seek.x + seek.w / 4.0, seek.y + seek.h / 2.0)
+        assert s.got.len() == 1
+        let .Write { at_ms } = s.got[0] else { assert false; return }
+        assert at_ms >= 24_000 && at_ms <= 26_000
+    }
+}
+
+test "a name that is too long rests, runs to its end and back" {
+    assert run_by(0, 56.0) == 0.0 && run_by(1_500, 56.0) == 0.0
+    assert run_by(2_500, 56.0) == 28.0 && run_by(3_500, 56.0) == 56.0
+    assert run_by(5_000, 56.0) == 56.0 && run_by(6_000, 56.0) == 28.0
+    assert run_by(7_000, 56.0) == 0.0 && run_by(1_000, 0.0) == 0.0
 }
