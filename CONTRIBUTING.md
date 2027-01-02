@@ -1,6 +1,6 @@
 # Contributing to BloodTheme
 
-Thank you for helping. Contributions are released under the [MIT license](LICENSE).
+Thank you for helping. Contributions are released under the [MIT license](LICENSE). The [guidelines for every BloodApps app](https://github.com/BloodApps/BloodApps.github.io/blob/main/GUIDELINES.md) and the [way of working in BloodFlow](https://github.com/BloodApps/BloodFlow/blob/main/instructions/INDEX.md) apply.
 
 ## In short
 
