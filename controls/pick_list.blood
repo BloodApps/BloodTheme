@@ -1,0 +1,79 @@
+/// A list to choose several of something in a dialog, such as the songs to add to a release: each
+/// row has a box, a picture if there is one, a name and a word at the end. The whole row ticks it.
+///
+/// ```blood
+/// let item = controls.PickItem { title: "Paper Boats", detail: "3:04", picked: true }
+/// controls.pick_row(mut v, 0, item, "Choose", look, width, .Toggle { ix: 0 })
+/// ```
+namespace controls
+
+/// What a row shows.
+pub struct PickItem {
+    pub title: str,
+    /// At the end of the row, left out while empty.
+    pub detail: str = "",
+    /// A picture of it, loaded by the app. Its place stays empty without one where `pictures` is set.
+    pub picture: ui.ImageId = ui.ImageId.none(),
+    /// Keep the place of a picture, so that the names of a list stand in a line.
+    pub pictures: bool = false,
+    pub picked: bool = false,
+}
+
+/// The height of a row of `pick_row`, with the line below it.
+pub const PICK_ROW_HEIGHT: f32 = 56.0
+
+priv const PICK_BOX: f32 = 20.0
+priv const PICK_PICTURE: f32 = 40.0
+
+/// The `ui` id of the button of the row `ix`.
+pub fn pick_row_id(scope: ui.Id, ix: u64) -> ui.Id { scope.child("pick$ix").child("row").child("action") }
+
+/// Row `ix` of a list, `width` points wide. A press sends `msg`: the app turns `picked` round. `word`
+/// is what that does, for a screen reader. Texts that do not fit are cut.
+pub fn pick_row<Msg: std.Clone>(mut v: ui.View<Msg>, ix: u64, item: controls.PickItem, word: str, look: controls.Look, width: f32, move msg: Msg) {
+    let p = look.p
+    let line = look.d.line_width.to_f32()
+    let gap = look.d.space.m.to_f32()
+    let edge = look.d.space.s.to_f32()
+    let high = PICK_ROW_HEIGHT - line
+    let body = font(look.text, look.d.text_size.body, 1.3)
+    let digits = font(look.code, look.d.text_size.small, 1.3)
+    let pictured = item.pictures || item.picture != ui.ImageId.none()
+    let end = if item.detail.is_empty() { 0.0 } else { std.f32.min(std.f32.ceil(v.measure_text(item.detail, digits)) + 1.0, width * 0.4) }
+    let taken = edge * 2.0 + PICK_BOX + gap + (if pictured { PICK_PICTURE + gap } else { 0.0 }) + (if end > 0.0 { end + gap } else { 0.0 })
+    let room = std.f32.max(width - taken, 1.0)
+    v.col("pick$ix", ui.Box { w: .Fixed(width), h: .Fixed(PICK_ROW_HEIGHT) }) { mut v =>
+        v.stack("row", ui.Box { w: .Fixed(width), h: .Fixed(high) }) { mut v =>
+            let style = v.style(ui.Style {
+                bg: .Some(ui.Color.clear())
+                hover_bg: .Some(ink(p.raised))
+                pressed_bg: .Some(chosen_fill(p))
+                radius: look.d.corners.medium.to_f32()
+                pad: ui.Insets.zero()
+            })
+            v.button_box("action", "", .Fill, .Fill, style, move msg)
+            v.describe_label(if item.detail.is_empty() { "$word: ${item.title}" } else { "$word: ${item.title}, ${item.detail}" })
+            v.describe(if item.picked { ui.CHECKED } else { 0u8 }, "")
+            v.row("face", ui.Box { w: .Fill, h: .Fill, gap, align: .Center, pad: ui.Insets.xy(edge, 0.0) }) { mut v =>
+                v.decorative()
+                let frame = v.style(ui.Style {
+                    bg: .Some(if item.picked { ink(p.accent) } else { empty_box(p) })
+                    radius: look.d.corners.small.to_f32()
+                })
+                v.col("box", ui.Box { w: .Fixed(PICK_BOX), h: .Fixed(PICK_BOX), align: .Center, justify: .Center, style: frame }) { mut v =>
+                    if item.picked { icon(mut v, "check", .Check, 14.0, ink(p.on_accent)) }
+                }
+                if pictured {
+                    v.col("picture", ui.Box { w: .Fixed(PICK_PICTURE), h: .Fixed(PICK_PICTURE) }) { mut v =>
+                        if item.picture != ui.ImageId.none() { v.image("art", ui.Size { w: PICK_PICTURE, h: PICK_PICTURE }, item.picture) }
+                    }
+                }
+                v.col("name", ui.Box { w: .Fixed(room) }) { mut v =>
+                    write_cut(mut v, "title", item.title, body, p.text, std.f32.min(std.f32.ceil(v.measure_text(item.title, body)) + 1.0, room))
+                }
+                if end > 0.0 { write_cut(mut v, "detail", item.detail, digits, p.quiet, end) }
+            }
+        }
+        hairline(mut v, "rule", look, width)
+    }
+}
