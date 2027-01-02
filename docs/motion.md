@@ -82,6 +82,7 @@ Words that come one after the other belong to `controls.comment_card` and to the
 - Eyes first, then the face, then the body, and the liquid skin last. While he rests, nothing bounces.
 - He rests at a place that the app calls free, comes a little towards the pointer, and gets out of its way when it comes near. He never takes a click.
 - He dances only to what is heard. Waves leave his skin where the sound is loud, so they never close to a ring around him.
+- At a drop of the music he goes wild for under two seconds: a leap, a burst, a whirl, a slam or a dash. The app can turn that down to nothing, `Bloody.at_drop`.
 - What he says is a text that the app has anyway. His hearts come with what the user loves.
 - The user can switch him off in the app.
 - With less motion he stands still: no dance and no waves, and his bubble and his eyes change at once.

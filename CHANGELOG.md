@@ -6,6 +6,8 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Added
 
+- `Bloody.energy`, `at_drop` and `surprise`: how much he dances, how wild he gets at a drop of the music and how
+  much chance is in it. He goes wild at a drop by himself, and `Bloody.go_wild` shows what a drop does.
 - `SoundPulse.drops` counts the drops that it heard, and `SoundPulse.pace` sets how fast the waves run.
 - `controls.waves_around` draws the waves around any box, such as the preview of a choice.
 - `SoundWaves.colours` colours every kind, not only `Tinted`.

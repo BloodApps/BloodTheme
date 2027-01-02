@@ -192,3 +192,82 @@ test "he lets a click through, and a screen reader hears what he says" {
     w.input_with(mut s, .Up { x: r.x + 10.0, y: r.y + 10.0 }, draw_stage, on_stage)
     assert s.pressed == 2
 }
+
+// A song that has its drum for a while, pauses and comes back.
+priv fn with_a_break(frame: u64) -> [f32; 16] { if frame >= 600 && frame < 780 { [0.0; 16] } else { drum(frame) } }
+
+test "he goes wild at a drop by himself, and is calm again after it" {
+    let b = controls.Bloody.new()
+    let look = plain_look(false)
+    let wild_at: Vec<u64> = []
+    let highest = 1000.0f32
+    for i in 1..1_000u64 {
+        b.hear(with_a_break(i), true, i * FRAME_NS)
+        b.live(around_him(.None), look, i * FRAME_NS)
+        if b.wild is .Some(w) && (wild_at.is_empty() || wild_at[wild_at.len() - 1] + 200 < i) { wild_at.push(i) }
+        if b.place() is .Some((_, y)) && b.wild is .Some(_) { highest = std.f32.min(highest, y) }
+    }
+    // Once, when the drum is back.
+    assert wild_at.len() == 1 && wild_at[0] >= 780 && wild_at[0] < 800
+    assert b.wild is .None && b.swell == 0.0 && b.spin == 0.0
+    assert highest >= 40.0
+}
+
+test "how wild he is can be turned down to nothing, and with less motion he stays calm" {
+    for (at_drop, still, moves) in [(1.0f32, false, true), (0.0, false, false), (1.0, true, false)] {
+        let b = controls.Bloody.new()
+        b.at_drop = at_drop
+        lives(mut b, around_him(.None), still, 1, 60, false)
+        b.go_wild()
+        assert (b.wild is .Some(_)) == moves
+        if moves { assert b.waits_ms() == .Some(12) }
+        lives(mut b, around_him(.None), still, 60, 90, false)
+        assert (b.drops.is_empty() && b.leap.y == 0.0 && b.leap.x == 0.0 && b.spin == 0.0 && b.swell == 0.0) == !moves
+    }
+}
+
+test "without surprise his moves come in turn, with it every drop can be another" {
+    for surprise in [0.0f32, 1.0] {
+        let b = controls.Bloody.new()
+        b.surprise = surprise
+        lives(mut b, around_him(.None), false, 1, 10, false)
+        let seen: Vec<u64> = []
+        for _i in 0..20u64 {
+            b.go_wild()
+            let .Some(w) = b.wild else { assert false; return }
+            // Never the same twice in a row.
+            if !seen.is_empty() { assert seen[seen.len() - 1] != w.which }
+            if surprise == 0.0 { assert w.which == seen.len() % WILD_MOVES && w.size == 1.0 }
+            seen.push(w.which)
+        }
+        let turns = true
+        for i in 1..seen.len() { if seen[i] != (seen[i - 1] + 1) % WILD_MOVES { turns = false } }
+        assert turns == (surprise == 0.0)
+    }
+}
+
+test "every wild move stays in his room and ends where he was" {
+    for which in 0..WILD_MOVES {
+        let b = controls.Bloody.new()
+        b.surprise = 0.0
+        b.at_drop = 1.5
+        lives(mut b, around_him(.None), false, 1, 120, false)
+        b.last_wild = (which + WILD_MOVES - 1) % WILD_MOVES
+        b.go_wild()
+        let moved = false
+        for i in 120..260u64 {
+            lives(mut b, around_him(.None), false, i, i + 1, false)
+            let .Some((x, y)) = b.place() else { assert false; return }
+            assert x > 30.0 && x < 770.0 && y > 30.0 && y < 500.0
+            if (x - 600.0).abs() > 30.0 || (y - 380.0).abs() > 30.0 || !b.drops.is_empty() { moved = true }
+        }
+        assert moved && b.wild is .None
+    }
+}
+
+test "with no energy he listens without dancing" {
+    let b = controls.Bloody.new()
+    b.energy = 0.0
+    lives(mut b, around_him(.None), false, 1, 360, true)
+    assert b.zeal < 0.001 && b.sound > 0.9
+}
