@@ -276,6 +276,8 @@ priv const FOLD_SIGN: f32 = 12.0
 // The room above the card of a version, and at the sides of the text that chooses it.
 priv const CARD_GAP: f32 = 6.0
 priv const CHOOSE_PAD: f32 = 14.0
+// The width the title of a version with that button asks for, before other columns are left out.
+priv const CHOOSE_TITLE: f32 = 170.0
 // The least width a text is drawn in.
 priv const LEAST_TEXT: f32 = 12.0
 // A row of a song with versions, or of a version, makes room when its title would get less than this.
@@ -436,7 +438,8 @@ pub fn media_row<Msg: std.Clone>(
     let choose = if chooses { choose_width(mut v, words, look) } else { 0.0 }
     let buttons = title_buttons_width(mut v, m, look, inner) - (if chooses { KEEP + inner } else { 0.0 })
     let versions = has_versions(m)
-    let need = badge_room(mut v, m, look) + LEAST_TITLE
+    // With the button that chooses, the second line of a version stays readable.
+    let need = badge_room(mut v, m, look) + (if chooses { CHOOSE_TITLE } else { LEAST_TITLE })
     // A row of versions that has too little left for its title goes without, one after the other:
     // the source, a format that is no button, the length and the indent. What stands to the right
     // of a column that is left out stays under its head.
@@ -448,7 +451,7 @@ pub fn media_row<Msg: std.Clone>(
     if !formatted { room = room + c.format + c.gap }
     let timed = !(versions && room - indent - buttons < need)
     if !timed { room = room + c.length + c.gap }
-    if versions && room - indent - buttons < need { indent = 0.0 }
+    if versions && room - indent - buttons < badge_room(mut v, m, look) + LEAST_TITLE { indent = 0.0 }
     let column = room - indent
     let title = std.f32.max(column - buttons, 0.0)
     let gap = if m.child { CARD_GAP } else { 0.0 }
