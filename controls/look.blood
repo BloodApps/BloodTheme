@@ -38,7 +38,7 @@ fn font(face: u8, size: u32, line: f32) -> ui.Font {
 }
 
 // `ui.Color` holds linear light, so this is the relative luminance of WCAG.
-priv fn luminance(rgb: u32) -> f32 {
+fn luminance(rgb: u32) -> f32 {
     let c = ink(rgb)
     0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
 }
