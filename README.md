@@ -131,7 +131,7 @@ controls.music_player(mut v, "player", song, controls.PlayerWords {}, look, widt
 | `controls.Look` | the theme in one mode with its shadows, the face slots of the loaded fonts, and `less_motion` |
 | `controls.PLAYER_HEIGHT`, `controls.PLAYER_MIN_WIDTH` | the bar is 72 points high. It is as wide as you say, from 320 points on |
 
-`controls.player_island` draws the same player as an island above the bottom edge. With `MusicPlayer.compact` it is small, with the button and the names, and it grows into the full bar when `compact` goes. With `MusicPlayer.folds` a button at its end sends `.Fold`, and your app decides what `compact` is from then on. The progress stands in the middle of the island, as long as there is room for that.
+`controls.player_island` draws the same player as an island above the bottom edge. With `MusicPlayer.compact` it is small, with the button and the names, and it grows into the full bar when `compact` goes. With `MusicPlayer.folds` a button at its end sends `.Fold`, and your app decides what `compact` is from then on. The progress stands in the middle of the island, as long as there is room for that. With `MusicPlayer.volume` it has a speaker that turns the sound off and on, and `controls.volume_card` shows a fader above it while the mouse is there.
 
 `MusicPlayer.marking` puts marks on that island: signs for comments and hearts in a lane over the progress, a spot or a part of the song each, and buttons to comment, to love and to choose what is shown. Your app keeps the marks as `controls.PlayerMark`, and gets `PlayerAction.Mark` when one is pressed or dragged, or when a drag in the lane marks a part. With `PlayerMarks.loudness` the island shows a waveform in the place of the progress.
 

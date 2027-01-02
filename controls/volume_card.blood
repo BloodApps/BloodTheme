@@ -1,0 +1,62 @@
+/// The volume as a small card above the speaker of a player.
+///
+/// ```blood
+/// if s.volume_open {
+///     controls.volume_card(mut v, "volume", "Volume", s.volume, look, s.speaker_at, s.size) { level => .Volume { level } }
+/// }
+/// ```
+namespace controls
+
+// Length of the fader, and the room between the card and the speaker.
+priv const VOLUME_LONG: f32 = 112.0
+priv const VOLUME_AWAY: f32 = 6.0
+
+/// A card with an upright fader for `volume`, in the middle above `at`, the place of the speaker in a
+/// window of the size `window`. Without room above it stands below. `label` is the name for screen
+/// readers. `send` turns the wanted volume, from 0 to 1, into a message of the app.
+///
+/// It takes neither the keyboard nor the mouse from the rest of the window. The app draws it while the
+/// mouse is on the speaker or on the card, whose part is `volume_card_id`, and while it is dragged. It
+/// moves as `Movement.Open`. Draw it above everything else, in a part that fills the window.
+pub fn volume_card<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    key: str,
+    label: str,
+    volume: controls.PlayerVolume,
+    look: controls.Look,
+    at: ui.Rect,
+    window: ui.Size,
+    send: |f32| -> Msg,
+) {
+    let p = look.p
+    let rule = look.d.line_width.to_f32()
+    let pad = look.d.space.s.to_f32()
+    let across = std.f32.max(look.d.control_height.to_f32(), FADER_WIDTH)
+    let wide = across + rule * 2.0
+    let high = VOLUME_LONG + (pad + rule) * 2.0
+    let above = at.y - high - VOLUME_AWAY >= 4.0
+    let top = if above { at.y - high - VOLUME_AWAY } else { at.y + at.h + VOLUME_AWAY }
+    let left = std.f32.max(std.f32.min(at.x + (at.w - wide) / 2.0, window.w - wide - 8.0), 8.0)
+    let from: f32 = if above { 1.0 } else { -1.0 }
+    v.stack(key, ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { overlay: true, blocks_input: false, ..movement_enter(.Open, from, look) }) }) { mut v =>
+        v.col("place", ui.Box { w: .Hug, h: .Hug, style: v.style(movement_leave(.Open, look)), pad: ui.Insets { left, top, right: 0.0, bottom: 0.0 } }) { mut v =>
+            let card = v.style(ui.Style {
+                overlay: true
+                bg: .Some(ink(p.panel))
+                border: .Some(ink(p.line))
+                border_w: rule
+                radius: std.f32.min(look.d.corners.medium.to_f32(), wide / 2.0)
+                shadow_blur: 14.0, shadow_dy: 6.0, shadow_alpha: 0.24
+            })
+            v.col("card", ui.Box { w: .Fixed(wide), h: .Fixed(high), align: .Center, justify: .Center, style: card }) { mut v =>
+                let level = if volume.muted { 0.0f32 } else { volume.level }
+                controls.fader(mut v, "level", label, controls.Fader { value: level, reset_to: 1.0, step: 0.05, filled: true }, look, VOLUME_LONG, send)
+            }
+        }
+    }
+}
+
+/// The part of `volume_card` that takes the mouse, drawn with `key` in the part `scope`.
+pub fn volume_card_id(scope: ui.Id, key: str) -> ui.Id {
+    scope.child(key).child("place").child("card").child("level").child("cut").child("action")
+}

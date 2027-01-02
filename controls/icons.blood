@@ -68,6 +68,10 @@ pub enum Icon {
     CommentFull,
     /// What is shown: an eye.
     Eye,
+    /// The sound is on: a speaker with two waves. With one wave it is quiet, and crossed out it is off.
+    Speaker,
+    SpeakerLow,
+    SpeakerOff,
     /// Change something: a pen.
     Edit,
     /// Keep what was written: a disk.
@@ -150,6 +154,16 @@ pub fn icon<Msg>(mut v: ui.View<Msg>, key: str, which: controls.Icon, size: f32,
             .Eye => {
                 path(mut c, z, [(1.2, 8.0), (3.0, 5.6), (5.3, 4.1), (8.0, 3.6), (10.7, 4.1), (13.0, 5.6), (14.8, 8.0), (13.0, 10.4), (10.7, 11.9), (8.0, 12.4), (5.3, 11.9), (3.0, 10.4), (1.2, 8.0)], pen)
                 c.arc(at(z, 8.0, 8.0), 2.0 * z, 0.0, std.f32.PI * 2.0, pen)
+            }
+            .Speaker | .SpeakerLow | .SpeakerOff => {
+                path(mut c, z, [(1.8, 6.0), (4.3, 6.0), (7.6, 3.2), (7.6, 12.8), (4.3, 10.0), (1.8, 10.0), (1.8, 6.0)], pen)
+                if which is .SpeakerOff {
+                    path(mut c, z, [(10.4, 6.2), (14.0, 9.8)], pen)
+                    path(mut c, z, [(14.0, 6.2), (10.4, 9.8)], pen)
+                } else {
+                    c.arc(at(z, 7.8, 8.0), 2.9 * z, -0.8, 0.8, pen)
+                    if which is .Speaker { c.arc(at(z, 7.8, 8.0), 5.7 * z, -0.8, 0.8, pen) }
+                }
             }
             .Edit => {
                 path(mut c, z, [(2.5, 13.5), (3.2, 10.3), (10.8, 2.7), (13.3, 5.2), (5.7, 12.8), (2.5, 13.5)], pen)

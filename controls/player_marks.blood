@@ -127,8 +127,6 @@ fn marks_below(width: f32) -> bool { width < 620.0 }
 /// above it, so that the progress is in the middle.
 fn line_height(marks: controls.PlayerMarks, even: bool) -> f32 { (LANE + 2.0) * (if even { 2.0 } else { 1.0 }) + (if marks.loudness.is_empty() { TRACK_AREA } else { WAVE }) }
 
-/// The width of the three tools.
-fn tools_width(look: controls.Look) -> f32 { look.d.control_height.to_f32() * 3.0 + 4.0 }
 
 /// Where signs stand that want to be at `wanted`, in order from left to right: pushed apart where they
 /// would cover each other, and inside `0..=wide` as long as there is room.
@@ -399,13 +397,11 @@ priv fn waves(mut c: ui.canvas.Ctx, marks: controls.PlayerMarks, look: controls.
 }
 
 /// The comment, the heart and the eye at the end of the island.
-fn mark_tools<Msg: std.Clone>(mut v: ui.View<Msg>, marks: controls.PlayerMarks, words: controls.PlayerWords, look: controls.Look, opacity: f32, send: |controls.PlayerAction| -> Msg) {
+fn mark_tools<Msg: std.Clone>(mut v: ui.View<Msg>, marks: controls.PlayerMarks, words: controls.PlayerWords, look: controls.Look, send: |controls.PlayerAction| -> Msg) {
     let p = look.p
-    v.row("tools", ui.Box { w: .Fixed(tools_width(look)), h: .Hug, gap: 2.0, style: v.style(ui.Style { opacity }) }) { mut v =>
-        tool(mut v, "comment", .Comment, p.text, words.comment, look, false, .Comment, send)
-        tool(mut v, "love", if marks.loved { controls.Icon.HeartFull } else { .Heart }, p.accent_text, words.love, look, true, .Love, send)
-        tool(mut v, "look", .Eye, p.text, words.look, look, false, .Look, send)
-    }
+    tool(mut v, "comment", .Comment, p.text, words.comment, look, false, .Comment, send)
+    tool(mut v, "love", if marks.loved { controls.Icon.HeartFull } else { .Heart }, p.accent_text, words.love, look, true, .Love, send)
+    tool(mut v, "look", .Eye, p.text, words.look, look, false, .Look, send)
 }
 
 // A round button with a sign. One that `holds` says when the mouse goes down on it and when it is let go.

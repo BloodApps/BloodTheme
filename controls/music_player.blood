@@ -48,6 +48,19 @@ pub enum PlayerAction {
     Fold,
     /// Something with the marks, see `MusicPlayer.marking`.
     Mark { action: controls.MarkAction },
+    /// The speaker was pressed, see `MusicPlayer.volume`. The app turns the sound off, or on again.
+    Mute,
+    /// Set the volume, from 0 to 1. The app also turns the sound on again with it.
+    Volume { level: f32 },
+}
+
+/// How loud it plays.
+@derive(Copy, Eq, Show)
+pub struct PlayerVolume {
+    /// From 0 to 1. What lies between is up to the app.
+    pub level: f32 = 1.0
+    /// The sound is off, and `level` is what comes back.
+    pub muted: bool = false
 }
 
 /// What the bar shows.
@@ -81,6 +94,10 @@ pub struct MusicPlayer {
     /// On `player_island`: shows marks in a lane above the progress, and the tools for them. The island
     /// is higher then, see `player_island_height`. `.None` for an island without marks.
     pub marking: Option<controls.PlayerMarks> = .None
+    /// On `player_island`: a speaker that turns the sound off and on, `.Mute`. The wheel over it and the
+    /// keys Up and Down on it send `.Volume`. An island less than 480 points wide leaves it out. The app
+    /// can show `volume_card` while the mouse is on it.
+    pub volume: Option<controls.PlayerVolume> = .None
 }
 
 /// The words of the bar, for an app in another language. A screen reader says `play`, `pause`,
@@ -102,6 +119,9 @@ pub struct PlayerWords {
     pub look: str = "What the player shows"
     pub part_start: str = "Start of the part"
     pub part_end: str = "End of the part"
+    /// The speaker of `MusicPlayer.volume`, while the sound is on and while it is off.
+    pub mute: str = "Sound off"
+    pub unmute: str = "Sound on"
 }
 
 /// Height of the bar in points.
@@ -124,6 +144,9 @@ priv const MIDDLE_TRACK: f32 = 180.0
 priv const TIME_ROOM: f32 = 12.0
 // How much less the padding is beside the button at the end, whose small sign already keeps a distance.
 priv const FOLD_INTO: f32 = 12.0
+// The narrowest island with a speaker, and how far one key or one notch of the wheel changes the volume.
+priv const VOLUME_FROM: f32 = 480.0
+priv const VOLUME_STEP: f32 = 0.05
 
 /// The player bar, `width` points wide, at least `PLAYER_MIN_WIDTH`, and `PLAYER_HEIGHT` high, on the side bar colours of the theme.
 /// `send` turns what the user wants into a message of the app.
@@ -175,6 +198,10 @@ pub fn player_island<Msg: std.Clone>(
     send: |controls.PlayerAction| -> Msg,
 ) {
     let chosen = match m.state { .Idle => false, _ => true }
+    if width < VOLUME_FROM && m.volume is .Some(_) {
+        player_island(mut v, key, controls.MusicPlayer { volume: .None, ..m.clone() }, words, look, width, below, send)
+        return
+    }
     let at = controls.presence(mut v, key, chosen, .Edge, look)
     if !at.shown { return }
     let shadow = look.shadows.window
@@ -224,7 +251,7 @@ priv struct Shape {
 // button that hides it, as far as it is wider than the padding of the other side.
 priv fn right_of(m: controls.MusicPlayer, look: controls.Look) -> f32 {
     let gap = look.d.space.m.to_f32()
-    gap - (if m.folds { FOLD_INTO } else { 0.0 }) + (if m.marking is .Some(_) { tools_width(look) } else { 0.0 }) + (if m.folds { look.d.control_height.to_f32() + (if m.marking is .Some(_) { gap } else { 0.0 }) } else { 0.0 })
+    gap - (if m.folds { FOLD_INTO } else { 0.0 }) + tools_width(m, look) + (if m.folds { look.d.control_height.to_f32() + (if tools_width(m, look) > 0.0 { gap } else { 0.0 }) } else { 0.0 })
 }
 
 // The play button and the gap after it.
@@ -301,8 +328,8 @@ priv fn player_surface<Msg: std.Clone>(
             let gap = look.d.space.m.to_f32()
             // What is left right of the title.
             let button = look.d.control_height.to_f32() + gap
-            let with_marks = m.marking is .Some(_) && shape.fade is .Some(fade) && fade.shown && !(m.state is .Failed)
-            let tools = if with_marks { tools_width(look) + gap } else { 0.0 }
+            let with_tools = tools_width(m, look) > 0.0 && shape.fade is .Some(fade) && fade.shown && !(m.state is .Failed)
+            let tools = if with_tools { tools_width(m, look) + gap } else { 0.0 }
             let taken = (if m.can_play { button } else { 0.0 }) + (if shape.fold { button - FOLD_INTO } else { 0.0 })
             let title_wide = if below {
                 std.f32.max(std.f32.min(shape.title ?? 80.0, shape.wide - rule * 2.0 - PAD * 2.0 - taken - tools), 40.0)
@@ -351,10 +378,8 @@ priv fn player_surface<Msg: std.Clone>(
                 if !below { position(mut v, m, words, look, std.f32.floor(wide), with_times, if in_middle { .Some(time_room(mut v, m, look)) } else { .None }, opacity, send) }
             }
             if below || (in_middle && there) { v.spacer("room", .Fill, .Hug) }
-            if with_marks && m.marking is .Some(marks) {
-                // A growing island shows the tools as soon as they fit.
-                if below || wide >= TRACK_HIGH { mark_tools(mut v, marks, words, look, opacity, send) }
-            }
+            // A growing island shows the tools as soon as they fit.
+            if with_tools && (below || wide >= TRACK_HIGH) { player_tools(mut v, m, words, look, opacity, send) }
             if shape.fold { resize_button(mut v, m.compact, words, look, send) }
         }
         if below && m.marking is .Some(marks) && shape.fade is .Some(fade) && fade.shown && !(m.state is .Failed) && shape.high > PLAYER_HEIGHT {
@@ -378,6 +403,58 @@ priv fn resize_button<Msg: std.Clone>(mut v: ui.View<Msg>, compact: bool, words:
             icon(mut v, "icon", if compact { controls.Icon.Right } else { controls.Icon.Left }, 16.0, ink(p.quiet))
         }
     }
+}
+
+// What stands at the end of an island: the tools for the marks, and the speaker.
+priv fn player_tools<Msg: std.Clone>(mut v: ui.View<Msg>, m: controls.MusicPlayer, words: controls.PlayerWords, look: controls.Look, opacity: f32, send: |controls.PlayerAction| -> Msg) {
+    v.row("tools", ui.Box { w: .Fixed(tools_width(m, look)), h: .Hug, gap: TOOLS_GAP, style: v.style(ui.Style { opacity }) }) { mut v =>
+        if m.marking is .Some(marks) { mark_tools(mut v, marks, words, look, send) }
+        if m.volume is .Some(volume) { speaker(mut v, volume, words, look, send) }
+    }
+}
+
+const TOOLS_GAP: f32 = 2.0
+
+/// How wide the tools of `m` are, 0 without any.
+fn tools_width(m: controls.MusicPlayer, look: controls.Look) -> f32 {
+    let count: f32 = (if m.marking is .Some(_) { 3.0f32 } else { 0.0f32 }) + (if m.volume is .Some(_) { 1.0f32 } else { 0.0f32 })
+    std.f32.max(count * (look.d.control_height.to_f32() + TOOLS_GAP) - TOOLS_GAP, 0.0)
+}
+
+// The speaker, which shows about how loud it is.
+priv fn speaker<Msg: std.Clone>(mut v: ui.View<Msg>, volume: controls.PlayerVolume, words: controls.PlayerWords, look: controls.Look, send: |controls.PlayerAction| -> Msg) {
+    let high = look.d.control_height.to_f32()
+    let level = ui.clamp01(volume.level)
+    let silent = volume.muted || level <= 0.0
+    v.stack("volume", ui.Box { w: .Fixed(high), h: .Fixed(high) }) { mut v =>
+        tool_button(mut v, if silent { words.unmute.clone() } else { words.mute.clone() }, look, send(.Mute))
+        v.describe(0u8, "${std.f32.round(if silent { 0.0f32 } else { level * 100.0 }).to_u64()} %")
+        // While the sound is off, the first step up begins at silence.
+        let now = if volume.muted { 0.0 } else { level }
+        v.on_key(.Up, ui.Mods {}, send(.Volume { level: ui.clamp01(now + VOLUME_STEP) }))
+        v.on_key(.Down, ui.Mods {}, send(.Volume { level: ui.clamp01(now - VOLUME_STEP) }))
+        v.on_input(|move e: ui.InputEvent| -> ui.Reply<Msg> {
+            match e.kind {
+                .Wheel { dx: _, dy, precise: _ } => {
+                    if dy == 0.0 { return .Pass }
+                    // A trackpad sends many small events, each a part of a notch.
+                    let notch = std.f32.max(-1.0, std.f32.min(-dy / 24.0, 1.0))
+                    let to = ui.clamp01(now + notch * VOLUME_STEP)
+                    if to == now { .Take } else { .Send(send(.Volume { level: to })) }
+                },
+                _ => .Pass,
+            }
+        })
+        v.col("sign", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            v.decorative()
+            icon(mut v, "icon", if silent { controls.Icon.SpeakerOff } else if level < 0.5 { .SpeakerLow } else { .Speaker }, 18.0, ink(look.p.text))
+        }
+    }
+}
+
+/// The id of the speaker of `player_island`, drawn with `key` in the part `scope`.
+pub fn player_volume_id(scope: ui.Id, key: str) -> ui.Id {
+    scope.child(key).child("card").child("in").child("tools").child("volume").child("action")
 }
 
 /// A round button without a look of its own, which fills the part around it. What lies on it is its sign.
