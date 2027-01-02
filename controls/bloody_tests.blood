@@ -1,0 +1,194 @@
+/// Tests of the mascot: what he does with the pointer, the music and a text, and that he fits on his canvases.
+namespace controls
+
+priv const PAGE: ui.Size = ui.Size { w: 800.0, h: 500.0 }
+priv const FRAME_NS: u64 = 16_666_667
+
+priv fn plain_look(still: bool) -> controls.Look { controls.Look { less_motion: still, ..controls.Look.of(theme.find("vein"), false) } }
+
+priv fn around_him(pointer: Option<(f32, f32)>) -> controls.BloodyWorld {
+    controls.BloodyWorld { room: ui.Rect { x: 50.0, y: 50.0, w: 700.0, h: 400.0 }, places: [(600.0, 380.0), (200.0, 120.0)], pointer }
+}
+
+// A drum on every half second.
+priv fn drum(frame: u64) -> [f32; 16] {
+    let out: [f32; 16] = [0.0; 16]
+    if frame % 30 < 4 { for i in 0..3u64 { out[i] = 0.6 } }
+    out
+}
+
+priv fn lives(mut b: controls.Bloody, world: controls.BloodyWorld, still: bool, from: u64, to: u64, plays: bool) {
+    let look = plain_look(still)
+    for i in from..to {
+        b.hear(if plays { drum(i) } else { [0.0; 16] }, plays, i * FRAME_NS)
+        b.live(world, look, i * FRAME_NS)
+    }
+}
+
+test "he rests at the first place, and wakes the window less often there" {
+    let b = controls.Bloody.new()
+    assert b.place() is .None
+    lives(mut b, around_him(.None), false, 1, 300, false)
+    let .Some((x, y)) = b.place() else { assert false; return }
+    assert (x - 600.0).abs() < 20.0 && (y - 380.0).abs() < 20.0
+    assert b.waits_ms() == .Some(33)
+    lives(mut b, around_him(.None), false, 300, 3_000, false)
+    assert b.mood is .Asleep && b.waits_ms() == .Some(50)
+}
+
+test "he gets out of the way of the pointer and never leaves his room" {
+    let b = controls.Bloody.new()
+    lives(mut b, around_him(.None), false, 1, 60, false)
+    for p in [(600.0f32, 380.0f32), (200.0, 120.0), (750.0, 450.0), (0.0, 0.0), (800.0, 500.0)] {
+        let from = (b.last_ns ?? 0) / FRAME_NS + 1
+        lives(mut b, around_him(.Some(p)), false, from, from + 240, false)
+        let .Some((x, y)) = b.place() else { assert false; return }
+        assert (x - p.0) * (x - p.0) + (y - p.1) * (y - p.1) > BLOODY_RADIUS * BLOODY_RADIUS * 2.5
+        assert x > 30.0 && x < 770.0 && y > 30.0 && y < 470.0
+    }
+}
+
+test "the music makes him dance and sends waves, and a pause ends both" {
+    let b = controls.Bloody.new()
+    lives(mut b, around_him(.None), false, 1, 360, true)
+    assert b.zeal > 0.15 && b.sound > 0.9 && !b.fronts.is_empty() && b.fronts.len() <= FRONTS
+    assert b.mood is .Groove || b.mood is .Hyped || b.mood is .Laugh
+    lives(mut b, around_him(.None), false, 360, 600, false)
+    assert b.fronts.is_empty() && b.sound == 0.0 && b.zeal < 0.01
+}
+
+test "he goes back to the best place once the pointer leaves it" {
+    let b = controls.Bloody.new()
+    lives(mut b, around_him(.None), false, 1, 60, false)
+    lives(mut b, around_him(.Some((600.0, 380.0))), false, 60, 500, false)
+    assert b.rest == 1
+    lives(mut b, around_him(.Some((230.0, 420.0))), false, 500, 1_200, false)
+    let .Some((x, _)) = b.place() else { assert false; return }
+    assert b.rest == 0 && x > 550.0
+}
+
+test "a wave has gaps also when every tone is loud" {
+    let b = controls.Bloody.new()
+    lives(mut b, around_him(.None), false, 1, 60, false)
+    for i in 60..240u64 {
+        b.hear(if i % 30 < 5 { [0.9; 16] } else { [0.05; 16] }, true, i * FRAME_NS)
+        b.live(around_him(.None), plain_look(false), i * FRAME_NS)
+        for f in b.fronts {
+            let quiet: u64 = 0
+            for k in 0..FRONT_PARTS { if f.strong[k] < 0.1 { quiet += 1 } }
+            assert quiet > FRONT_PARTS / 5
+        }
+    }
+    assert !b.fronts.is_empty()
+}
+
+test "he says a text for as long as it takes to read, and can be told to stop" {
+    let b = controls.Bloody.new()
+    lives(mut b, around_him(.None), false, 1, 10, false)
+    b.say("A short word", .Some(61_000), true)
+    lives(mut b, around_him(.None), false, 10, 60, false)
+    assert b.bubble == 1.0 && b.mood is .Listen
+    lives(mut b, around_him(.None), false, 60, 300, false)
+    assert b.speech is .None && b.bubble == 0.0
+    b.say("Another one", .None, false)
+    lives(mut b, around_him(.None), false, 300, 330, false)
+    b.hush()
+    lives(mut b, around_him(.None), false, 330, 345, false)
+    assert b.speech is .None
+}
+
+test "what is loved turns his eyes into hearts" {
+    let b = controls.Bloody.new()
+    lives(mut b, around_him(.None), false, 1, 10, false)
+    b.adore()
+    lives(mut b, around_him(.None), false, 10, 60, true)
+    assert b.sign is .Heart && b.signed.x > 0.95
+    lives(mut b, around_him(.None), false, 60, 300, true)
+    assert !(b.mood is .Love) && b.signed.x < 0.05 || b.sign is .Laugh
+}
+
+test "with less motion he stands still, also in music and under the pointer" {
+    let b = controls.Bloody.new()
+    lives(mut b, around_him(.Some((600.0, 380.0))), true, 1, 200, true)
+    assert b.place() == .Some((600.0, 380.0)) && b.fronts.is_empty() && b.drops.is_empty() && b.waits_ms() is .None
+    b.say("Still here", .None, true)
+    b.adore()
+    lives(mut b, around_him(.None), true, 200, 202, true)
+    assert b.bubble == 1.0 && b.sign is .Heart && b.signed.x == 1.0
+    // The bubble still goes by itself.
+    assert b.waits_ms() is .Some(_)
+    lives(mut b, around_him(.None), true, 202, 500, true)
+    assert b.speech is .None
+}
+
+test "a long pause and a window that shrinks do no harm" {
+    let b = controls.Bloody.new()
+    lives(mut b, around_him(.None), false, 1, 60, true)
+    b.live(around_him(.None), plain_look(false), 900_000_000_000)
+    let small = controls.BloodyWorld { room: ui.Rect { x: 50.0, y: 50.0, w: 100.0, h: 20.0 }, places: [(600.0, 380.0)] }
+    b.live(small, plain_look(false), 900_016_000_000)
+    let .Some((x, y)) = b.place() else { assert false; return }
+    assert x < 175.0 && y < 95.0 && x == x && y == y
+    b.live(controls.BloodyWorld { places: [], ..small }, plain_look(false), 900_032_000_000)
+}
+
+test "every shape of an eye has its upper edge above its lower one" {
+    for mood in [BloodyMood.Calm, .Chill, .Listen, .Curious, .Groove, .Hyped, .Laugh, .Love, .Hide, .Tired, .Asleep] {
+        let b = controls.Bloody.new()
+        lives(mut b, around_him(.None), false, 1, 20, false)
+        b.mood = mood
+        b.pose(0.0)
+        for right in [false, true] {
+            let (upper, lower) = eye_edges(b, right, false)
+            assert upper.len() == EYE_PARTS + 1 && lower.len() == upper.len()
+            for i in 0..upper.len() { assert upper[i].y <= lower[i].y + 1.5 && upper[i].x == upper[i].x }
+        }
+    }
+}
+
+test "his parts fit on their canvases" {
+    assert SKIN_PARTS * 2 <= ui.canvas.CTX_TRIS && VISOR_PARTS <= ui.canvas.CTX_TRIS
+    assert (EYE_PARTS + HOLE_PARTS) * 4 <= ui.canvas.CTX_TRIS
+    assert DROP_PARTS * 7 <= ui.canvas.CTX_TRIS && FRONT_PARTS * 3 <= ui.canvas.CTX_STROKES
+}
+
+test "the bubble goes beside him, and above him in a narrow window" {
+    let wide = ui.Size { w: 900.0, h: 500.0 }
+    let (side, x, _) = talk_place((700.0, 300.0), 50.0, 200.0, 40.0, wide)
+    assert side is .Left && x + 200.0 < 650.0
+    let (side, x, _) = talk_place((120.0, 300.0), 50.0, 200.0, 40.0, wide)
+    assert side is .Right && x > 170.0
+    let (side, x, y) = talk_place((380.0, 300.0), 50.0, 200.0, 40.0, ui.Size { w: 400.0, h: 500.0 })
+    assert side is .Above && x + 200.0 <= 392.0 && y + 40.0 < 250.0
+}
+
+priv struct Hangout { b: controls.Bloody, pressed: u64 }
+
+priv fn draw_stage(s: Hangout, mut v: ui.View<bool>) {
+    v.stack("all", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        v.button_box("below", "", .Fill, .Fill, v.style(ui.Style {}), true)
+        controls.bloody(mut v, "bloody", s.b, plain_look(false), PAGE)
+    }
+}
+
+priv fn on_stage(mut s: Hangout, move m: bool, move cmds: ui.Cmds<bool>) -> ui.Cmds<bool> { if m { s.pressed += 1 }; move cmds }
+
+test "he lets a click through, and a screen reader hears what he says" {
+    let s = Hangout { b: controls.Bloody.new(), pressed: 0 }
+    lives(mut s.b, around_him(.None), false, 1, 200, true)
+    s.b.say("Louder here", .Some(5_000), true)
+    lives(mut s.b, around_him(.None), false, 200, 260, true)
+    let w = ui.Scene.open<bool>(512, PAGE.w, PAGE.h)
+    let sh = ui.FakeShell {}
+    for _i in 0..3u64 { w.invalidate(); let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_stage) }
+    let .Some((x, y)) = s.b.place() else { assert false; return }
+    w.input_with(mut s, .Down { x, y }, draw_stage, on_stage)
+    w.input_with(mut s, .Up { x, y }, draw_stage, on_stage)
+    assert s.pressed == 1
+    let card = ui.Id.root().child("all").child("bloody").child("bubble").child("place").child("card")
+    let .Some(r) = w.rect_of(card) else { assert false; return }
+    assert r.x + r.w < x
+    w.input_with(mut s, .Down { x: r.x + 10.0, y: r.y + 10.0 }, draw_stage, on_stage)
+    w.input_with(mut s, .Up { x: r.x + 10.0, y: r.y + 10.0 }, draw_stage, on_stage)
+    assert s.pressed == 2
+}

@@ -139,6 +139,8 @@ controls.music_player(mut v, "player", song, controls.PlayerWords {}, look, widt
 
 `controls.rising_hearts` lets hearts leap up from a place and fade, for the moment somebody loves something.
 
+`controls.bloody` draws the mascot Bloody over the window. The app keeps a `controls.Bloody` and tells him what is around him: free places, the pointer and the music. He keeps out of the way, dances, and `say` lets him speak in a bubble. How he moves is in [docs/motion.md](docs/motion.md#the-mascot).
+
 On a narrow bar "Loading" moves under the title and the two times are left out. A long title or problem is cut with "…".
 
 The button and the progress work with the mouse and the keyboard. A screen reader hears the whole of a cut text, and the time on the progress. On the progress, Left and Right go 5 seconds back and on, Home and End to the start and the end. A key that plays or pauses from anywhere, such as Space, belongs to your app. The waves move when you give the bar a new `position_ms`, so they stand still while nothing plays.

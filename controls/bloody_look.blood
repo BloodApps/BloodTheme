@@ -1,0 +1,391 @@
+/// How Bloody looks, see `bloody.blood` for how he lives. He is drawn from his numbers in every picture, so
+/// there is no picture file.
+namespace controls
+
+// His own colours. They are the same in every theme, because they are what he is known by.
+priv const SKIN: u32 = 0xcf2440
+priv const SKIN_MIDDLE: u32 = 0xbe1f39
+priv const SKIN_LOW: u32 = 0x98162c
+priv const DROP_LOW: u32 = 0xa81a33
+priv const VISOR: u32 = 0x17080c
+priv const EYES: u32 = 0xff6b80
+priv const WAVE_RED: u32 = 0xff6273
+
+// Directions of his skin, and of the edge of the visor. Each takes two triangles on a canvas that has 128.
+const SKIN_PARTS: u64 = 64
+const VISOR_PARTS: u64 = 64
+// Columns of an eye, and of the hole in a heart. Both eyes with their holes fit on one canvas.
+const EYE_PARTS: u64 = 18
+const HOLE_PARTS: u64 = 10
+const DROP_PARTS: u64 = 14
+
+// The bubble: its widest text, its padding, its tip and its distance from the edges of the window.
+priv const TALK_WIDE: f32 = 260.0
+priv const TALK_PAD: (f32, f32) = (14.0, 10.0)
+priv const TALK_TIP: f32 = 7.0
+priv const TALK_EDGE: f32 = 8.0
+// In a narrower window it goes above him.
+priv const TALK_BESIDE: f32 = 560.0
+
+/// Draws him with his waves, his drops and his bubble over the whole window of the size `window`. Draw it in
+/// the `v.stack` that holds the whole window, above the page and below dialogs. He lets every click
+/// through. A screen reader hears only what he says.
+pub fn bloody<Msg>(mut v: ui.View<Msg>, key: str, b: controls.Bloody, look: controls.Look, window: ui.Size) {
+    if b.place() is .None { return }
+    v.stack(key, ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { overlay: true, blocks_input: false, transition: .Snap }) }) { mut v =>
+        waves_from_him(mut v, b, look, window)
+        body_of(mut v, b, window)
+        face_on(mut v, b, window)
+        if b.speech is .Some(said) { bubble_of(mut v, b, said, look, window) }
+    }
+}
+
+// The waves that left him, behind him. Each part is as strong as the sound was in its direction.
+priv fn waves_from_him<Msg>(mut v: ui.View<Msg>, b: controls.Bloody, look: controls.Look, window: ui.Size) {
+    if b.still || b.sound < 0.01 { return }
+    let page = luminance(look.p.bg)
+    let at: u64 = 0
+    // A canvas has room for the lines of three waves.
+    while at < b.fronts.len() {
+        let end = std.num.min(at + 3, b.fronts.len())
+        v.canvas("waves${at / 3}", window) { mut c, _t =>
+            for i in at..end { wave_of(mut c, b, b.fronts[i], look, page) }
+        }
+        v.decorative()
+        at = end
+    }
+}
+
+priv fn wave_of(mut c: ui.canvas.Ctx, b: controls.Bloody, f: Front, look: controls.Look, page: f32) {
+    let u = ui.clamp01(((b.t - f.since) / FRONT_LASTS).to_f32())
+    let fade = std.f32.pow(1.0 - u, 1.6) * b.sound
+    let colour = mix(WAVE_RED, look.p.text, 0.75 * gently(u * 1.5))
+    let wide = between(3.0, 1.0, u)
+    for i in 0..FRONT_PARTS {
+        let alpha = std.f32.min((f.strong[i] * 2.0 + f.strong[i + 1] + f.strong[(i + FRONT_PARTS - 1) % FRONT_PARTS]) / 4.0 * fade * 1.15, 0.95)
+        if alpha < 0.015 { continue }
+        let pen = ui.canvas.StrokeStyle { width: wide, ink: thinned(colour, page, alpha) }
+        let here = front_point(b, f, i, u)
+        // From middle to middle the curves meet without a corner.
+        c.quad_bezier(ui.canvas.Pt.mid(front_point(b, f, i + FRONT_PARTS - 1, u), here), here, ui.canvas.Pt.mid(here, front_point(b, f, i + 1, u)), pen)
+    }
+}
+
+// How strong a wave is at its part `i`, with what is beside it, so that its shape bends softly.
+priv fn strength_at(f: Front, i: u64) -> f32 {
+    let sum: f32 = 0.0
+    for k in 0..7u64 { sum += f.strong[(i + FRONT_PARTS + k - 3) % FRONT_PARTS] * (4.0 - (k.to_f32() - 3.0).abs()) }
+    sum / 16.0
+}
+
+// Where a part of a wave is, once the share `u` of its time is over. Its middle follows him a little.
+fn front_point(b: controls.Bloody, f: Front, part: u64, u: f32) -> ui.canvas.Pt {
+    let i = part % FRONT_PARTS
+    let a = i.to_f32() / FRONT_PARTS.to_f32() * std.f32.TAU
+    let gone = 1.0 - std.f32.pow(1.0 - u, 1.7)
+    // The bulges of his skin calm down on the way.
+    let skin = between(f.skin[i], BLOODY_RADIUS, gently(u * 2.5))
+    let far = skin * 0.93 + gone * BLOODY_RADIUS * (0.75 + 0.75 * strength_at(f, i) + 0.25 * f.hit)
+    ui.canvas.Pt.new(between(f.x, b.cx, 0.65) + std.f32.cos(a) * far, between(f.y, b.cy, 0.65) + std.f32.sin(a) * far)
+}
+
+// The colour of his skin at a place, in parts of the body: one soft light from the upper left, matte.
+priv fn skin_colour(x: f32, y: f32) -> ui.Color {
+    let u = ui.clamp01((std.f32.sqrt((x + 24.0) * (x + 24.0) + (y + 30.0) * (y + 30.0)) - 62.0) / 74.0)
+    if u < 0.45 { mix(SKIN, SKIN_MIDDLE, u / 0.45) } else { mix(SKIN_MIDDLE, SKIN_LOW, (u - 0.45) / 0.55) }
+}
+
+// His skin in the direction `a`, with the neck to a drop that is about to leave or to come home.
+fn outline_at(b: controls.Bloody, a: f32) -> f32 {
+    let r = b.skin_at(a)
+    for d in b.drops {
+        if d.gap > 7.0 || d.gap < 0.0 - 2.5 * d.r { continue }
+        let (dx, dy) = ((d.x - b.cx) / PART, (d.y - b.cy) / PART)
+        let turn = a - std.f32.atan2(dy, dx)
+        let off = std.f32.atan2(std.f32.sin(turn), std.f32.cos(turn)) * BODY / (d.r * 1.3)
+        let reach = (std.f32.sqrt(dx * dx + dy * dy) - BODY) * (1.0 - ui.clamp01(d.gap / 7.0))
+        r += std.f32.max(reach, 0.0) * std.f32.exp(0.0 - off * off)
+    }
+    r
+}
+
+priv fn body_of<Msg>(mut v: ui.View<Msg>, b: controls.Bloody, window: ui.Size) {
+    let edge: Vec<ui.canvas.Pt> = []
+    let inner: Vec<ui.canvas.Pt> = []
+    let tones: Vec<ui.Color> = []
+    let calm: Vec<ui.Color> = []
+    for i in 0..=SKIN_PARTS {
+        let a = i.to_f32() / SKIN_PARTS.to_f32() * std.f32.TAU
+        let (cos, sin, r) = (std.f32.cos(a), std.f32.sin(a), outline_at(b, a))
+        edge.push(ui.canvas.Pt.new(b.cx + cos * r * PART, b.cy + sin * r * PART))
+        inner.push(ui.canvas.Pt.new(b.cx + cos * r * PART * 0.6, b.cy + sin * r * PART * 0.6))
+        tones.push(skin_colour(cos * r, sin * r))
+        calm.push(skin_colour(cos * r * 0.6, sin * r * 0.6))
+    }
+    let middle = ui.canvas.Pt.new(b.cx, b.cy)
+    if !b.drops.is_empty() {
+        v.canvas("drops", window) { mut c, _t => for d in b.drops { loose_drop(mut c, b, d) } }
+        v.decorative()
+    }
+    v.canvas("heart of him", window) { mut c, _t =>
+        for i in 0..SKIN_PARTS { c.tri(middle, inner[i], inner[i + 1], ink(SKIN), calm[i], calm[i + 1], 0u32) }
+    }
+    v.decorative()
+    v.canvas("skin", window) { mut c, _t =>
+        for i in 0..SKIN_PARTS {
+            c.tri(inner[i], edge[i], edge[i + 1], calm[i], tones[i], tones[i + 1], 0u32)
+            c.tri(inner[i], edge[i + 1], inner[i + 1], calm[i], tones[i + 1], calm[i + 1], 0u32)
+            // The line smooths the edge, which the triangles leave jagged.
+            c.line(edge[i], edge[i + 1], ui.canvas.StrokeStyle { width: 1.6, ink: tones[i], caps: 3u32 })
+        }
+    }
+    v.decorative()
+}
+
+// A free drop has the colour of the skin it left and gets its own light with the distance.
+priv fn loose_drop(mut c: ui.canvas.Ctx, b: controls.Bloody, d: LooseDrop) {
+    let grown = gently((b.t - d.since).to_f32() / 0.22)
+    let r = d.r * PART * grown
+    if r < 0.3 { return }
+    let free = gently(d.gap / 26.0)
+    let skin = skin_colour((d.x - b.cx) / PART, (d.y - b.cy) / PART)
+    let (light, dark) = (skin.mix_srgb(ink(SKIN), free), skin.mix_srgb(ink(DROP_LOW), free))
+    let middle = ui.canvas.Pt.new(d.x - r * 0.25 * free, d.y - r * 0.3 * free)
+    for i in 0..DROP_PARTS {
+        let (from, to) = (i.to_f32() / DROP_PARTS.to_f32() * std.f32.TAU, (i + 1).to_f32() / DROP_PARTS.to_f32() * std.f32.TAU)
+        let (p, q) = (ui.canvas.Pt.new(d.x + std.f32.cos(from) * r, d.y + std.f32.sin(from) * r), ui.canvas.Pt.new(d.x + std.f32.cos(to) * r, d.y + std.f32.sin(to) * r))
+        c.tri(middle, p, q, light, dark, dark, 0u32)
+        c.line(p, q, ui.canvas.StrokeStyle { width: 1.2, ink: dark, caps: 3u32 })
+    }
+}
+
+// A point of the flat face in the window. The face lies on a ball that turns with the head.
+fn on_face(b: controls.Bloody, x: f32, y: f32) -> ui.canvas.Pt {
+    let ball: f32 = 84.0
+    let (yaw, pitch) = (b.head_x.x / ball, (b.head_y.x + b.nod.x) / ball)
+    let right = ball * std.f32.sin(std.f32.asin(std.f32.max(std.f32.min(x / ball, 0.98), -0.98)) + yaw)
+    // The visor never reaches the edge of the body.
+    let end = ball * std.f32.sin(std.f32.asin(58.0 / ball) + yaw.abs())
+    if end > 63.0 && right * yaw > 0.0 { right *= 1.0 - (1.0 - 63.0 / end) * std.f32.min(1.0, right / end * (right / end)) }
+    let low = ball * std.f32.sin(std.f32.asin(std.f32.max(std.f32.min(y / ball, 0.98), -0.98)) + pitch) * (1.0 - 0.0018 * right.abs() * yaw.abs())
+    // The head rolls by itself, and with the body.
+    let roll = (b.roll.x * 0.55 + b.lean.x * 0.8) * std.f32.PI / 180.0
+    let (cos, sin) = (std.f32.cos(roll), std.f32.sin(roll))
+    let x = right * cos - low * sin + b.along[0].x * 20.0
+    ui.canvas.Pt.new(b.cx + x * PART, b.cy + (right * sin + low * cos) * PART)
+}
+
+// The edge of the visor at the share `u` of the way around it.
+priv fn visor_edge(u: f32) -> (f32, f32) {
+    let (w, h, r): (f32, f32, f32) = (58.0, 37.0, 32.0)
+    let (across, down, bend) = (2.0 * (w - r), 2.0 * (h - r), std.f32.PI * r / 2.0)
+    let s = u * (2.0 * across + 2.0 * down + 4.0 * bend)
+    let quarter = std.f32.PI / 2.0
+    if s < across { return (r - w + s, 0.0 - h) }
+    s -= across
+    if s < bend { return round_corner(w - r, r - h, r, s / r - quarter) }
+    s -= bend
+    if s < down { return (w, r - h + s) }
+    s -= down
+    if s < bend { return round_corner(w - r, h - r, r, s / r) }
+    s -= bend
+    if s < across { return (w - r - s, h) }
+    s -= across
+    if s < bend { return round_corner(r - w, h - r, r, s / r + quarter) }
+    s -= bend
+    if s < down { return (0.0 - w, h - r - s) }
+    s -= down
+    round_corner(r - w, r - h, r, s / r + std.f32.PI)
+}
+
+priv fn round_corner(x: f32, y: f32, r: f32, way: f32) -> (f32, f32) { (x + std.f32.cos(way) * r, y + std.f32.sin(way) * r) }
+
+priv fn face_on<Msg>(mut v: ui.View<Msg>, b: controls.Bloody, window: ui.Size) {
+    v.canvas("visor", window) { mut c, _t =>
+        let middle = on_face(b, 0.0, 0.0)
+        let (x, y) = visor_edge(0.0)
+        let before = on_face(b, x, y)
+        for i in 1..=VISOR_PARTS {
+            let (x, y) = visor_edge(i.to_f32() / VISOR_PARTS.to_f32())
+            let here = on_face(b, x, y)
+            c.tri_solid(middle, before, here, ink(VISOR), 0u32)
+            c.line(before, here, ui.canvas.StrokeStyle { width: 1.4, ink: ink(VISOR), caps: 3u32 })
+            before = here
+        }
+    }
+    v.decorative()
+    v.canvas("eyes", window) { mut c, _t =>
+        for right in [false, true] {
+            let (upper, lower) = eye_edges(b, right, false)
+            filled(mut c, upper, lower, ink(EYES))
+            if b.sign is .Heart && b.signed.x > 0.5 {
+                let (upper, lower) = eye_edges(b, right, true)
+                filled(mut c, upper, lower, ink(VISOR))
+            }
+        }
+    }
+    v.decorative()
+}
+
+// Fills what is between two lines with the same number of points, with a smooth edge.
+priv fn filled(mut c: ui.canvas.Ctx, upper: Vec<ui.canvas.Pt>, lower: Vec<ui.canvas.Pt>, colour: ui.Color) {
+    let pen = ui.canvas.StrokeStyle { width: 1.0, ink: colour, caps: 3u32 }
+    for i in 1..upper.len() {
+        c.tri_solid(upper[i - 1], upper[i], lower[i], colour, 0u32)
+        c.tri_solid(upper[i - 1], lower[i], lower[i - 1], colour, 0u32)
+        c.line(upper[i - 1], upper[i], pen)
+        c.line(lower[i - 1], lower[i], pen)
+    }
+}
+
+// The upper and the lower edge of an eye from left to right, or of the hole in a heart. Every shape has
+// the same columns, so each one can turn into each other.
+fn eye_edges(b: controls.Bloody, right: bool, hole: bool) -> (Vec<ui.canvas.Pt>, Vec<ui.canvas.Pt>) {
+    let side: f32 = if right { 1.0 } else { -1.0 }
+    let (lid, dash, part) = (b.lids(), b.dash(), ui.clamp01(b.signed.x))
+    let up = 0.0 - b.eye_y / 14.0
+    // An eye that goes outwards or down comes nearer.
+    let size = if right { b.big.x } else { 1.0 - (b.big.x - 1.0) * 0.25 }
+    size *= (1.0 + 0.09 * side * b.eye_x / 15.0) * (1.0 + if up > 0.0 { 0.07 } else { 0.1 } * up)
+    let (w, h) = (b.wide.x * size * (1.0 + 0.1 * dash), b.high.x * size * (1.0 - 0.2 * dash))
+    let beat = if b.sign is .Heart { 1.0 + 0.07 * std.f32.pow(std.f32.max(0.0, std.f64.sin(b.t * std.f64.TAU * 1.15).to_f32()), 3.0) } else { 1.0 }
+    let tilt = 0.0 - side * b.tilt.x * std.f32.PI / 180.0 * (1.0 - part)
+    let (cos, sin) = (std.f32.cos(tilt), std.f32.sin(tilt))
+    let (cx, cy) = (side * 22.0 * (1.0 - 0.03 * (1.0 - lid)) + b.eye_x, b.eye_y + b.down.x)
+    let (wider, middle) = (1.0 + 0.13 * (1.0 - lid), std.f32.min(h * 0.12, 3.0) * (1.0 - lid))
+    let (upper, lower): (Vec<ui.canvas.Pt>, Vec<ui.canvas.Pt>) = ([], [])
+    let columns = if hole { HOLE_PARTS } else { EYE_PARTS }
+    for i in 0..=columns {
+        // Closer together at the ends, where the edge bends most.
+        let c = 0.0 - std.f32.cos(std.f32.PI * i.to_f32() / columns.to_f32())
+        let (x, top, low) = if hole {
+            let (x, top, low) = heart_column(c)
+            let k = 0.43 / 0.92 * (part * 2.0 - 1.0) * beat
+            (x * k, top * k - 0.4, low * k - 0.4)
+        } else {
+            let (x, top, low) = open_column(b, c, w, h, 0.0 - side * b.slant.x)
+            let (sx, stop, slow) = match b.sign { .Open => (x, top, low), .Laugh => bow_column(c, 25.0, 12.0, 1.0, 7.0), .Sleep => bow_column(c, 24.0, -5.0, 4.0, 5.0), .Heart => heart_column(c) }
+            (between(x, sx * beat, part), between(top, stop * beat, part), between(low, slow * beat, part))
+        }
+        // The lids come together at a line that never gets thinner than itself.
+        let thin = 2.2 * std.f32.sqrt(std.f32.max(1.0 - c * c * c * c * c * c, 0.0))
+        let (x, top, low) = (x * wider, shut(top, lid, thin) + middle, shut(low, lid, thin) + middle)
+        upper.push(on_face(b, cx + x * cos - top * sin, cy + x * sin + top * cos))
+        lower.push(on_face(b, cx + x * cos - low * sin, cy + x * sin + low * cos))
+    }
+    (upper, lower)
+}
+
+// Where the edge `y` of an eye is while the lids are open by `lid`.
+priv fn shut(y: f32, lid: f32, thin: f32) -> f32 {
+    let side: f32 = if y < 0.0 { -1.0 } else { 1.0 }
+    y * lid + side * std.f32.min(y.abs() * 2.0, thin) * (1.0 - lid)
+}
+
+// The larger one of two numbers, without a corner where they cross.
+priv fn softer(a: f32, b: f32, soft: f32) -> f32 {
+    let d = ui.clamp01(0.5 + 0.5 * (a - b) / soft)
+    between(b, a, d) + soft * d * (1.0 - d)
+}
+
+// One column of an open eye at `c` from -1 to 1: its place across, its upper and its lower end.
+priv fn open_column(b: controls.Bloody, c: f32, w: f32, h: f32, slant: f32) -> (f32, f32, f32) {
+    let x = c * w / 2.0
+    let round = h / 2.0 * std.f32.pow(std.f32.max(1.0 - std.f32.pow(c.abs(), 2.25), 0.0), 1.0 / 2.25)
+    let (top, low) = (0.0 - round, round)
+    if b.upper.x > 0.005 { top = softer(top, h * (b.upper.x - 0.5) + slant * x - h * 0.05 * (1.0 - c * c), 1.2) }
+    if b.lower.x > 0.005 { low = 0.0 - softer(0.0 - low, 0.0 - (h * (0.5 - b.lower.x) + 0.5 * h * (c * c - 0.15)), 1.2) }
+    if top > low { let m = (top + low) / 2.0; return (x, m, m) }
+    (x, top, low)
+}
+
+// One column of a thick bow, `wide` and `high`, with round ends: a laughing eye, or upside down a sleeping one.
+priv fn bow_column(c: f32, wide: f32, high: f32, down: f32, pen: f32) -> (f32, f32, f32) {
+    let r = pen / 2.0
+    let x = c * (wide / 2.0 + r)
+    let over = std.f32.max(x.abs() - wide / 2.0, 0.0)
+    let u = ui.clamp01(x / wide + 0.5)
+    let y = down - high * (std.f32.pow(std.f32.max(std.f32.sin(std.f32.PI * u), 0.0), 0.8) - 0.5)
+    // Where the bow is steep, its column is longer than the pen is wide.
+    let steep = 1.0 + 0.5 * std.f32.pow((2.0 * u - 1.0).abs(), 3.0) * (high.abs() / 12.0)
+    let half = std.f32.sqrt(std.f32.max(r * r - over * over, 0.0)) * steep
+    (x, y - half, y + half)
+}
+
+// One column of a heart.
+priv fn heart_column(c: f32) -> (f32, f32, f32) {
+    let side: f32 = if c < 0.0 { -1.0 } else { 1.0 }
+    let sin = side * std.f32.pow(c.abs(), 1.0 / 3.0)
+    let turn = std.f32.asin(std.f32.max(std.f32.min(sin, 1.0), -1.0))
+    (16.0 * 0.92 * c, heart_high(turn), heart_high(std.f32.PI - turn))
+}
+
+priv fn heart_high(a: f32) -> f32 { (2.5 - (13.0 * std.f32.cos(a) - 5.0 * std.f32.cos(2.0 * a) - 2.0 * std.f32.cos(3.0 * a) - std.f32.cos(4.0 * a))) * 0.92 }
+
+// Where the bubble lies, and where its tip is: to the left of him, to the right of him, or above him.
+@derive(Copy, Eq, Show)
+enum TalkSide { Left, Right, Above }
+
+fn talk_place(at: (f32, f32), away: f32, wide: f32, high: f32, window: ui.Size) -> (TalkSide, f32, f32) {
+    let y = std.f32.max(std.f32.min(at.1 - high / 2.0, window.h - high - TALK_EDGE), TALK_EDGE)
+    if window.w < TALK_BESIDE {
+        let x = std.f32.max(std.f32.min(at.0 - wide / 2.0, window.w - wide - TALK_EDGE), TALK_EDGE)
+        return (.Above, x, std.f32.max(at.1 - away - high - TALK_TIP, TALK_EDGE))
+    }
+    if at.0 - away - wide - TALK_TIP > TALK_EDGE * 2.0 { (.Left, at.0 - away - wide - TALK_TIP, y) } else { (.Right, at.0 + away + TALK_TIP, y) }
+}
+
+// What he says, in a bubble that opens from his side.
+priv fn bubble_of<Msg>(mut v: ui.View<Msg>, b: controls.Bloody, s: Speech, look: controls.Look, window: ui.Size) {
+    if b.bubble <= 0.0 { return }
+    let p = look.p
+    let (side, top) = TALK_PAD
+    let line = std.f32.ceil(font(look.text, look.d.text_size.body, 1.4).line_height)
+    let time = if s.at_ms is .Some(ms) { clock_text(ms) } else { "" }
+    let said = laid_out(mut v, time, s.text, 0.0, look, std.f32.max(std.f32.min(TALK_WIDE, window.w - (side + TALK_EDGE) * 2.0), 1.0))
+    let (wide, high) = (said.wide + side * 2.0, line * said.lines.to_f32() + top * 2.0)
+    let (way, x, y) = talk_place((b.cx, b.cy), BLOODY_RADIUS * (1.35 + 0.45 * b.sound), wide, high, window)
+    let shut = 1.0 - b.bubble
+    let open = 1.0 - shut * shut * shut
+    let off = (1.0 - open) * 8.0
+    let (x, y) = match way { .Left => (x + off, y), .Right => (x - off, y), .Above => (x, y + off) }
+    let age = (std.f64.max(b.t - s.since, 0.0) * 1000.0).to_u64()
+    v.stack("bubble", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { opacity: open, blocks_input: false, transition: .Snap }) }) { mut v =>
+        v.canvas("tip", window) { mut c, _t =>
+            // The tip lies a little under the bubble, so that no gap shows between them.
+            let (px, py) = (std.f32.max(std.f32.min(b.cx, x + wide - 20.0), x + 20.0), std.f32.max(std.f32.min(b.cy, y + high - 18.0), y + 18.0))
+            let (from, to, end) = match way {
+                .Left => ((x + wide - 1.0, py - TALK_TIP), (x + wide - 1.0, py + TALK_TIP), (x + wide + TALK_TIP, py)),
+                .Right => ((x + 1.0, py - TALK_TIP), (x + 1.0, py + TALK_TIP), (x - TALK_TIP, py)),
+                .Above => ((px - TALK_TIP, y + high - 1.0), (px + TALK_TIP, y + high - 1.0), (px, y + high + TALK_TIP)),
+            }
+            let (from, to, end) = (ui.canvas.Pt.new(from.0, from.1), ui.canvas.Pt.new(to.0, to.1), ui.canvas.Pt.new(end.0, end.1))
+            c.tri_solid(from, to, end, ink(p.raised), 0u32)
+            let pen = ui.canvas.StrokeStyle { width: 0.8, ink: ink(p.raised) }
+            c.line(from, end, pen)
+            c.line(to, end, pen)
+        }
+        v.decorative()
+        v.col("place", moved(x, y)) { mut v =>
+            let face = v.style(ui.Style { bg: .Some(ink(p.raised)), blocks_input: false, radius: std.f32.min(look.d.corners.large.to_f32(), 14.0), shadow_blur: 14.0, shadow_dy: 6.0, shadow_alpha: 0.24 })
+            v.stack("card", ui.Box { w: .Fixed(wide), h: .Fixed(high), pad: ui.Insets.xy(side, top), style: face }) { mut v =>
+                v.describe_label(said.whole)
+                if !said.time.is_empty() {
+                    v.row("time", ui.Box { h: .Fixed(line), align: .Center }) { mut v =>
+                        write(mut v, "text", said.time, look.code, look.d.text_size.small, p.accent_text)
+                        v.decorative()
+                    }
+                }
+                let step = std.num.min(65, 2_800 / std.num.max(said.words.len(), 1))
+                for i in 0..said.words.len() {
+                    let (word, x, y) = said.words[i].clone()
+                    let part = if s.by_word { arrived(age, 160 + i * step, 260, look) } else { 1.0 }
+                    v.row("word$i", ui.Box { style: v.style(ui.Style { opacity: part }), ..moved(x, y + (1.0 - part) * 7.0) }) { mut v =>
+                        v.text("text", word, v.style(ui.Style { font: font(look.text, look.d.text_size.body, 1.4), color: .Some(ink(p.text)) }))
+                        v.decorative()
+                    }
+                }
+            }
+        }
+    }
+}

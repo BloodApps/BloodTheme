@@ -197,7 +197,7 @@ pub fn comment_card<Msg: std.Clone>(
 }
 
 // The time and the words, each at its place.
-priv struct Said {
+struct Said {
     time: str
     words: Vec<(str, f32, f32)>
     wide: f32
@@ -207,32 +207,38 @@ priv struct Said {
 }
 
 priv fn said_lines<Msg>(mut v: ui.View<Msg>, card: controls.CommentCard, words: controls.CommentWords, look: controls.Look, room: f32) -> Said {
-    let code = font(look.code, look.d.text_size.small, 1.4)
-    let text = font(look.text, look.d.text_size.body, 1.4)
-    let time = span_text(card.at_ms, card.until_ms)
     let (sign, gap) = LOVED
-    let x = (if card.loved { sign + gap } else { 0.0 }) + std.f32.ceil(v.measure_text(time, code))
-    let said = if card.text.is_empty() && card.loved { words.favourite.clone() } else { card.text.replace("\n", " ") }
-    let space = std.f32.max(v.measure_text("n n", text) - v.measure_text("nn", text), 1.0)
+    let text = if card.text.is_empty() && card.loved { words.favourite.clone() } else { card.text.clone() }
+    laid_out(mut v, span_text(card.at_ms, card.until_ms), text, if card.loved { sign + gap } else { 0.0 }, look, room)
+}
+
+// Breaks `text` into lines of at most `room`, after the `time`, which begins at `lead` and can be empty.
+fn laid_out<Msg>(mut v: ui.View<Msg>, time: str, text: str, lead: f32, look: controls.Look, room: f32) -> Said {
+    let code = font(look.code, look.d.text_size.small, 1.4)
+    let body = font(look.text, look.d.text_size.body, 1.4)
+    let said = text.replace("\n", " ")
+    let x = lead + if time.is_empty() { 0.0 } else { std.f32.ceil(v.measure_text(time, code)) }
+    let space = std.f32.max(v.measure_text("n n", body) - v.measure_text("nn", body), 1.0)
     let out: Vec<(str, f32, f32)> = []
     let (widest, line): (f32, u64) = (x, 0)
-    let high = std.f32.ceil(text.line_height)
+    let high = std.f32.ceil(body.line_height)
     // The first word keeps some distance from the time.
-    let next = x + 8.0
+    let next = if x > 0.0 { x + 8.0 } else { 0.0 }
     for word in said.split(" ") {
         if word.is_empty() { continue }
-        let wide = std.f32.ceil(v.measure_text("$word", text))
+        let wide = std.f32.ceil(v.measure_text("$word", body))
         if next > 0.0 && next + wide > room {
             line += 1
             next = 0.0
         }
         // A single word wider than the card is cut.
-        let shown = if wide > room { cut(mut v, "$word", text, room) } else { "$word" }
+        let shown = if wide > room { cut(mut v, "$word", body, room) } else { "$word" }
         out.push((shown, next, line.to_f32() * high))
         widest = std.f32.max(widest, std.f32.min(next + wide, room))
         next = next + wide + space
     }
-    Said { whole: if said.is_empty() { time.clone() } else { "$time $said" }, time, words: out, wide: std.f32.ceil(widest), lines: line + 1 }
+    let whole = if said.is_empty() { time.clone() } else if time.is_empty() { said.clone() } else { "$time $said" }
+    Said { whole, time: time.clone(), words: out, wide: std.f32.ceil(widest), lines: line + 1 }
 }
 
 // A spot as "1:24", a part as "1:24 – 1:38".
@@ -242,7 +248,7 @@ priv fn span_text(at_ms: u64, until_ms: Option<u64>) -> str {
 
 // How far something has come at `ms` that waits for `delay` and then takes `long`: from 0 to 1, fast at
 // first. Without movement everything is there at once.
-priv fn arrived(ms: u64, delay: u64, long: u64, look: controls.Look) -> f32 {
+fn arrived(ms: u64, delay: u64, long: u64, look: controls.Look) -> f32 {
     if movement_token(.Open, look) is .None { return 1.0 }
     if ms <= delay { return 0.0 }
     let rest = 1.0 - std.f32.min((ms - delay).to_f32() / std.num.max(long, 1).to_f32(), 1.0)
