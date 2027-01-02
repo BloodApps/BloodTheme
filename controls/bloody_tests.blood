@@ -57,6 +57,31 @@ test "the music makes him dance and sends waves, and a pause ends both" {
     assert b.fronts.is_empty() && b.sound == 0.0 && b.zeal < 0.01
 }
 
+test "he goes back to the best place once the pointer leaves it" {
+    let b = controls.Bloody.new()
+    lives(mut b, around_him(.None), false, 1, 60, false)
+    lives(mut b, around_him(.Some((600.0, 380.0))), false, 60, 500, false)
+    assert b.rest == 1
+    lives(mut b, around_him(.Some((230.0, 420.0))), false, 500, 1_200, false)
+    let .Some((x, _)) = b.place() else { assert false; return }
+    assert b.rest == 0 && x > 550.0
+}
+
+test "a wave has gaps also when every tone is loud" {
+    let b = controls.Bloody.new()
+    lives(mut b, around_him(.None), false, 1, 60, false)
+    for i in 60..240u64 {
+        b.hear(if i % 30 < 5 { [0.9; 16] } else { [0.05; 16] }, true, i * FRAME_NS)
+        b.live(around_him(.None), plain_look(false), i * FRAME_NS)
+        for f in b.fronts {
+            let quiet: u64 = 0
+            for k in 0..FRONT_PARTS { if f.strong[k] < 0.1 { quiet += 1 } }
+            assert quiet > FRONT_PARTS / 5
+        }
+    }
+    assert !b.fronts.is_empty()
+}
+
 test "he says a text for as long as it takes to read, and can be told to stop" {
     let b = controls.Bloody.new()
     lives(mut b, around_him(.None), false, 1, 10, false)

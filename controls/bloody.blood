@@ -453,6 +453,8 @@ priv fn Bloody.choose_way(mut b: controls.Bloody, world: controls.BloodyWorld, t
     if b.rest >= world.places.len() { b.rest = 0 }
     let home = kept(world, world.places[b.rest])
     let .Some(p) = world.pointer else {
+        b.rest = 0
+        let home = kept(world, world.places[0])
         b.goal = At { x: home.0, y: home.1 }
         b.speed = 150.0
         return
@@ -460,14 +462,8 @@ priv fn Bloody.choose_way(mut b: controls.Bloody, world: controls.BloodyWorld, t
     let away = apart((b.x, b.y), p)
     if t > b.choose_at && !talks {
         b.choose_at = t + 2.5
-        let best: Option<(u64, f32)> = .None
-        for i in 0..world.places.len() {
-            let far = apart(kept(world, world.places[i]), p)
-            if far <= r * 4.5 { continue }
-            if best is .Some((_, least)) && far >= least { continue }
-            best = .Some((i, far))
-        }
-        if best is .Some((i, far)) && (away < r * 3.0 || far < apart(home, p) * 0.6) { b.rest = i }
+        // The best place that the pointer leaves free. He goes back to it once the pointer is gone from there.
+        for i in 0..world.places.len() { if apart(kept(world, world.places[i]), p) > r * if i == b.rest { 3.0 } else { 4.5 } { b.rest = i; break } }
     }
     if away < r * 2.3 {
         b.flee_until = t + 0.7
@@ -527,7 +523,17 @@ priv fn Bloody.send_wave(mut b: controls.Bloody, hit: f32) {
         front.strong[i] = ui.clamp01((b.pulse.at_place(around(a)) * 1.15 + 0.1 * hit - 0.24) * 1.35)
         most = std.f32.max(most, front.strong[i])
     }
-    if most > 0.12 { b.fronts.push(front) }
+    if most <= 0.12 { return }
+    // A loud drum has every tone. Without gaps its wave would be a ring that looks like a bubble around him.
+    let loud: f32 = 0.0
+    for i in 0..FRONT_PARTS { if front.strong[i] > most * 0.25 { loud += 1.0 / FRONT_PARTS.to_f32() } }
+    let open = ui.clamp01((loud - 0.45) * 5.0)
+    let turn = b.roll_between(0.0, std.f32.TAU)
+    for i in 0..=FRONT_PARTS {
+        let arc = ui.clamp01(0.35 + (i.to_f32() / FRONT_PARTS.to_f32() * std.f32.TAU * 3.0 + turn).cos() * 1.3)
+        front.strong[i] *= 1.0 - open * (1.0 - arc)
+    }
+    b.fronts.push(front)
 }
 
 // The direction `a` as a part of the way around him, from his top.
