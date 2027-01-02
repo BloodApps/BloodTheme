@@ -52,6 +52,15 @@ In themes with no distance, things from an edge only fade.
 - **Movement never carries the message alone.** A word, a sign or a colour says the same.
 - **Less motion** means that everything changes at once, and loops show a still picture.
 
+## The music
+
+`controls.player_island` can show waves around itself that follow the sound, `MusicPlayer.waves`. They are the only thing that moves for as long as something plays.
+
+- They only move with what is heard. In a pause they sink back into the island within a third of a second.
+- They take no room, no clicks, and a screen reader does not hear of them.
+- The user chooses the kind, the opacity and the strength in the app, and can turn them off.
+- "Less motion" shows none.
+
 ## The one celebration
 
 `controls.rising_hearts` is the only movement that explains nothing: hearts leap up from a place, spread, and fade within two seconds. It is for what somebody loves themselves, when they love it and when that part plays.

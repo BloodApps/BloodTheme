@@ -1,0 +1,153 @@
+/// Tests of the waves around the player island.
+namespace controls
+
+priv const QUIET: [f32; 16] = [0.0; 16]
+
+// What a kick drum gives: strong low tones only.
+priv fn kick() -> [f32; 16] {
+    let out = QUIET
+    for b in 0..3u64 { out[b] = 0.5 }
+    out
+}
+
+// A pulse that heard a beat and then `after` pictures of silence.
+priv fn after_beat(after: u64) -> controls.SoundPulse {
+    let p = controls.SoundPulse {}
+    for i in 1..40u64 { p.hear(QUIET, true, i * 16_000_000) }
+    p.hear(kick(), true, 40 * 16_000_000)
+    p.hear(kick(), true, 41 * 16_000_000)
+    for i in 42..42 + after { p.hear(QUIET, true, i * 16_000_000) }
+    p
+}
+
+priv fn rings_of(p: controls.SoundPulse) -> u64 {
+    let n: u64 = 0
+    for r in p.rings { if r is .Some(_) { n += 1 } }
+    n
+}
+
+test "a beat lifts the low tones and sends off one ring" {
+    let p = after_beat(0)
+    assert rings_of(p) == 1
+    assert p.at_place(0.0) > 0.5 && p.at_place(0.5) < 0.01
+    let later = after_beat(60)
+    assert later.at_place(0.0) < 0.05 && rings_of(later) == 1
+}
+
+test "the waves come with the music and are gone after it" {
+    let p = controls.SoundPulse {}
+    p.hear(kick(), false, 1_000_000_000)
+    assert !p.moves()
+    for i in 1..30u64 { p.hear(kick(), true, 1_000_000_000 + i * 16_000_000) }
+    assert p.moves() && p.there == 1.0
+    for i in 30..60u64 { p.hear(kick(), false, 1_000_000_000 + i * 16_000_000) }
+    assert !p.moves() && rings_of(p) == 0
+}
+
+test "numbers that are none do no harm" {
+    let p = controls.SoundPulse {}
+    for i in 1..30u64 { p.hear([std.f32.NAN; 16], true, i * 16_000_000) }
+    for i in 30..60u64 { p.hear([std.f32.INFINITY; 16], true, i * 16_000_000) }
+    for i in 0..20u64 { let a = p.at_place(i.to_f32() / 20.0); assert a >= 0.0 && a <= 1.01 }
+}
+
+test "the edge goes once around the island and always points away from it" {
+    for (wide, high, round) in [(600.0f32, 72.0f32, 36.0f32), (210.0, 72.0, 12.0), (80.0, 80.0, 40.0), (300.0, 90.0, 0.0)] {
+        let a = Around { wide, high, round }
+        let (last_x, last_y, _, _) = edge_at(a, 0.0)
+        let step = (wide + high) * 2.0 / 400.0
+        for i in 1..=400u64 {
+            let (x, y, out_x, out_y) = edge_at(a, i.to_f32() / 400.0)
+            assert (x - last_x).abs() <= step + 0.1 && (y - last_y).abs() <= step + 0.1
+            assert x >= -0.01 && x <= wide + 0.01 && y >= -0.01 && y <= high + 0.01
+            assert (x - wide / 2.0) * out_x + (y - high / 2.0) * out_y > 0.0
+            assert (out_x * out_x + out_y * out_y - 1.0).abs() < 0.001
+            last_x = x
+            last_y = y
+        }
+    }
+}
+
+test "the waves stay outside of the island, also the strongest" {
+    let p = after_beat(0)
+    for strength in [0.0f32, 1.0, 3.0] {
+        for i in 0..3u64 {
+            for k in 0..100u64 {
+                let away = swing_at(p, Drawn {}, strength, k.to_f32() / 100.0, i)
+                assert away > 0.0 && away < 100.0
+            }
+        }
+    }
+}
+
+test "one canvas is enough for each part" {
+    assert WAVE_PARTS <= ui.canvas.CTX_STROKES && AREA_PARTS * 2 <= ui.canvas.CTX_TRIS
+}
+
+@derive(Copy)
+priv struct Shore { kind: controls.WaveKind, opacity: f32, still: bool, plays: bool }
+
+priv fn draw_shore(s: Shore, mut v: ui.View<bool>) {
+    let look = controls.Look { less_motion: s.still, ..controls.Look.of(theme.find("vein"), false) }
+    let m = controls.MusicPlayer {
+        state: .Playing, title: "A song", length_ms: 60_000
+        waves: .Some(controls.SoundWaves { kind: s.kind, opacity: s.opacity })
+        pulse: if s.plays { after_beat(3) } else { controls.SoundPulse {} }
+    }
+    controls.player_island(mut v, "player", m, controls.PlayerWords {}, look, 600.0, 12.0) { _a => true }
+}
+
+priv fn on_shore(mut s: Shore, move m: bool, move cmds: ui.Cmds<bool>) -> ui.Cmds<bool> { move cmds }
+
+// Where the waves of `s` are, and the card of the island.
+priv fn shore(s: Shore) -> (Option<ui.Rect>, Option<ui.Rect>) {
+    let w = ui.Scene.open<bool>(512, 600.0, 200.0)
+    let sh = ui.FakeShell {}
+    let held = s
+    for i in 1..90u64 {
+        w.input_with(mut held, .Tick { now_ns: i * 16_000_000 }, draw_shore, on_shore)
+        let _ = w.step_with(held, mut sh, ui.OutlineText {}, draw_shore)
+    }
+    let player = ui.Id.root().child("player")
+    (w.rect_of(player.child("waves")), w.rect_of(player.child("card")))
+}
+
+test "every kind is drawn and takes no room" {
+    let (_, .Some(bare)) = shore(Shore { kind: .Fine, opacity: 0.0, still: false, plays: true }) else { assert false; return }
+    for kind in controls.WAVE_KINDS {
+        let (.Some(waves), .Some(card)) = shore(Shore { kind, opacity: 0.5, still: false, plays: true }) else { assert false; return }
+        assert waves.h == 0.0 && waves.x == card.x && waves.y == card.y && card == bare
+    }
+}
+
+test "nothing is drawn with less motion, in silence or without opacity" {
+    assert shore(Shore { kind: .Glow, opacity: 1.0, still: true, plays: true }).0 is .None
+    assert shore(Shore { kind: .Glow, opacity: 1.0, still: false, plays: false }).0 is .None
+    assert shore(Shore { kind: .Glow, opacity: 0.0, still: false, plays: true }).0 is .None
+}
+
+test "own colours are used, and without any the accent of the theme" {
+    let look = controls.Look.of(theme.find("vein"), false)
+    let own = inks_of(controls.SoundWaves { kind: .Tinted, colours: [0xffb454, 0x2fb5b0] }, look)
+    assert own.len() == 2 && own[0] == ink(0xffb454)
+    assert inks_of(controls.SoundWaves { kind: .Tinted }, look).len() == inks_of(controls.SoundWaves { kind: .Glow }, look).len()
+    // Nothing disappears on the page, in neither mode.
+    for light in [false, true] {
+        let p = controls.Look.of(theme.find("vein"), light).p
+        for rgb in [0x000000u32, 0xffffff, 0x101020, 0xfff6c0] { assert seen_on(p, rgb) != ink(p.bg) }
+        assert seen_on(p, p.bg) != ink(p.bg)
+    }
+    // They flow without a jump, also where they begin again.
+    assert flowing(own, 0.0, 0.0) == flowing(own, 1.0, 0.0)
+}
+
+test "half solid looks half way between the page and the colour" {
+    for (colour, page) in [(0xffffffu32, 0x000000u32), (0x000000, 0xffffff), (0xf3f3f4, 0x171719)] {
+        let (c, below) = (ink(colour), ink(page))
+        let a = thinned(c, luminance(page), 0.5).a
+        let seen = ui.linear_to_srgb_u8(c.g * a + below.g * (1.0 - a)).to_f32()
+        let middle = (((colour >> 8) & 0xff).to_f32() + ((page >> 8) & 0xff).to_f32()) / 2.0
+        assert (seen - middle).abs() < 8.0
+        assert thinned(c, luminance(page), 0.0).a == 0.0 && thinned(c, luminance(page), 1.0).a > 0.999
+    }
+}

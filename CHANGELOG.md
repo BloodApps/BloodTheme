@@ -6,6 +6,8 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Added
 
+- `MusicPlayer.waves`: waves around `controls.player_island` that move with the music. `controls.SoundWaves` has six
+  kinds, an opacity and a strength, and `controls.SoundPulse` hears the sound and its beats.
 - `MusicPlayer.volume`: a speaker on `controls.player_island` that turns the sound off and on. The wheel over it and
   Up and Down on it change the volume. `controls.volume_card` is a small card with a fader above it, for while the
   mouse is there. `Fader.filled` gives a fader a round handle and a full line, and there are icons of a speaker.
