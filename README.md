@@ -359,6 +359,7 @@ The parts of a page in an app window. All take every colour, size and corner fro
 | --- | --- |
 | `controls.card` | a card `width` points wide around the parts the app draws in it, which get `controls.card_inside` points of width |
 | `controls.list_row` | a line of a list in a card: a sign in a tile, a name, a quieter line and a state at the end (`controls.ListRow`, with a `controls.Tone` for the state) |
+| `controls.pick_row` | a row of a list to choose several of something: a box, a picture, a name and a word at the end (`controls.PickItem`) |
 | `controls.caption` | the word above a card, a heading for a screen reader |
 | `controls.empty_card` | the card in the place of a list that has nothing in it yet |
 | `controls.button` | a button with a word, filled with the accent if it is the main one; `controls.button_id` is its `ui` id |
