@@ -14,6 +14,8 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 - `MusicPlayer.volume`: a speaker on `controls.player_island` that turns the sound off and on. The wheel over it and
   Up and Down on it change the volume. `controls.volume_card` is a small card with a fader above it, for while the
   mouse is there. `Fader.filled` gives a fader a round handle and a full line, and there are icons of a speaker.
+- `controls.media_row`: a download that runs can be stopped at its ring (`RowWords.stop`). `RowAction` has `Stop`, so a
+  `match` over it needs that case.
 - `controls.media_row`: a box to choose several rows (`RowWords.select`, `MediaRow.selected`), a button with three dots
   for a menu (`RowWords.more`) and the badge of the chosen version in the button of the versions (`MediaRow.chosen`).
   `RowAction` has `Select` and `More`, so a `match` over it needs those cases. `Icon.More` is new.

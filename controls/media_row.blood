@@ -65,6 +65,9 @@ pub enum RowAction {
     /// Somebody pressed the ring of a download that runs. There is nothing to do: it can be pressed
     /// only so that the keyboard keeps its place while the sound loads.
     Wait,
+    /// The ring of a download that runs was pressed, and it can be stopped, see `RowWords.stop`.
+    /// The download may have only just begun: a double click on the download button sends this, too.
+    Stop,
     /// The format was pressed, see `MediaRow.choose_format`: show the choice, such as with
     /// `choice_menu`, at `media_format_id`.
     Format,
@@ -178,6 +181,11 @@ pub struct RowWords {
     pub open: str = "Open in the browser"
     pub unavailable: str = "No sound file"
     pub loading: str = "Downloading"
+    /// What the ring of a download that runs does, such as "Stop the download". With it, the ring
+    /// shows a square and sends `.Stop`; a screen reader says the word with the title and how far
+    /// it is behind it. `.None`: the ring sends `.Wait` and a screen reader says `loading`. The
+    /// download button in the column of the format waits either way.
+    pub stop: Option<str> = .None
     /// What the button of the format does.
     pub choose_format: str = "Choose the format"
     /// What the bin does, such as "Delete". With it, every row has a bin after the link, and a
@@ -857,7 +865,9 @@ priv fn sound_button<Msg: std.Clone>(mut v: ui.View<Msg>, m: controls.MediaRow, 
             let part = std.num.min(m.percent, 100u32)
             // A download that is still being prepared has no percent yet, and "0 %" sounds stuck.
             let far = if part == 0 { "" } else { ", $part %" }
-            round_button(mut v, box, "${words.loading}: $name$far", .Ring { part: part.to_f32() / 100.0 }, look, false, p.quiet, picture, send(.Wait))
+            let stops = words.stop.is_some()
+            let word = if words.stop is .Some(stop) { stop.clone() } else { words.loading.clone() }
+            round_button(mut v, box, "$word: $name$far", .Ring { part: part.to_f32() / 100.0, stops }, look, false, p.quiet, picture, send(if stops { .Stop } else { .Wait }))
         }
         .Unavailable => {
             if picture != ui.ImageId.none() {
@@ -883,8 +893,8 @@ priv const PICTURE_DIM: f32 = 0.45
 @derive(Copy)
 priv enum Face {
     Sign { icon: controls.Icon },
-    /// A download, `part` of it done, from 0 to 1.
-    Ring { part: f32 },
+    /// A download, `part` of it done, from 0 to 1. `stops`: a press on it stops the download.
+    Ring { part: f32, stops: bool },
 }
 
 // The corner of a round button: as round as the theme makes things.
@@ -907,7 +917,9 @@ priv fn round_button<Msg: std.Clone>(
 ) {
     let p = look.p
     let high = look.d.control_height.to_f32()
-    let ring = face is .Ring { part: _ }
+    let ring = face is .Ring { part: _, stops: _ }
+    // A ring that stops is a button like the others: it answers to the mouse.
+    let waits = face is .Ring { part: _, stops: false }
     let clear = ui.Color.clear()
     let shown = picture != ui.ImageId.none()
     let radius = if shown { 0.0 } else { round_of(look, high) }
@@ -925,8 +937,8 @@ priv fn round_button<Msg: std.Clone>(
         let down = if shown { ui.Color.from_rgb(0x000000, 0.32) } else if on { accent_moved(p, 0.24) } else { chosen_fill(p) }
         let style = v.style(ui.Style {
             bg: .Some(fill)
-            hover_bg: .Some(if ring { clear } else { over })
-            pressed_bg: .Some(if ring { focus_wash(p) } else { down })
+            hover_bg: .Some(if waits { clear } else { over })
+            pressed_bg: .Some(if waits { focus_wash(p) } else { down })
             border_w: look.d.line_width.to_f32()
             border: .Some(if ring || (shown && !on) { clear } else { rim })
             radius
@@ -942,8 +954,8 @@ priv fn round_button<Msg: std.Clone>(
                     let colour = if shown { 0xffffff } else if on { p.on_accent } else if sign is .Again { edge } else { p.text }
                     icon(mut v, "icon", sign, 16.0, ink(colour))
                 }
-                .Ring { part } => {
-                    v.canvas("ring", ui.Size { w: high, h: high }) { mut c, _t => draw_ring(mut c, look, high, part) }
+                .Ring { part, stops } => {
+                    v.canvas("ring", ui.Size { w: high, h: high }) { mut c, _t => draw_ring(mut c, look, high, part, stops, shown) }
                 }
             }
         }
@@ -1075,10 +1087,16 @@ priv fn mark_button<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, sign: control
 
 // The ring of a download: the whole way as a thin line, what is done thick and in `accent_text`,
 // which can be seen on the row in every theme.
-priv fn draw_ring(mut c: ui.canvas.Ctx, look: controls.Look, size: f32, part: f32) {
+priv fn draw_ring(mut c: ui.canvas.Ctx, look: controls.Look, size: f32, part: f32, stops: bool, on_picture: bool) {
     let middle = ui.canvas.Pt.new(size / 2.0, size / 2.0)
     let r = size / 2.0 - 3.0
     let top = -std.f32.PI / 2.0
     c.arc(middle, r, 0.0, std.f32.PI * 2.0, ui.canvas.StrokeStyle { width: 1.5, ink: ink(look.p.line) })
     if part > 0.0 { c.arc(middle, r, top, top + std.f32.PI * 2.0 * part, ui.canvas.StrokeStyle { width: 4.0, ink: ink(look.p.accent_text) }) }
+    // The square of "stop", in the middle. On a dimmed picture it is white, like the other signs.
+    if stops {
+        let side = std.f32.round(size * 0.24)
+        let from = (size - side) / 2.0
+        fill(mut c, from, from, side, side, ink(if on_picture { 0xffffff } else { look.p.text }))
+    }
 }

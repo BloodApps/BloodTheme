@@ -819,6 +819,26 @@ test "every button of a marked row says its letters" {
     }
 }
 
+test "with the words for it, the ring of a download stops it" {
+    let s = table(.Loading)
+    s.words = controls.RowWords { stop: .Some("Stop the download") }
+    s.m.percent = 40
+    let c = open_rows(s)
+    let _ = c.tab(mut s)
+    assert c.said() == "Stop the download: Paper Boats, 40 %, button"
+    c.key(mut s, .Enter)
+    assert s.got.len() == 1 && s.got[0] == controls.RowAction.Stop
+    c.click(mut s, c.rect_of_focused())
+    assert s.got.len() == 2 && s.got[1] == controls.RowAction.Stop
+    // The button in the column of the format still only waits.
+    s.m.format = ""
+    s.m.fetch = true
+    c.turn(s)
+    let _ = c.tab(mut s)
+    c.key(mut s, .Enter)
+    assert s.got.len() == 3 && s.got[2] == controls.RowAction.Wait
+}
+
 test "while the sound loads, the download button of the column only waits" {
     let s = table(.Loading)
     s.m.format = ""
