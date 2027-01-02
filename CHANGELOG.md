@@ -6,6 +6,10 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Added
 
+- `controls.facet_bar` and `controls.facet_panel`: a search with a filter of several values in several categories,
+  with counts, one search over all of them, switches that are signs, a button to choose several rows and a chip
+  for each chosen value. `Icon.Filter` and `Icon.Boxes`; a `match` over `Icon` needs those cases.
+
 - `Bloody.energy`, `at_drop` and `surprise`: how much he dances, how wild he gets at a drop of the music and how
   much chance is in it. He goes wild at a drop by himself, and `Bloody.go_wild` shows what a drop does.
 - `SoundPulse.drops` counts the drops that it heard, and `SoundPulse.pace` sets how fast the waves run.

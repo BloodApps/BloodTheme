@@ -241,6 +241,18 @@ An app needs a window loop of its own with a `ui.Scene` for the menu:
 
 A menu that filters is filled with the accent and shows what is chosen. A switch that is on is filled too and has a check, and a screen reader hears it as checked. The bar is one line where everything fits, otherwise the search field stands above the chips. From `controls.FILTER_NARROW` (520 points) the chips stay in one line and cut their texts where the bar is too narrow. Below it they stand in a grid under the search field, three to a line where every text is whole, else two. The menu opens below its button, or above it where there is more room, and a press beside it or Escape closes it.
 
+### Filter of several values
+
+A search, a button that opens a panel with categories at the left and their values with counts at the right, switches that are signs, a button that starts choosing several rows, and a chip for each chosen value. One search in the panel goes over all categories.
+
+```blood
+controls.facet_bar(mut v, "filters", facets, controls.FacetWords {}, look, width) { move action => .Filter { action } }
+// In the v.stack that holds the whole window, after everything else:
+controls.facet_panel(mut v, "panel", facets, controls.FacetWords {}, look, at, window) { move action => .Filter { action } }
+```
+
+The app keeps what is chosen in `controls.Facets`, filters and counts its list, and takes `at` from `ui.Scene.rect_of` of `controls.facet_button_id`. Values of one category are meant as "or", the categories as "and". `controls.facet_shown` and `controls.facet_chips` say which values and chips there are, for the ids (`controls.facet_value_id`, `controls.facet_chip_id` and the other `facet_*_id`) of an app that moves the keyboard: Up, Down, Tab and Shift+Tab in the panel send `.Step`.
+
 ### Menu of choices
 
 A few choices at a button, such as the format of a download. One of them can be marked as the one in use.
