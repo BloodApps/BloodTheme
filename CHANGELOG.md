@@ -6,6 +6,17 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Added
 
+- `MusicPlayer.steps`: buttons for the one before and the one after on `controls.player_island`. A wide island puts
+  them above the progress, with one for a random order. `PlayerAction` has `Previous`, `Next` and `Shuffle`, so a
+  `match` over it needs those cases.
+- `MusicPlayer.runs`: a name that does not fit runs through on the island instead of being cut.
+- `PlayerMarks.buttons`, `view_switch` and `double_press`: leave out the comment and heart buttons, switch between
+  the own lane and the waveform with two signs, and write a comment with a double press. `MarkAction` has `Show`
+  and `Write`, so a `match` over it needs those cases.
+- `controls.player_play_id`, `player_step_id` and `player_stacked`. `player_line_id`, `player_mark_id`,
+  `player_handle_id` and `player_seek_id` now take the `MusicPlayer` that is drawn.
+- `Icon.Up`, `Previous`, `Next`, `Shuffle` and `Lane`. A `match` over `Icon` needs those cases.
+- The button that folds `controls.player_island` shows an arrow down, and up while it is folded.
 - `RowWords.keep_text` and `kept_text`: a wide row of a version has a button with this text, and
   `controls.media_choose_id` is its id. `RowFold.text` says the number of versions in words. `RowFold`
   is no longer `Copy`.

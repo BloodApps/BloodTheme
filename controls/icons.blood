@@ -18,8 +18,17 @@ pub enum Icon {
     Sequencer,
     /// A file of the user: a sheet with a note.
     File,
-    /// A menu opens below.
+    /// A menu opens below, or something folds away downwards.
     Down,
+    /// Something that was folded away comes up again.
+    Up,
+    /// The one before, and the one after.
+    Previous,
+    Next,
+    /// In any order: two ways that cross.
+    Shuffle,
+    /// A line with a mark above it.
+    Lane,
     /// The chosen one in a menu.
     Check,
     /// Delete: a bin.
@@ -126,6 +135,25 @@ pub fn icon<Msg>(mut v: ui.View<Msg>, key: str, which: controls.Icon, size: f32,
                 }
             },
             .Down => path(mut c, z, [(4.0, 6.0), (8.0, 10.0), (12.0, 6.0)], pen),
+            .Up => path(mut c, z, [(4.0, 10.0), (8.0, 6.0), (12.0, 10.0)], pen),
+            .Previous => {
+                c.tri_solid(at(z, 13.0, 3.0), at(z, 13.0, 13.0), at(z, 5.5, 8.0), colour, 0u32)
+                fill(mut c, 3.0 * z, 3.0 * z, 2.0 * z, 10.0 * z, colour)
+            }
+            .Next => {
+                c.tri_solid(at(z, 3.0, 3.0), at(z, 10.5, 8.0), at(z, 3.0, 13.0), colour, 0u32)
+                fill(mut c, 11.0 * z, 3.0 * z, 2.0 * z, 10.0 * z, colour)
+            }
+            .Shuffle => {
+                path(mut c, z, [(1.5, 4.5), (4.5, 4.5), (9.5, 11.5), (14.0, 11.5)], pen)
+                path(mut c, z, [(1.5, 11.5), (4.5, 11.5), (9.5, 4.5), (14.0, 4.5)], pen)
+                path(mut c, z, [(12.0, 2.5), (14.0, 4.5), (12.0, 6.5)], pen)
+                path(mut c, z, [(12.0, 9.5), (14.0, 11.5), (12.0, 13.5)], pen)
+            }
+            .Lane => {
+                path(mut c, z, [(2.0, 11.0), (14.0, 11.0)], pen)
+                fill(mut c, 4.0 * z, 4.0 * z, 3.5 * z, 3.5 * z, colour)
+            }
             .Check => path(mut c, z, [(3.0, 8.5), (6.5, 12.0), (13.0, 4.5)], pen),
             .Bin => {
                 path(mut c, z, [(2.5, 4.0), (13.5, 4.0)], pen)

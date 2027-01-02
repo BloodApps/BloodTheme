@@ -52,6 +52,20 @@ pub enum PlayerAction {
     Mute,
     /// Set the volume, from 0 to 1. The app also turns the sound on again with it.
     Volume { level: f32 },
+    /// The one before, the one after, or the order was changed, see `MusicPlayer.steps`.
+    Previous,
+    Next,
+    Shuffle,
+}
+
+/// The buttons that go through a list of what can be played.
+@derive(Copy, Eq, Show)
+pub struct PlayerSteps {
+    /// Whether there is a way back and on. A button without one is there, but cannot be pressed.
+    pub previous: bool = true
+    pub next: bool = true
+    /// The order is a random one.
+    pub shuffle: bool = false
 }
 
 /// How loud it plays.
@@ -102,6 +116,13 @@ pub struct MusicPlayer {
     /// to 80 points beyond the island and take neither room nor the mouse.
     pub waves: Option<controls.SoundWaves> = .None
     pub pulse: controls.SoundPulse = controls.SoundPulse.new()
+    /// On `player_island`: buttons for the one before and the one after beside the play button. A wide
+    /// island puts them with the play button above the progress, with one for a random order, see
+    /// `player_stacked`.
+    pub steps: Option<controls.PlayerSteps> = .None
+    /// On `player_island`: a name that does not fit runs through while the position moves, instead of
+    /// being cut. Not with less motion.
+    pub runs: bool = false
 }
 
 /// The words of the bar, for an app in another language. A screen reader says `play`, `pause`,
@@ -126,6 +147,13 @@ pub struct PlayerWords {
     /// The speaker of `MusicPlayer.volume`, while the sound is on and while it is off.
     pub mute: str = "Sound off"
     pub unmute: str = "Sound on"
+    /// The buttons of `MusicPlayer.steps`.
+    pub previous: str = "Previous"
+    pub next: str = "Next"
+    pub shuffle: str = "Random order"
+    /// The two signs of `PlayerMarks.view_switch`.
+    pub own_lane: str = "Own lane"
+    pub waveform: str = "Waveform"
 }
 
 /// Height of the bar in points.
@@ -151,6 +179,13 @@ priv const FOLD_INTO: f32 = 12.0
 // The narrowest island with a speaker, and how far one key or one notch of the wheel changes the volume.
 priv const VOLUME_FROM: f32 = 480.0
 priv const VOLUME_STEP: f32 = 0.05
+// The height of a waveform below the buttons of a stacked island.
+const STACKED_WAVE: f32 = 40.0
+// The names of a stacked island.
+priv const STACKED_WIDE: f32 = 170.0
+// How fast a name runs, in points a second, and how long it rests at each end.
+priv const RUN_SPEED: f32 = 28.0
+priv const RUN_RESTS_MS: u64 = 1500
 
 /// The player bar, `width` points wide, at least `PLAYER_MIN_WIDTH`, and `PLAYER_HEIGHT` high, on the side bar colours of the theme.
 /// `send` turns what the user wants into a message of the app.
@@ -190,7 +225,10 @@ pub fn music_player<Msg: std.Clone>(
 /// With `m.marking` it is higher and shows the marks of the song, see `PlayerMarks`. An island less than
 /// 620 points wide then has the line in a row of its own, below the names.
 ///
-/// The parts of the bar have the `ui` ids of `music_player` below `key` and then `card`.
+/// With `m.steps` a wide island is stacked: the buttons stand above the progress, see `player_stacked`.
+///
+/// The parts of the bar have the `ui` ids of `music_player` below `key` and then `card`, see
+/// `player_play_id` and `player_seek_id`.
 pub fn player_island<Msg: std.Clone>(
     mut v: ui.View<Msg>,
     key: str,
@@ -202,8 +240,11 @@ pub fn player_island<Msg: std.Clone>(
     send: |controls.PlayerAction| -> Msg,
 ) {
     let chosen = match m.state { .Idle => false, _ => true }
-    if width < VOLUME_FROM && m.volume is .Some(_) {
-        player_island(mut v, key, controls.MusicPlayer { volume: .None, ..m.clone() }, words, look, width, below, send)
+    let switches = m.marking is .Some(marks) && marks.view_switch
+    if width < VOLUME_FROM && (m.volume is .Some(_) || switches) {
+        let marking: Option<controls.PlayerMarks> = .None
+        if m.marking is .Some(marks) { marking = .Some(controls.PlayerMarks { view_switch: false, ..marks.clone() }) }
+        player_island(mut v, key, controls.MusicPlayer { volume: .None, marking, ..m.clone() }, words, look, width, below, send)
         return
     }
     let at = controls.presence(mut v, key, chosen, .Edge, look)
@@ -234,6 +275,33 @@ pub fn player_island<Msg: std.Clone>(
         }
         player_surface(mut v, "card", m, words, look, shape, style, send)
     }
+}
+
+/// Whether `player_island`, `width` points wide, has the buttons of `MusicPlayer.steps` above the
+/// progress: a large island of 620 points or more.
+pub fn player_stacked(m: controls.MusicPlayer, width: f32) -> bool {
+    m.steps is .Some(_) && !marks_below(width) && !m.compact && !(m.state is .Failed)
+}
+
+// The row of the island `key` that holds the names, under the scope that draws it.
+priv fn island_row(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("card").child("in") }
+
+/// The `ui` id of the play button of the island `key`. `scope` is `v.scope_id()` where the island is
+/// drawn, and `width` the width it is drawn with.
+pub fn player_play_id(scope: ui.Id, key: str, m: controls.MusicPlayer, width: f32) -> ui.Id {
+    let row = island_row(scope, key)
+    if m.steps is .None { return row.child("play").child("action") }
+    let row = if player_stacked(m, width) { row.child("mid") } else { row }
+    row.child("steps").child("play").child("action")
+}
+
+/// The `ui` id of the button of `MusicPlayer.steps` that sends `step`, as `player_play_id`. `.None` for
+/// an action that is no such button. Only a stacked island has the one for `.Shuffle`.
+pub fn player_step_id(scope: ui.Id, key: str, m: controls.MusicPlayer, width: f32, step: controls.PlayerAction) -> Option<ui.Id> {
+    let name = match step { .Previous => "previous", .Next => "next", .Shuffle => "shuffle", _ => return .None }
+    let row = island_row(scope, key)
+    let row = if player_stacked(m, width) { row.child("mid") } else { row }
+    .Some(row.child("steps").child(name).child("action"))
 }
 
 // How the parts of the bar lie.
@@ -281,6 +349,12 @@ priv fn middle_track<Msg>(mut v: ui.View<Msg>, m: controls.MusicPlayer, look: co
 // The width of the two lines on a bar that is `inner` wide inside its edge.
 priv fn lines_of(inner: f32) -> f32 { std.f32.max(std.f32.min(TITLE_WIDE, inner * 0.24), 80.0) }
 
+// The width of what stands before the names of a bar that is not stacked.
+priv fn lead_of(m: controls.MusicPlayer, look: controls.Look) -> f32 {
+    let button = look.d.control_height.to_f32()
+    if m.steps is .Some(_) { button * 3.0 + TOOLS_GAP * 2.0 } else { button }
+}
+
 // An island between small and large.
 priv fn island_shape<Msg>(mut v: ui.View<Msg>, m: controls.MusicPlayer, said: controls.PlayerWords, look: controls.Look, width: f32, high: f32) -> Shape {
     let compact = m.compact && !(m.state is .Failed)
@@ -288,6 +362,7 @@ priv fn island_shape<Msg>(mut v: ui.View<Msg>, m: controls.MusicPlayer, said: co
     let gap = look.d.space.m.to_f32()
     let button = look.d.control_height.to_f32()
     let inner = std.f32.max(width - rule * 2.0, 1.0)
+    let lead = lead_of(m, look)
     let words = std.f32.max(
         v.measure_text(m.title, font(look.strong, look.d.text_size.body, 1.3)),
         v.measure_text(m.subtitle, font(look.text, look.d.text_size.small, 1.3)),
@@ -297,9 +372,10 @@ priv fn island_shape<Msg>(mut v: ui.View<Msg>, m: controls.MusicPlayer, said: co
     let beside = std.f32.max(std.f32.min(wanted, std.f32.min(TITLE_WIDE, inner * 0.15)), right_of(m, look) - button_of(m, look))
     let below = m.marking is .Some(_) && marks_below(width)
     let middle: Option<f32> = if !below && !(m.state is .Failed) && middle_track(mut v, m, look, width, beside) >= MIDDLE_TRACK { .Some(beside) } else { .None }
-    let full = middle ?? lines_of(inner)
+    let stacked = player_stacked(m, width)
+    let full = if stacked { std.f32.min(std.f32.max(wanted, std.f32.min(STACKED_WIDE, inner * 0.22)), TITLE_WIDE) } else { middle ?? lines_of(inner) }
     let short = std.f32.min(wanted, full)
-    let around = rule * 2.0 + PAD * 2.0 + (if m.can_play { button + gap } else { 0.0 }) + (if m.folds { button + gap - FOLD_INTO } else { 0.0 })
+    let around = rule * 2.0 + PAD * 2.0 + (if m.can_play { lead + gap } else { 0.0 }) + (if m.folds { button + gap - FOLD_INTO } else { 0.0 })
     let small = std.f32.min(around + short, width)
     let target = if compact { small } else { width }
     let wide = match controls.movement_token(.Room, look) { .Some(token) => v.spring("wide", target, token), .None => target }
@@ -332,13 +408,16 @@ priv fn player_surface<Msg: std.Clone>(
                 write_cut(mut v, "idle", words.idle, font(look.text, look.d.text_size.body, 1.3), p.quiet, inner - PAD * 2.0)
                 return
             }
-            if m.can_play { play_button(mut v, m.state, words, look, send) }
+            let stacked = player_stacked(m, shape.width) && shape.fade is .Some(fade) && fade.shown
+            if m.can_play && !stacked {
+                if m.steps is .Some(steps) { step_buttons(mut v, m.state, steps, false, words, look, send) } else { play_button(mut v, m.state, words, look, send) }
+            }
             let gap = look.d.space.m.to_f32()
             // What is left right of the title.
             let button = look.d.control_height.to_f32() + gap
             let with_tools = tools_width(m, look) > 0.0 && shape.fade is .Some(fade) && fade.shown && !(m.state is .Failed)
             let tools = if with_tools { tools_width(m, look) + gap } else { 0.0 }
-            let taken = (if m.can_play { button } else { 0.0 }) + (if shape.fold { button - FOLD_INTO } else { 0.0 })
+            let taken = (if m.can_play && !stacked { lead_of(m, look) + gap } else { 0.0 }) + (if shape.fold { button - FOLD_INTO } else { 0.0 })
             let title_wide = if below {
                 std.f32.max(std.f32.min(shape.title ?? 80.0, shape.wide - rule * 2.0 - PAD * 2.0 - taken - tools), 40.0)
             } else { shape.title ?? lines_of(inner) }
@@ -353,25 +432,44 @@ priv fn player_surface<Msg: std.Clone>(
             let with_times = in_middle || room - times_wide >= (if shape.wide < shape.width { TRACK_HIGH } else { MIN_TRACK })
             let loading_wide = v.measure_text(words.loading, font(look.text, small, 1.3)) + gap
             let loading_beside = !in_middle && m.state is .Waiting && with_times && room - times_wide - loading_wide >= MIN_TRACK
+            // Only a large island lets a name run.
+            let run: Option<u64> = if m.runs && movement_token(.Open, look) is .Some(_) { .Some(m.position_ms) } else { .None }
             v.col("what", ui.Box { w: .Fixed(title_wide) }) { mut v =>
                 let strong = font(look.strong, look.d.text_size.body, 1.3)
                 if m.title_opens {
-                    opening_line(mut v, "title", m.title, strong, p.text, title_wide, look, send(.Title))
+                    opening_line(mut v, "title", m.title, strong, p.text, title_wide, look, run, send(.Title))
                 } else {
-                    write_cut(mut v, "title", m.title, strong, p.text, title_wide)
+                    run_line(mut v, "title", m.title, strong, p.text, title_wide, run)
                 }
                 if m.state is .Waiting && !loading_beside {
                     write_cut(mut v, "loading", words.loading, font(look.text, small, 1.3), p.quiet, title_wide)
                     v.describe_live_polite()
                 } else if m.subtitle_opens && !m.subtitle.is_empty() {
-                    opening_line(mut v, "subtitle", m.subtitle, font(look.text, small, 1.3), p.quiet, title_wide, look, send(.Subtitle))
+                    opening_line(mut v, "subtitle", m.subtitle, font(look.text, small, 1.3), p.quiet, title_wide, look, run, send(.Subtitle))
                 } else {
-                    write_cut(mut v, "subtitle", m.subtitle, font(look.text, small, 1.3), p.quiet, title_wide)
+                    run_line(mut v, "subtitle", m.subtitle, font(look.text, small, 1.3), p.quiet, title_wide, run)
                 }
             }
             if m.state is .Failed {
                 write_cut(mut v, "problem", m.problem, font(look.text, small, 1.3), problem_colour(p), room)
                 v.describe_live_polite()
+                return
+            }
+            if stacked {
+                let column = std.f32.max(room, 0.0)
+                let (there, opacity) = match shape.fade { .Some(fade) => (column >= MIN_TRACK, fade.opacity), .None => (false, 1.0f32) }
+                v.col("mid", ui.Box { w: .Fixed(column), h: .Hug, align: .Center }) { mut v =>
+                    if m.can_play && m.steps is .Some(steps) { step_buttons(mut v, m.state, steps, true, words, look, send) }
+                    if there {
+                        let times_room = time_room(mut v, m, look)
+                        let line_wide = std.f32.floor(column - times_room * 2.0)
+                        v.row("times", ui.Box { h: .Hug, align: .End, justify: .Center, style: v.style(ui.Style { opacity }) }) { mut v =>
+                            position(mut v, m, words, look, std.f32.max(line_wide, TRACK_HIGH), true, .Some(times_room), 1.0, send)
+                        }
+                    }
+                }
+                if with_tools { player_tools(mut v, m, words, look, shape.fade, send) }
+                if shape.fold { resize_button(mut v, m.compact, words, look, send) }
                 return
             }
             let wide = if in_middle { middle_wide } else {
@@ -387,13 +485,13 @@ priv fn player_surface<Msg: std.Clone>(
             }
             if below || (in_middle && there) { v.spacer("room", .Fill, .Hug) }
             // A growing island shows the tools as soon as they fit.
-            if with_tools && (below || wide >= TRACK_HIGH) { player_tools(mut v, m, words, look, opacity, send) }
+            if with_tools && (below || wide >= TRACK_HIGH) { player_tools(mut v, m, words, look, shape.fade, send) }
             if shape.fold { resize_button(mut v, m.compact, words, look, send) }
         }
         if below && m.marking is .Some(marks) && shape.fade is .Some(fade) && fade.shown && !(m.state is .Failed) && shape.high > PLAYER_HEIGHT {
             let wide = std.f32.floor(shape.wide - rule * 2.0 - PAD * 2.0)
             v.col("second", ui.Box { h: .Fill, pad: ui.Insets.xy(PAD, 0.0), style: v.style(ui.Style { clip_children: true }) }) { mut v =>
-                marked_line(mut v, m, marks, words, look, std.f32.max(wide, TRACK_HIGH), false, fade.opacity, send)
+                marked_line(mut v, m, marks, words, look, std.f32.max(wide, TRACK_HIGH), false, WAVE, fade.opacity, send)
             }
         }
     }
@@ -408,15 +506,64 @@ priv fn resize_button<Msg: std.Clone>(mut v: ui.View<Msg>, compact: bool, words:
         tool_button(mut v, name, look, send(.Fold))
         v.col("sign", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
             v.decorative()
-            icon(mut v, "icon", if compact { controls.Icon.Right } else { controls.Icon.Left }, 16.0, ink(p.quiet))
+            icon(mut v, "icon", if compact { controls.Icon.Up } else { controls.Icon.Down }, 18.0, ink(p.quiet))
         }
     }
 }
 
-// What stands at the end of an island: the tools for the marks, and the speaker.
-priv fn player_tools<Msg: std.Clone>(mut v: ui.View<Msg>, m: controls.MusicPlayer, words: controls.PlayerWords, look: controls.Look, opacity: f32, send: |controls.PlayerAction| -> Msg) {
+// The buttons that go back and on, around the play button, and with `all` the one for a random order.
+priv fn step_buttons<Msg: std.Clone>(mut v: ui.View<Msg>, state: controls.Playback, steps: controls.PlayerSteps, all: bool, words: controls.PlayerWords, look: controls.Look, send: |controls.PlayerAction| -> Msg) {
+    v.row("steps", ui.Box { w: .Hug, h: .Hug, align: .Center, gap: TOOLS_GAP }) { mut v =>
+        if all { step_button(mut v, "shuffle", .Shuffle, words.shuffle, steps.shuffle, true, look, send(.Shuffle)) }
+        step_button(mut v, "previous", .Previous, words.previous, false, steps.previous, look, send(.Previous))
+        play_button(mut v, state, words, look, send)
+        step_button(mut v, "next", .Next, words.next, false, steps.next, look, send(.Next))
+        // As much on the right of the play button as on its left.
+        if all {
+            let high = look.d.control_height.to_f32()
+            v.rect("even", ui.Box { w: .Fixed(high), h: .Fixed(high) })
+            v.decorative()
+        }
+    }
+}
+
+// A round button of `step_buttons`, filled while it is `on`.
+priv fn step_button<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, sign: controls.Icon, name: str, on: bool, able: bool, look: controls.Look, move msg: Msg) {
+    let p = look.p
+    let high = look.d.control_height.to_f32()
+    v.stack(key, ui.Box { w: .Fixed(high), h: .Fixed(high) }) { mut v =>
+        if on { chosen_ground(mut v, look) }
+        if able { tool_button(mut v, name, look, move msg) }
+        v.col("sign", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            v.decorative()
+            icon(mut v, "icon", sign, 16.0, ink(if on { p.accent_text } else if able { p.text } else { p.line }))
+        }
+    }
+}
+
+// The soft fill behind a button that is chosen.
+priv fn chosen_ground<Msg>(mut v: ui.View<Msg>, look: controls.Look) {
+    let high = look.d.control_height.to_f32()
+    let style = v.style(ui.Style { bg: .Some(chosen_fill(look.p)), radius: std.f32.min(look.d.corners.round.to_f32(), high / 2.0) })
+    v.rect("ground", ui.Box { w: .Fill, h: .Fill, style })
+    v.decorative()
+}
+
+// What stands at the end of an island: the switch of the line, the tools for the marks, and the
+// speaker.
+priv fn player_tools<Msg: std.Clone>(mut v: ui.View<Msg>, m: controls.MusicPlayer, words: controls.PlayerWords, look: controls.Look, fade: Option<controls.Presence>, send: |controls.PlayerAction| -> Msg) {
+    let opacity: f32 = if fade is .Some(fade) { fade.opacity } else { 1.0 }
     v.row("tools", ui.Box { w: .Fixed(tools_width(m, look)), h: .Hug, gap: TOOLS_GAP, style: v.style(ui.Style { opacity }) }) { mut v =>
-        if m.marking is .Some(marks) { mark_tools(mut v, marks, words, look, send) }
+        if m.marking is .Some(marks) {
+            if marks.view_switch {
+                let wave = !marks.loudness.is_empty()
+                v.row("view", ui.Box { w: .Hug, h: .Hug, gap: TOOLS_GAP }) { mut v =>
+                    step_button(mut v, "lane", .Lane, words.own_lane, !wave, true, look, send(.Mark { action: .Show { wave: false } }))
+                    step_button(mut v, "wave", .Wave, words.waveform, wave, true, look, send(.Mark { action: .Show { wave: true } }))
+                }
+            }
+            mark_tools(mut v, marks, words, look, send)
+        }
         if m.volume is .Some(volume) { speaker(mut v, volume, words, look, send) }
     }
 }
@@ -425,7 +572,8 @@ const TOOLS_GAP: f32 = 2.0
 
 /// How wide the tools of `m` are, 0 without any.
 fn tools_width(m: controls.MusicPlayer, look: controls.Look) -> f32 {
-    let count: f32 = (if m.marking is .Some(_) { 3.0f32 } else { 0.0f32 }) + (if m.volume is .Some(_) { 1.0f32 } else { 0.0f32 })
+    let marks: f32 = if m.marking is .Some(marks) { (if marks.buttons { 3.0f32 } else { 1.0f32 }) + (if marks.view_switch { 2.0f32 } else { 0.0f32 }) } else { 0.0 }
+    let count = marks + (if m.volume is .Some(_) { 1.0f32 } else { 0.0f32 })
     std.f32.max(count * (look.d.control_height.to_f32() + TOOLS_GAP) - TOOLS_GAP, 0.0)
 }
 
@@ -480,9 +628,39 @@ fn tool_button<Msg: std.Clone>(mut v: ui.View<Msg>, name: str, look: controls.Lo
     v.describe_label(name)
 }
 
+// How far a name has run that is `over` points too long, at the time `at_ms`: it rests, runs to its
+// end, rests and runs back.
+fn run_by(at_ms: u64, over: f32) -> f32 {
+    if !(over > 0.0) { return 0.0 }
+    let way = std.f32.ceil(over / RUN_SPEED * 1000.0).to_u64()
+    let half = RUN_RESTS_MS + way
+    let t = at_ms % (half * 2)
+    // The way back is the way there, after the rest at the far end.
+    let there = if t < half { t } else if t < half + RUN_RESTS_MS { half } else { half * 2 - t + RUN_RESTS_MS }
+    if there <= RUN_RESTS_MS { 0.0 } else { over * std.f32.min((there - RUN_RESTS_MS).to_f32() / way.to_f32(), 1.0) }
+}
+
+// One line `width` points wide. A longer text runs through by the time `run`, resting cut at its
+// start, and stays cut without it.
+priv fn run_line<Msg>(mut v: ui.View<Msg>, key: str, text: str, f: ui.Font, colour: u32, width: f32, run: Option<u64>) {
+    let full = std.f32.ceil(v.measure_text(text, f)) + 1.0
+    let .Some(at_ms) = run else { write_cut(mut v, key, text, f, colour, width); return }
+    if full <= width { write_cut(mut v, key, text, f, colour, width); return }
+    let off = run_by(at_ms, full - width)
+    // At its start it rests cut like any long line, so no letter is sliced while it stands there.
+    if off == 0.0 { write_cut(mut v, key, text, f, colour, width); return }
+    let shown = full - off
+    v.stack(key, ui.Box { w: .Fixed(width), h: .Hug, style: v.style(ui.Style { clip_children: true }) }) { mut v =>
+        // Held at its end, what is longer than this row leaves it on the left.
+        v.row("run", ui.Box { w: .Fixed(shown), h: .Hug, justify: .End }) { mut v =>
+            v.col("all", ui.Box { w: .Fixed(full), h: .Hug }) { mut v => v.text("text", text, v.style(ui.Style { font: f, color: .Some(ink(colour)) })) }
+        }
+    }
+}
+
 // A line of text that can be pressed: it is marked while the mouse is over it, and framed while it
 // has the keyboard. It is as wide as its words, `width` points at most.
-priv fn opening_line<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, text: str, f: ui.Font, colour: u32, width: f32, look: controls.Look, move msg: Msg) {
+priv fn opening_line<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, text: str, f: ui.Font, colour: u32, width: f32, look: controls.Look, run: Option<u64>, move msg: Msg) {
     let wide = std.f32.min(std.f32.ceil(v.measure_text(text, f)) + 1.0, width)
     v.stack(key, ui.Box { w: .Fixed(wide), h: .Hug }) { mut v =>
         let clear = ui.Color.clear()
@@ -498,7 +676,7 @@ priv fn opening_line<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, text: str, f
         v.describe_label(text)
         v.col("words", ui.Box { w: .Fixed(wide) }) { mut v =>
             v.decorative()
-            write_cut(mut v, "text", text, f, colour, wide)
+            run_line(mut v, "text", text, f, colour, wide, run)
         }
     }
 }
@@ -557,7 +735,8 @@ priv fn position<Msg: std.Clone>(
     let said = "$at ${words.of} $end"
     if with_times { time_text(mut v, "at", at, v.style(ui.Style { font: time, color: .Some(ink(p.text)), opacity }), time_wide, .End) }
     let movable = m.can_play && m.can_seek && m.length_ms > 0
-    if m.marking is .Some(marks) { marked_line(mut v, m, marks, words, look, wide, true, opacity, send) } else { track(mut v, m, words, look, wide, opacity, send) }
+    let stacked = time_wide is .Some(_) && m.steps is .Some(_)
+    if m.marking is .Some(marks) { marked_line(mut v, m, marks, words, look, wide, !stacked, if stacked { STACKED_WAVE } else { WAVE }, opacity, send) } else { track(mut v, m, words, look, wide, opacity, send) }
     // Without the times on screen and without a part to reach, the picture itself says the time.
     if !with_times && !movable { v.describe_label("${words.position}, $said") }
     if with_times { time_text(mut v, "end", end, v.style(ui.Style { font: time, color: .Some(ink(p.text)), opacity }), time_wide, .Start) }
@@ -572,6 +751,10 @@ priv fn time_text<Msg>(mut v: ui.View<Msg>, key: str, text: str, style: ui.Style
 
 /// The progress, `wide` points wide, with the part over it that takes the mouse and the keyboard.
 fn track<Msg: std.Clone>(mut v: ui.View<Msg>, m: controls.MusicPlayer, words: controls.PlayerWords, look: controls.Look, wide: f32, opacity: f32, send: |controls.PlayerAction| -> Msg) {
+    draw_track(mut v, m, words, look, wide, opacity, false, send)
+}
+
+priv fn draw_track<Msg: std.Clone>(mut v: ui.View<Msg>, m: controls.MusicPlayer, words: controls.PlayerWords, look: controls.Look, wide: f32, opacity: f32, writes: bool, send: |controls.PlayerAction| -> Msg) {
     let p = look.p
     let (now, _, _) = times(m.position_ms, m.length_ms)
     v.stack("progress", ui.Box { w: .Fixed(wide), h: .Fixed(TRACK_AREA), style: v.style(ui.Style { opacity }) }) { mut v =>
@@ -592,15 +775,20 @@ fn track<Msg: std.Clone>(mut v: ui.View<Msg>, m: controls.MusicPlayer, words: co
                 }
             }
         }
-        seek_part(mut v, m, words, look, send)
+        seek_part(mut v, m, words, look, writes, send)
     }
 }
 
+/// `track` on whose progress a double press writes a comment.
+fn writing_track<Msg: std.Clone>(mut v: ui.View<Msg>, m: controls.MusicPlayer, words: controls.PlayerWords, look: controls.Look, wide: f32, send: |controls.PlayerAction| -> Msg) {
+    draw_track(mut v, m, words, look, wide, 1.0, true, send)
+}
+
 /// The part without a look that takes the mouse and the keyboard, if the place can be changed.
-fn seek_part<Msg: std.Clone>(mut v: ui.View<Msg>, m: controls.MusicPlayer, words: controls.PlayerWords, look: controls.Look, send: |controls.PlayerAction| -> Msg) {
+fn seek_part<Msg: std.Clone>(mut v: ui.View<Msg>, m: controls.MusicPlayer, words: controls.PlayerWords, look: controls.Look, writes: bool, send: |controls.PlayerAction| -> Msg) {
     if !(m.can_play && m.can_seek && m.length_ms > 0) { return }
     let (now, at, end) = times(m.position_ms, m.length_ms)
-    seek(mut v, m.state, now, m.length_ms, words, look, send)
+    seek(mut v, m.state, now, m.length_ms, words, look, writes, send)
     v.describe(0u8, "$at ${words.of} $end")
 }
 
@@ -612,6 +800,7 @@ priv fn seek<Msg: std.Clone>(
     length: u64,
     words: controls.PlayerWords,
     look: controls.Look,
+    writes: bool,
     send: |controls.PlayerAction| -> Msg,
 ) {
     let clear = ui.Color.clear()
@@ -631,6 +820,14 @@ priv fn seek<Msg: std.Clone>(
         if e.kind is .Cancel { return .None }
         .Some(send(.Seek { ms: (ui.clamp01((e.x - e.rect.x) / e.rect.w).to_f64() * length.to_f64()).to_u64() }))
     })
+    if writes {
+        v.on_input(|move e: ui.InputEvent| -> ui.Reply<Msg> {
+            match e.kind {
+                .Down { button: .Left, clicks } if clicks == 2 => .Send(send(.Mark { action: .Write { at_ms: (ui.clamp01(e.x / std.f32.max(e.rect.w, 1.0)).to_f64() * length.to_f64()).to_u64() } })),
+                _ => .Pass,
+            }
+        })
+    }
     let back = send(.Seek { ms: if now > JUMP_MS { now - JUMP_MS } else { 0 } })
     let on = send(.Seek { ms: std.num.min(now + JUMP_MS, length) })
     v.on_key(.Left, ui.Mods {}, move back)

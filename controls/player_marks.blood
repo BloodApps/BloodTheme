@@ -46,6 +46,14 @@ pub struct PlayerMarks {
     pub loudness: Vec<f32> = []
     /// Whether what plays has a heart, which fills the heart of the tools.
     pub loved: bool = false
+    /// `false` leaves out the buttons for a comment and a heart and keeps only the eye, for an app that
+    /// has them elsewhere, such as on a double press.
+    pub buttons: bool = true
+    /// Two signs that switch between the own lane and the waveform: `.Show`. The one of the waveform is
+    /// filled while `loudness` has values. An island less than 480 points wide leaves them out.
+    pub view_switch: bool = false
+    /// A double press on the progress or the waveform writes a comment there: `.Write`.
+    pub double_press: bool = false
 }
 
 /// What the user wants to do with the marks.
@@ -75,6 +83,10 @@ pub enum MarkAction {
     Release,
     /// The eye of the tools: show what the player shows, as a menu.
     Look,
+    /// A sign of `PlayerMarks.view_switch`: the own lane, or the waveform.
+    Show { wave: bool },
+    /// A double press at this place, see `PlayerMarks.double_press`.
+    Write { at_ms: u64 },
 }
 
 /// The height of `player_island` in points while it is large, without the room below it.
@@ -82,34 +94,59 @@ pub fn player_island_height(m: controls.MusicPlayer, width: f32) -> f32 {
     let .Some(marks) = m.marking else { return PLAYER_HEIGHT }
     if m.compact || m.state is .Failed { return PLAYER_HEIGHT }
     let below = marks_below(width)
-    let line = line_height(marks, !below)
+    // The buttons stand above the line.
+    if player_stacked(m, width) { return std.f32.max(STACKED_BUTTONS + LANE + 2.0 + (if marks.loudness.is_empty() { TRACK_AREA } else { STACKED_WAVE }) + 8.0, PLAYER_HEIGHT) }
+    let line = line_height(marks, !below, WAVE)
     if below { PLAYER_HEIGHT + line + 12.0 } else { line + 8.0 }
 }
 
 /// The `ui` id of the line of the island `key`, for the place of a comment: `ui.Scene.rect_of` of it
 /// spans the whole song from left to right. `scope` is `v.scope_id()` where the island is drawn, and
-/// `width` the width it is drawn with.
-pub fn player_line_id(scope: ui.Id, key: str, width: f32) -> ui.Id { line_of(scope, key, width).child("lane") }
+/// `m` and `width` what it is drawn with.
+pub fn player_line_id(scope: ui.Id, key: str, m: controls.MusicPlayer, width: f32) -> ui.Id { line_of(scope, key, m, width).child("lane") }
 
 /// The `ui` id of the sign of the mark `id`, as `player_line_id`.
-pub fn player_mark_id(scope: ui.Id, key: str, width: f32, id: u64) -> ui.Id { line_of(scope, key, width).child("mark$id").child("sign").child("action") }
+pub fn player_mark_id(scope: ui.Id, key: str, m: controls.MusicPlayer, width: f32, id: u64) -> ui.Id { line_of(scope, key, m, width).child("mark$id").child("sign").child("action") }
 
 /// The `ui` id of the handle at the start or the end of the part that is marked, as `player_line_id`.
-pub fn player_handle_id(scope: ui.Id, key: str, width: f32, start: bool) -> ui.Id { line_of(scope, key, width).child(if start { "start" } else { "end" }).child("grip").child("action") }
+pub fn player_handle_id(scope: ui.Id, key: str, m: controls.MusicPlayer, width: f32, start: bool) -> ui.Id { line_of(scope, key, m, width).child(if start { "start" } else { "end" }).child("grip").child("action") }
 
-/// The `ui` id of the progress or the waveform that takes the keyboard, as `player_line_id`.
-pub fn player_seek_id(scope: ui.Id, key: str, width: f32) -> ui.Id { line_of(scope, key, width).child("below").child("progress").child("seek") }
+/// The `ui` id of the progress or the waveform that takes the keyboard, as `player_line_id`, with or
+/// without marks.
+pub fn player_seek_id(scope: ui.Id, key: str, m: controls.MusicPlayer, width: f32) -> ui.Id {
+    if m.marking is .None { return row_of_line(scope, key, m, width).child("progress").child("seek") }
+    line_of(scope, key, m, width).child("below").child("progress").child("seek")
+}
 
 /// The `ui` id of a button of the tools, as `player_line_id`. `.None` for an action that is no button.
 pub fn player_tool_id(scope: ui.Id, key: str, tool: controls.MarkAction) -> Option<ui.Id> {
-    let name = match tool { .Comment => "comment", .Love | .Hold | .Release => "love", .Look => "look", _ => return .None }
-    .Some(scope.child(key).child("card").child("in").child("tools").child(name).child("action"))
+    let tools = scope.child(key).child("card").child("in").child("tools")
+    let (row, name) = match tool {
+        .Comment => (tools, "comment"),
+        .Love | .Hold | .Release => (tools, "love"),
+        .Look => (tools, "look"),
+        .Show { wave } => (tools.child("view"), if wave { "wave" } else { "lane" }),
+        _ => return .None,
+    }
+    .Some(row.child(name).child("action"))
 }
 
-priv fn line_of(scope: ui.Id, key: str, width: f32) -> ui.Id { scope.child(key).child("card").child(if marks_below(width) { "second" } else { "in" }).child("line") }
+priv fn row_of_line(scope: ui.Id, key: str, m: controls.MusicPlayer, width: f32) -> ui.Id {
+    let card = scope.child(key).child("card")
+    if player_stacked(m, width) { return card.child("in").child("mid").child("times") }
+    card.child("in")
+}
+
+// The line with its marks, which a narrow island has in a row of its own.
+priv fn line_of(scope: ui.Id, key: str, m: controls.MusicPlayer, width: f32) -> ui.Id {
+    if marks_below(width) { return scope.child(key).child("card").child("second").child("line") }
+    row_of_line(scope, key, m, width).child("line")
+}
 
 // The lane of the signs, the sign in it, and the part that takes the mouse.
 priv const LANE: f32 = 28.0
+// The height of the row of buttons above the line of a stacked island.
+priv const STACKED_BUTTONS: f32 = 36.0
 priv const MARK_SIGN: f32 = 20.0
 // How far two signs stay apart.
 priv const APART: f32 = 23.0
@@ -123,9 +160,9 @@ priv const SLACK: f32 = 5.0
 /// Whether the line has a row of its own, for a narrow island.
 fn marks_below(width: f32) -> bool { width < 620.0 }
 
-/// The height of the line with its lane. `even` has as much room below the progress as the lane takes
-/// above it, so that the progress is in the middle.
-fn line_height(marks: controls.PlayerMarks, even: bool) -> f32 { (LANE + 2.0) * (if even { 2.0 } else { 1.0 }) + (if marks.loudness.is_empty() { TRACK_AREA } else { WAVE }) }
+/// The height of the line with its lane, with a waveform `wave` points high. `even` has as much room
+/// below the progress as the lane takes above it, so that the progress is in the middle.
+fn line_height(marks: controls.PlayerMarks, even: bool, wave: f32) -> f32 { (LANE + 2.0) * (if even { 2.0 } else { 1.0 }) + (if marks.loudness.is_empty() { TRACK_AREA } else { wave }) }
 
 
 /// Where signs stand that want to be at `wanted`, in order from left to right: pushed apart where they
@@ -155,28 +192,29 @@ fn marked_line<Msg: std.Clone>(
     look: controls.Look,
     wide: f32,
     even: bool,
+    tall: f32,
     opacity: f32,
     send: |controls.PlayerAction| -> Msg,
 ) {
     let p = look.p
     // Down to the end of the progress.
-    let high = line_height(marks, false)
+    let high = line_height(marks, false, tall)
     let length = m.length_ms
     let movable = m.can_play && m.can_seek && length > 0
-    v.stack("line", ui.Box { w: .Fixed(wide), h: .Fixed(line_height(marks, even)), style: v.style(ui.Style { opacity }) }) { mut v =>
+    v.stack("line", ui.Box { w: .Fixed(wide), h: .Fixed(line_height(marks, even, tall)), style: v.style(ui.Style { opacity }) }) { mut v =>
         // The lane, where a drag marks a part.
         lane(mut v, "lane", marks.part, wide, length, movable, send)
         v.canvas("dashes", ui.Size { w: wide, h: LANE }) { mut c, _t => dashes(mut c, wide, ink(p.line)) }
         v.decorative()
         v.col("below", ui.Box { w: .Fixed(wide), h: .Fixed(high), justify: .End }) { mut v =>
             if marks.loudness.is_empty() {
-                track(mut v, m, words, look, wide, 1.0, send)
+                if marks.double_press { writing_track(mut v, m, words, look, wide, send) } else { track(mut v, m, words, look, wide, 1.0, send) }
             } else {
                 let now = if length == 0 { 0.0 } else { std.num.min(m.position_ms, length).to_f32() / length.to_f32() }
-                v.stack("progress", ui.Box { w: .Fixed(wide), h: .Fixed(WAVE) }) { mut v =>
-                    v.canvas("waves", ui.Size { w: wide, h: WAVE }) { mut c, _t => waves(mut c, marks, look, wide, now, length) }
+                v.stack("progress", ui.Box { w: .Fixed(wide), h: .Fixed(tall) }) { mut v =>
+                    v.canvas("waves", ui.Size { w: wide, h: tall }) { mut c, _t => waves(mut c, marks, look, wide, tall, now, length) }
                     v.decorative()
-                    seek_part(mut v, m, words, look, send)
+                    seek_part(mut v, m, words, look, marks.double_press, send)
                 }
             }
         }
@@ -374,11 +412,11 @@ priv fn dashes(mut c: ui.canvas.Ctx, wide: f32, colour: ui.Color) {
 }
 
 // The waveform: what has played in the accent, a part with a heart in its text colour, and the place.
-priv fn waves(mut c: ui.canvas.Ctx, marks: controls.PlayerMarks, look: controls.Look, wide: f32, now: f32, length: u64) {
+priv fn waves(mut c: ui.canvas.Ctx, marks: controls.PlayerMarks, look: controls.Look, wide: f32, tall: f32, now: f32, length: u64) {
     let p = look.p
     let count = std.num.max(std.num.min((wide / 5.0).to_u64(), 160), 1)
     let step = wide / count.to_f32()
-    let middle = WAVE / 2.0
+    let middle = tall / 2.0
     for i in 0..count {
         let part = (i.to_f32() + 0.5) / count.to_f32()
         // The loudest of what this line stands for, so that no beat is lost on a narrow one.
@@ -393,14 +431,16 @@ priv fn waves(mut c: ui.canvas.Ctx, marks: controls.PlayerMarks, look: controls.
         let x = part * wide
         c.line(ui.canvas.Pt.new(x, middle - high), ui.canvas.Pt.new(x, middle + high), ui.canvas.StrokeStyle { width: std.f32.max(step - 2.0, 1.5), ink: ink(colour).with_alpha(if part <= now || loved { 1.0 } else { 0.6 }), caps: ui.CAP_ROUND })
     }
-    c.line(ui.canvas.Pt.new(now * wide, 0.0), ui.canvas.Pt.new(now * wide, WAVE), ui.canvas.StrokeStyle { width: 2.0, ink: ink(p.text) })
+    c.line(ui.canvas.Pt.new(now * wide, 0.0), ui.canvas.Pt.new(now * wide, tall), ui.canvas.StrokeStyle { width: 2.0, ink: ink(p.text) })
 }
 
-/// The comment, the heart and the eye at the end of the island.
+/// The comment, the heart and the eye at the end of the island, or only the eye.
 fn mark_tools<Msg: std.Clone>(mut v: ui.View<Msg>, marks: controls.PlayerMarks, words: controls.PlayerWords, look: controls.Look, send: |controls.PlayerAction| -> Msg) {
     let p = look.p
-    tool(mut v, "comment", .Comment, p.text, words.comment, look, false, .Comment, send)
-    tool(mut v, "love", if marks.loved { controls.Icon.HeartFull } else { .Heart }, p.accent_text, words.love, look, true, .Love, send)
+    if marks.buttons {
+        tool(mut v, "comment", .Comment, p.text, words.comment, look, false, .Comment, send)
+        tool(mut v, "love", if marks.loved { controls.Icon.HeartFull } else { .Heart }, p.accent_text, words.love, look, true, .Love, send)
+    }
     tool(mut v, "look", .Eye, p.text, words.look, look, false, .Look, send)
 }
 
