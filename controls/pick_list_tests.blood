@@ -1,0 +1,42 @@
+/// A row of the list as it is used, without a window.
+namespace controls
+
+@derive(Copy)
+priv enum TickMsg { Toggle }
+
+priv struct Ticking {
+    picked: bool = false
+    look: controls.Look = controls.Look.of(theme.find("vein"), false)
+}
+
+priv fn draw_ticking(s: Ticking, mut v: ui.View<TickMsg>) {
+    v.col("root", ui.Box { h: .Fill }) { mut v =>
+        let item = controls.PickItem { title: "Paper Boats", detail: "3:04", pictures: true, picked: s.picked }
+        controls.pick_row(mut v, 0, item, "Choose", s.look, 420.0, .Toggle)
+    }
+}
+
+priv fn on_ticking(mut s: Ticking, move msg: TickMsg, move cmds: ui.Cmds<TickMsg>) -> ui.Cmds<TickMsg> {
+    match msg { .Toggle => s.picked = !s.picked }
+    move cmds
+}
+
+test "a press anywhere on the row ticks it, and again takes the tick away" {
+    let s = Ticking {}
+    let w = ui.Scene.open<TickMsg>(256, 600.0, 200.0)
+    let sh = ui.FakeShell {}
+    for _i in 0..3u64 { w.invalidate(); let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_ticking) }
+    let id = controls.pick_row_id(ui.Id.root().child("root"), 0)
+    for want in [true, false] {
+        let .Some(r) = w.rect_of(id) else { assert false; return }
+        assert r.w == 420.0
+        let x = r.x + r.w - 20.0
+        let y = r.y + r.h / 2.0
+        w.input_with(mut s, .Move { x, y }, draw_ticking, on_ticking)
+        w.input_with(mut s, .Down { x, y }, draw_ticking, on_ticking)
+        w.input_with(mut s, .Up { x, y }, draw_ticking, on_ticking)
+        w.invalidate()
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_ticking)
+        assert s.picked == want
+    }
+}
