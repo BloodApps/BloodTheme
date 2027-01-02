@@ -95,6 +95,9 @@ priv fn skin_colour(x: f32, y: f32) -> ui.Color {
     if u < 0.45 { mix(SKIN, SKIN_MIDDLE, u / 0.45) } else { mix(SKIN_MIDDLE, SKIN_LOW, (u - 0.45) / 0.55) }
 }
 
+// How large one part of the drawing is now. A wild move can swell him.
+fn Bloody.part(b: controls.Bloody) -> f32 { PART * (1.0 + b.swell) }
+
 // His skin in the direction `a`, with the neck to a drop that is about to leave or to come home.
 fn outline_at(b: controls.Bloody, a: f32) -> f32 {
     let r = b.skin_at(a)
@@ -114,11 +117,12 @@ priv fn body_of<Msg>(mut v: ui.View<Msg>, b: controls.Bloody, window: ui.Size) {
     let inner: Vec<ui.canvas.Pt> = []
     let tones: Vec<ui.Color> = []
     let calm: Vec<ui.Color> = []
+    let part = b.part()
     for i in 0..=SKIN_PARTS {
         let a = i.to_f32() / SKIN_PARTS.to_f32() * std.f32.TAU
         let (cos, sin, r) = (std.f32.cos(a), std.f32.sin(a), outline_at(b, a))
-        edge.push(ui.canvas.Pt.new(b.cx + cos * r * PART, b.cy + sin * r * PART))
-        inner.push(ui.canvas.Pt.new(b.cx + cos * r * PART * 0.6, b.cy + sin * r * PART * 0.6))
+        edge.push(ui.canvas.Pt.new(b.cx + cos * r * part, b.cy + sin * r * part))
+        inner.push(ui.canvas.Pt.new(b.cx + cos * r * part * 0.6, b.cy + sin * r * part * 0.6))
         tones.push(skin_colour(cos * r, sin * r))
         calm.push(skin_colour(cos * r * 0.6, sin * r * 0.6))
     }
@@ -168,11 +172,11 @@ fn on_face(b: controls.Bloody, x: f32, y: f32) -> ui.canvas.Pt {
     let end = ball * std.f32.sin(std.f32.asin(58.0 / ball) + yaw.abs())
     if end > 63.0 && right * yaw > 0.0 { right *= 1.0 - (1.0 - 63.0 / end) * std.f32.min(1.0, right / end * (right / end)) }
     let low = ball * std.f32.sin(std.f32.asin(std.f32.max(std.f32.min(y / ball, 0.98), -0.98)) + pitch) * (1.0 - 0.0018 * right.abs() * yaw.abs())
-    // The head rolls by itself, and with the body.
-    let roll = (b.roll.x * 0.55 + b.lean.x * 0.8) * std.f32.PI / 180.0
+    // The head rolls by itself, with the body, and around once in a wild move.
+    let roll = (b.roll.x * 0.55 + b.lean.x * 0.8 + b.spin) * std.f32.PI / 180.0
     let (cos, sin) = (std.f32.cos(roll), std.f32.sin(roll))
     let x = right * cos - low * sin + b.along[0].x * 20.0
-    ui.canvas.Pt.new(b.cx + x * PART, b.cy + (right * sin + low * cos) * PART)
+    ui.canvas.Pt.new(b.cx + x * b.part(), b.cy + (right * sin + low * cos) * b.part())
 }
 
 // The edge of the visor at the share `u` of the way around it.

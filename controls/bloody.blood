@@ -1,6 +1,6 @@
 /// Bloody, the mascot of BloodApps: a round drop of liquid with a visor, who keeps people company in the
 /// window of an app. He rests where he is not in the way, follows the pointer a little and gets out of its
-/// way, dances to the music, and says a text in a speech bubble.
+/// way, dances to the music, goes wild at a drop, and says a text in a speech bubble.
 ///
 /// This file is how he lives, `bloody_look.blood` is how he looks. The app keeps one `Bloody` and lets him
 /// live in every tick:
@@ -11,6 +11,9 @@
 /// // In the `v.stack` that holds the whole window, last:
 /// controls.bloody(mut v, "bloody", s.bloody, look, window)
 /// ```
+///
+/// The app sets how much he does with `Bloody.energy`, `Bloody.at_drop` and `Bloody.surprise`, and
+/// `Bloody.go_wild` shows what a drop does without one.
 namespace controls
 
 /// The radius of his body while he rests, in points. His waves and his drops go further out.
@@ -34,8 +37,11 @@ pub struct BloodyWorld {
 const BODY: f32 = 72.0
 // How large one of those parts is.
 const PART: f32 = 0.5
-// How much he dances, from 0 to 1.
+// How much he dances at usual energy, from 0 to 1.
 priv const ZEAL: f32 = 0.5
+// How long a wild move lasts, in seconds, and how many there are.
+priv const WILD_LASTS: f64 = 1.8
+priv const WILD_MOVES: u64 = 5
 // The length of one step of his movement, in seconds.
 priv const STEP: f32 = 0.004166667
 // The most drops that are loose, and the most waves on their way.
@@ -137,6 +143,11 @@ struct LooseDrop {
     gone: bool
 }
 
+// What he does at a drop: since when, which of the moves, to which side, how large, and how many of the
+// things that happen once in it have happened.
+@derive(Copy)
+priv struct Wild { since: f64, which: u64, side: f32, size: f32, done: u64 }
+
 // One wave: where he was when it left him, his skin at that time, and how strong it is in each direction.
 @derive(Copy)
 struct Front { since: f64, x: f32, y: f32, hit: f32, skin: [f32; 65], strong: [f32; 65] }
@@ -152,6 +163,25 @@ struct Speech {
 
 /// The mascot with everything that he is about to do. The app keeps one.
 pub struct Bloody {
+    /// How much he moves to the music: 0 only listens, 1 is usual, and 1.5 is the most.
+    pub energy: f32 = 1.0
+    /// How wild he gets at a drop of the music: 0 stays calm, 1 is usual, and 1.5 is the most.
+    pub at_drop: f32 = 1.0
+    /// How much chance is in what he does, from 0 to 1. At 0 his wild moves come in turn and are always
+    /// as large, at 1 every drop is a surprise, and he hops now and then between them.
+    pub surprise: f32 = 0.5
+    // The wild move that he is in, the one before, and the drops that he has answered.
+    priv wild: Option<Wild> = .None
+    priv last_wild: u64 = 4
+    priv heard_drops: u64 = 0
+    // Where his middle may be, as the last world said.
+    priv room: ui.Rect = ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    // What the move does to him now: how far he is from his place in radii, how much larger he is, how far
+    // his face has turned in degrees, and how flat he is pressed.
+    priv leap: At = At {}
+    swell: f32 = 0.0
+    spin: f32 = 0.0
+    priv squash: f32 = 0.0
     // What he hears.
     pulse: controls.SoundPulse = controls.SoundPulse.new()
     plays: bool = false
@@ -275,6 +305,27 @@ pub fn Bloody.say(mut b: controls.Bloody, text: str, at_ms: Option<u64>, by_word
 /// Ends what he says.
 pub fn Bloody.hush(mut b: controls.Bloody) { if b.speech is .Some(s) { b.speech = .Some(Speech { text: s.text.clone(), until: std.f64.min(s.until, b.t), at_ms: s.at_ms, by_word: s.by_word, since: s.since }) } }
 
+/// Goes wild as at a drop of the music: a leap with a somersault, a burst, a whirl, a slam or a dash, with
+/// drops that fly. With `at_drop` 0, with less motion or before he lived for the first time nothing happens.
+pub fn Bloody.go_wild(mut b: controls.Bloody) {
+    if b.still || !b.placed || !(b.at_drop > 0.0) { return }
+    let surprise = ui.clamp01(b.surprise)
+    let which = (b.last_wild + 1) % WILD_MOVES
+    let side: f32 = if which % 2 == 0 { 1.0 } else { -1.0 }
+    let size = std.f32.min(b.at_drop, 1.5)
+    if surprise > 0.0 && b.roll_between(0.0, 1.0) < surprise {
+        // Any of the others.
+        let step = std.num.min(b.roll_between(0.0, (WILD_MOVES - 1).to_f32()).to_u64(), WILD_MOVES - 2)
+        which = (b.last_wild + 1 + step) % WILD_MOVES
+        side = if b.roll_between(0.0, 1.0) < 0.5 { -1.0 } else { 1.0 }
+    }
+    if surprise > 0.0 { size *= 1.0 + surprise * b.roll_between(-0.3, 0.3) }
+    b.last_wild = which
+    b.wild = .Some(Wild { since: b.t, which, side, size, done: 0 })
+    if b.mood is .Asleep { b.blink(0.06, 0.03, 0.15, 1.0) }
+    b.awake_at = b.t
+}
+
 /// His eyes are hearts for a while, because something was just loved.
 pub fn Bloody.adore(mut b: controls.Bloody) { b.love_until = b.t + 3.2 }
 
@@ -282,7 +333,7 @@ pub fn Bloody.adore(mut b: controls.Bloody) { b.love_until = b.t + 3.2 }
 /// motion, until something around him changes.
 pub fn Bloody.waits_ms(b: controls.Bloody) -> Option<u64> {
     if b.still { return if b.speech is .Some(_) { .Some(100) } else { .None } }
-    if b.plays || b.sound > 0.0 || b.speech is .Some(_) || !b.drops.is_empty() || b.t - b.pointer_at < 1.5 || b.vx.abs() + b.vy.abs() > 6.0 { return .Some(12) }
+    if b.wild is .Some(_) || b.plays || b.sound > 0.0 || b.speech is .Some(_) || !b.drops.is_empty() || b.t - b.pointer_at < 1.5 || b.vx.abs() + b.vy.abs() > 6.0 { return .Some(12) }
     .Some(if b.mood is .Asleep { 50 } else { 33 })
 }
 
@@ -293,6 +344,7 @@ pub fn Bloody.live(mut b: controls.Bloody, world: controls.BloodyWorld, look: co
     b.last_ns = .Some(now_ns)
     b.still = movement_token(.Open, look) is .None
     if world.places.is_empty() { return }
+    b.room = world.room
     if !b.placed || b.still {
         let (x, y) = kept(world, world.places[0])
         b.placed = true
@@ -311,6 +363,8 @@ pub fn Bloody.live(mut b: controls.Bloody, world: controls.BloodyWorld, look: co
         b.drops = []
         b.sound = 0.0
         b.zeal = 0.0
+        b.calm_down()
+        b.heard_drops = b.pulse.drops()
         b.think(world, 0.0)
         b.pose(0.0)
         b.cx = b.x
@@ -382,6 +436,10 @@ priv fn Bloody.think(mut b: controls.Bloody, world: controls.BloodyWorld, dt: f3
     let talks = b.speech is .Some(s) && t < s.until
     b.bubble = if b.still { if talks { 1.0 } else { 0.0 } } else { ui.clamp01(b.bubble + if talks { dt / BUBBLE_COMES } else { 0.0 - dt / BUBBLE_GOES }) }
     if !b.still {
+        if b.pulse.drops() != b.heard_drops {
+            b.heard_drops = b.pulse.drops()
+            if b.plays { b.go_wild() }
+        }
         b.dance(dt)
         b.choose_way(world, talks)
     }
@@ -391,10 +449,12 @@ priv fn Bloody.think(mut b: controls.Bloody, world: controls.BloodyWorld, dt: f3
         b.awake_at = t
     }
     let quiet = t - b.awake_at
+    let zest = b.zest()
     b.mood = if world.loved || t < b.love_until { .Love }
+        else if b.wild is .Some(w) { if t - w.since < 0.9 { .Hyped } else { .Laugh } }
         else if b.plays && !b.still {
             let third = (b.beats >> 3) % 3
-            if talks { .Listen } else if b.zeal > 0.72 * ZEAL { if third == 1 { .Laugh } else if third == 2 { .Hyped } else { .Groove } } else if b.zeal > 0.3 * ZEAL { .Groove } else { .Chill }
+            if talks { .Listen } else if b.zeal > 0.72 * zest { if third == 1 { .Laugh } else if third == 2 { .Hyped } else { .Groove } } else if b.zeal > 0.3 * zest { .Groove } else { .Chill }
         }
         else if talks { .Listen }
         else if t < b.flee_until { .Hide }
@@ -407,12 +467,16 @@ priv fn Bloody.think(mut b: controls.Bloody, world: controls.BloodyWorld, dt: f3
     b.roll_to = face_of(b.mood).roll + if b.plays && !(b.mood is .Love) { b.side * 11.0 * std.f32.min(1.2, b.zeal) } else { 0.0 }
 }
 
+// How much he dances at his energy.
+priv fn Bloody.zest(b: controls.Bloody) -> f32 { ZEAL * std.f32.max(std.f32.min(b.energy, 1.5), 0.0) }
+
 // How much he is in the music: how often and how strongly the low tones hit decides it.
 priv fn Bloody.dance(mut b: controls.Bloody, dt: f32) {
     let loud: f32 = 0.0
     for i in 0..PULSE_BANDS { loud += b.pulse.at_place(i.to_f32() / 30.0) / PULSE_BANDS.to_f32() }
     loud = ui.clamp01(loud * 2.2)
     let beat = b.pulse.last_beat()
+    let zest = b.zest()
     if b.plays && beat >= 0.0 && beat != b.beat_at {
         let silence = beat - b.beat_at
         let first = b.beat_at < 0.0
@@ -420,8 +484,14 @@ priv fn Bloody.dance(mut b: controls.Bloody, dt: f32) {
         b.beats += 1
         b.side = 0.0 - b.side
         b.drive = std.f32.min(1.5, b.drive + 0.3)
-        b.dip.v += 4.1 * ZEAL * (0.45 + 0.55 * b.zeal)
+        b.dip.v += 4.1 * zest * (0.45 + 0.55 * b.zeal)
         b.send_wave(0.8)
+        // Now and then a hop of its own.
+        if b.surprise > 0.0 && b.zeal > 0.4 * zest && zest > 0.0 && b.roll_between(0.0, 1.0) < 0.12 * b.surprise {
+            let (way, size) = (b.roll_between(-1.1, 1.1), b.roll_between(6.0, 10.0))
+            b.shed(way - std.f32.PI / 2.0, size, 150.0, 0.5)
+            b.dip.v -= 6.0 * zest
+        }
         if !first && silence > 2.5 {
             // The music is back after a silence.
             for _i in 0..5u64 {
@@ -429,7 +499,7 @@ priv fn Bloody.dance(mut b: controls.Bloody, dt: f32) {
                 b.shed(way - std.f32.PI / 2.0, size, push, stay)
             }
             b.drive = 1.2
-        } else if b.zeal > 0.6 * ZEAL && b.beats % 4 == 0 {
+        } else if b.zeal > 0.6 * zest && b.beats % 4 == 0 && zest > 0.0 {
             for side in [-1.0f32, 1.0] {
                 let (way, size, push, stay) = (b.roll_between(0.5, 1.1), b.roll_between(6.0, 9.0), b.roll_between(110.0, 170.0), b.roll_between(0.1, 0.4))
                 b.shed(side * way - std.f32.PI / 2.0, size, push, stay)
@@ -438,7 +508,7 @@ priv fn Bloody.dance(mut b: controls.Bloody, dt: f32) {
     }
     b.drive *= std.f32.exp(0.0 - dt / 2.2)
     if b.plays && b.t - b.sent_at > FRONT_EVERY { b.send_wave(0.0) }
-    let want = if b.plays { ui.clamp01(0.16 + b.drive * 0.85 * (0.5 + 0.5 * loud)) * ZEAL } else { 0.0 }
+    let want = if b.plays { ui.clamp01(0.16 + b.drive * 0.85 * (0.5 + 0.5 * loud)) * zest } else { 0.0 }
     b.zeal += (want - b.zeal) * closer(dt, if b.plays { 3.5 } else { 2.5 })
     let there: f32 = if b.plays { 1.0 } else { 0.0 }
     b.sound += (there - b.sound) * closer(dt, if b.plays { 3.0 } else { 6.0 })
@@ -645,6 +715,7 @@ fn Bloody.pose(mut b: controls.Bloody, dt: f32) {
     b.sink.go(f.sink + b.nod.x * 0.35, 1.2, 1.0, dt)
     if dt <= 0.0 { return }
     b.float(dt)
+    b.rage()
     b.skin_swings(dt)
     b.move_drops(dt)
 }
@@ -723,6 +794,107 @@ priv fn Bloody.float(mut b: controls.Bloody, dt: f32) {
     b.cy = b.y + bob * 1.5 + sin_of(t * 0.51 + 2.0) * 3.0 * calm + b.sink.x * PART * 0.5 + (b.dip.x * 0.5 + (1.0 - b.sway.x * b.sway.x) * 0.12 * b.zeal) * BLOODY_RADIUS
 }
 
+// Nothing of a wild move stays.
+priv fn Bloody.calm_down(mut b: controls.Bloody) {
+    b.wild = .None
+    b.leap = At {}
+    b.swell = 0.0
+    b.spin = 0.0
+    b.squash = 0.0
+}
+
+// The drops that fly off in `count` directions, spread over `wide` around `way`, and a wave.
+priv fn Bloody.splash(mut b: controls.Bloody, way: f32, wide: f32, count: u64, push: f32) {
+    for i in 0..count {
+        let part = if count > 1 { i.to_f32() / (count - 1).to_f32() - 0.5 } else { 0.0 }
+        let (turn, size, stay) = (b.roll_between(-0.15, 0.15), b.roll_between(9.0, 15.0), b.roll_between(0.4, 0.8))
+        b.shed(way + part * wide + turn, size, push, stay)
+    }
+    b.send_wave(2.0)
+}
+
+// One step of the wild move. Each thing that happens once in it has its time, and they come in order.
+priv fn Bloody.rage(mut b: controls.Bloody) {
+    let .Some(w) = b.wild else { return }
+    let t = (b.t - w.since).to_f32()
+    if b.t - w.since >= WILD_LASTS { b.calm_down(); return }
+    let pi = std.f32.PI
+    // How far up there is room, in radii.
+    let above = std.f32.max((b.y - b.room.y) / BLOODY_RADIUS, 0.0)
+    let up = std.f32.min(3.0 * w.size, above)
+    let (x, y, swell, spin, squash): (f32, f32, f32, f32, f32) = (0.0, 0.0, 0.0, 0.0, 0.0)
+    // When the things that happen once are due.
+    let due: [f32; 5] = [9.0; 5]
+    match w.which {
+        // A leap with a somersault.
+        0 => {
+            y = if t < 0.42 { 0.0 - up * (1.0 - std.f32.pow(1.0 - t / 0.42, 3.0)) } else if t < 0.62 { 0.0 - up } else if t < 0.96 { 0.0 - up * (1.0 - std.f32.pow((t - 0.62) / 0.34, 2.0)) } else { 0.0 }
+            spin = w.side * 360.0 * gently((t - 0.05) / 0.9)
+            squash = if t < 0.3 { -0.08 } else if t > 0.96 { 0.2 * std.f32.exp(0.0 - (t - 0.96) * 7.0) } else { 0.0 }
+            due[0] = 0.0
+            due[1] = 0.97
+        }
+        // It gets small, then large, and bursts.
+        1 => {
+            swell = if t < 0.5 { -0.28 * std.f32.sin(pi * t / 0.5) } else { 0.4 * w.size * std.f32.sin(pi * ui.clamp01((t - 0.5) / 0.8)) }
+            y = -0.5 * w.size * std.f32.sin(pi * ui.clamp01(t / 1.3))
+            due[0] = 0.4
+            due[1] = 1.0
+        }
+        // A whirl, twice around.
+        2 => {
+            let u = ui.clamp01(t / 1.5)
+            spin = w.side * 720.0 * (1.0 - std.f32.pow(1.0 - u, 2.2))
+            swell = 0.24 * w.size * std.f32.sin(pi * u)
+            y = 0.0 - std.f32.min(1.1 * w.size, above) * std.f32.sin(pi * ui.clamp01(t / 1.4))
+            for i in 0..5u64 { due[i] = i.to_f32() * 0.22 }
+        }
+        // Up, and down flat.
+        3 => {
+            let high = std.f32.min(up, 2.4 * w.size)
+            y = if t < 0.3 { 0.0 - high * (1.0 - std.f32.pow(1.0 - t / 0.3, 2.0)) } else if t < 0.5 { 0.0 - high } else if t < 0.62 { between(0.0 - high, 0.4, std.f32.pow((t - 0.5) / 0.12, 2.0)) } else { 0.4 * std.f32.exp(0.0 - (t - 0.62) * 4.0) }
+            squash = if t < 0.25 { -0.08 } else if t > 0.6 { 0.3 * w.size * std.f32.exp(0.0 - (t - 0.6) * 4.5) * std.f32.cos((t - 0.6) * 9.0) } else { 0.0 }
+            due[0] = 0.62
+        }
+        // A dash from side to side.
+        _ => {
+            let ways: [(f32, f32); 6] = [(0.0, 0.0), (0.9, -0.9), (-1.0, -0.35), (0.8, 0.2), (-0.5, -1.1), (0.0, 0.0)]
+            let q = std.f32.max(std.f32.min(t / 0.25, 4.999), 0.0)
+            let i = q.to_u64()
+            let e = gently(q - i.to_f32())
+            x = w.side * between(ways[i].0, ways[i + 1].0, e) * 2.2 * w.size
+            y = std.f32.max(between(ways[i].1, ways[i + 1].1, e) * 1.5 * w.size, 0.0 - above)
+            for i in 0..4u64 { due[i] = (i + 1).to_f32() * 0.25 }
+        }
+    }
+    while w.done < 5 && t >= due[w.done] {
+        match w.which {
+            0 => if w.done == 0 { b.splash(pi / 2.0, 1.1, 3, 220.0) } else { b.splash(0.0 - pi / 2.0, 2.6, 6, 300.0) },
+            1 => if w.done == 0 { b.splash(0.0, std.f32.TAU * 0.86, 7, 340.0) } else { b.splash(0.0 - pi / 2.0, std.f32.TAU, 0, 0.0) },
+            2 => b.splash(w.done.to_f32() * 2.1 * w.side, 0.5, 2, 320.0),
+            3 => { b.splash(0.0, 0.9, 3, 380.0); b.splash(pi, 0.9, 3, 380.0) }
+            _ => b.splash(w.done.to_f32() * 1.9, 1.5, 2, 280.0),
+        }
+        w.done += 1
+    }
+    b.wild = .Some(w)
+    b.leap = At { x, y }
+    b.swell = swell
+    b.spin = spin
+    b.squash = squash
+    // Also in the middle of a leap he stays where he may be.
+    let (cx, cy) = kept_near(b.room, (b.cx, b.cy), (b.cx + x * BLOODY_RADIUS, b.cy + y * BLOODY_RADIUS))
+    b.cx = cx
+    b.cy = cy
+}
+
+// `to`, moved into `room`, but never further from it than `from` already is.
+priv fn kept_near(room: ui.Rect, from: (f32, f32), to: (f32, f32)) -> (f32, f32) {
+    let x = std.f32.max(std.f32.min(to.0, std.f32.max(room.x + room.w, from.0)), std.f32.min(room.x, from.0))
+    let y = std.f32.max(std.f32.min(to.1, std.f32.max(room.y + room.h + BLOODY_RADIUS, from.1)), std.f32.min(room.y, from.1))
+    (x, y)
+}
+
 // A free drop of liquid swings in shapes with two, three, four and five bulges. Their speeds keep the
 // proportions of a real one.
 priv const SHAPES: [(f32, f32, f32); 4] = [(0.62, 0.44, 0.024), (1.2, 0.51, 0.015), (1.86, 0.58, 0.007), (2.59, 0.65, 0.003)]
@@ -740,7 +912,7 @@ priv fn Bloody.skin_swings(mut b: controls.Bloody, dt: f32) {
         let across = idle * (cos_of(t * (0.93 + n * 0.37).to_f64() + 2.0 * n.to_f64()) + 0.5 * sin_of(t * (0.53 * n).to_f64() + 1.0))
         if i == 0 {
             // Long in the way he flies, and wide while he sleeps.
-            along += 0.1 * pull * std.f32.cos(2.0 * way) + 0.035 * b.giggle.x * sin_of(t * std.f64.TAU * 2.5) + 0.06 * b.sleep.x
+            along += 0.1 * pull * std.f32.cos(2.0 * way) + 0.035 * b.giggle.x * sin_of(t * std.f64.TAU * 2.5) + 0.06 * b.sleep.x + b.squash
             across += 0.1 * pull * std.f32.sin(2.0 * way)
         }
         if i == 1 {
