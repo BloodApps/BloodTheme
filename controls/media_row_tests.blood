@@ -918,3 +918,20 @@ test "a row can be ticked and has a menu button, and both say what they do" {
         assert ui.lint_layout(c.w, ui.LayoutLintConfig {}).is_empty()
     }
 }
+
+test "with a text for choosing, a wide version row has a button that says it and sends Keep" {
+    for (kept, said) in [(false, "Keep this version: Paper Boats, A, button"), (true, "Kept version: Paper Boats, A, button")] {
+        let s = version_row(kept)
+        s.wide = MEDIA_ROW_WIDE
+        s.words.keep_text = "Choose"
+        s.words.kept_text = "Chosen"
+        let c = open_rows(s)
+        let _ = c.tab(mut s)
+        let r = c.tab(mut s)
+        assert c.w.focused() == controls.media_choose_id(ui.Id.root().child("list"), "row")
+        assert c.said() == said
+        c.click(mut s, r)
+        assert s.got.len() == 1
+        for a in s.got { assert a == controls.RowAction.Keep }
+    }
+}
