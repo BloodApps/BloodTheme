@@ -41,6 +41,7 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 - `ProfileCard.portrait`: a picture of the person on top of a profile card, with the sign of a person while
   there is none.
 - `Icon.Copy` and `Icon.Leave`. A `match` over `Icon` needs those cases.
+- `Icon.Undo`, `Redo` and `Replace`. A `match` over `Icon` needs those cases.
 - `controls.Bloody` and `controls.bloody`: the mascot as company in a window. He rests where he is not in the way,
   follows the pointer a little and avoids it, dances to the music with waves that leave his skin, says a text in a
   speech bubble, and has hearts for eyes when something is loved. He never takes a click.
