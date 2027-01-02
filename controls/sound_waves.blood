@@ -117,6 +117,9 @@ priv fn heard(strength: f32) -> f32 {
 // The part of the way that something goes in `passed` seconds, at `speed`.
 priv fn nearer(passed: f32, speed: f32) -> f32 { 1.0 - std.f32.exp(0.0 - passed * speed) }
 
+// When the last beat was, on the clock of the waves in seconds. Below 0 before the first one.
+fn SoundPulse.last_beat(p: controls.SoundPulse) -> f32 { p.beat_at }
+
 // The strength of the music at the place `u` around the island. The low tones are in the middle of its
 // upper edge and the high ones below.
 fn SoundPulse.at_place(p: controls.SoundPulse, u: f32) -> f32 {
@@ -230,7 +233,7 @@ priv fn seen_on(p: theme.Palette, rgb: u32) -> ui.Color {
 
 // `c` so solid that it looks on a page of the luminance `page` as with the opacity `alpha` in a drawing
 // program. The window mixes light itself, where thin light lines on a dark page come out far too strong.
-priv fn thinned(c: ui.Color, page: f32, alpha: f32) -> ui.Color {
+fn thinned(c: ui.Color, page: f32, alpha: f32) -> ui.Color {
     let own = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
     if (own - page).abs() < 0.01 { return c.with_alpha(alpha) }
     let (from, to) = (std.f32.pow(page, 1.0 / 2.2), std.f32.pow(own, 1.0 / 2.2))

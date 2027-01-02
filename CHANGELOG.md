@@ -6,6 +6,9 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Added
 
+- `controls.Bloody` and `controls.bloody`: the mascot as company in a window. He rests where he is not in the way,
+  follows the pointer a little and avoids it, dances to the music with waves that leave his skin, says a text in a
+  speech bubble, and has hearts for eyes when something is loved. He never takes a click.
 - `MusicPlayer.waves`: waves around `controls.player_island` that move with the music. `controls.SoundWaves` has six
   kinds, an opacity and a strength, and `controls.SoundPulse` hears the sound and its beats.
 - `MusicPlayer.volume`: a speaker on `controls.player_island` that turns the sound off and on. The wheel over it and

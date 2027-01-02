@@ -5,6 +5,9 @@ How things move in every app with BloodTheme: what moves, how fast, and what sta
 - [Six movements](#six-movements)
 - [Times of the themes](#times-of-the-themes)
 - [Rules](#rules)
+- [The music](#the-music)
+- [The one celebration](#the-one-celebration)
+- [The mascot](#the-mascot)
 - [What never moves](#what-never-moves)
 - [In Blood](#in-blood)
 - [On a website](#on-a-website)
@@ -70,7 +73,20 @@ In themes with no distance, things from an edge only fade.
 - Words, a sign or a colour say the same, because a screen reader does not hear of them.
 - The user can switch them off. With less motion there are none.
 
-Words that come one after the other belong to `controls.comment_card` alone: 65 ms apart, each in 260 ms. The user can have the card fade in as a whole instead.
+Words that come one after the other belong to `controls.comment_card` and to the bubble of the mascot alone: 65 ms apart, each in 260 ms. The user can have the card fade in as a whole instead.
+
+## The mascot
+
+`controls.bloody` is company, not a control. He moves by himself, so he has stricter rules than everything else:
+
+- Eyes first, then the face, then the body, and the liquid skin last. While he rests, nothing bounces.
+- He rests at a place that the app calls free, comes a little towards the pointer, and gets out of its way when it comes near. He never takes a click.
+- He dances only to what is heard. Waves leave his skin where the sound is loud, so they never close to a ring around him.
+- What he says is a text that the app has anyway. His hearts come with what the user loves.
+- The user can switch him off in the app.
+- With less motion he stands still: no dance and no waves, and his bubble and his eyes change at once.
+
+While he rests, `waits_ms` says how long the next picture can wait, so that an app at rest does not draw 60 pictures a second for him.
 
 ## What never moves
 
