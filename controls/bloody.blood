@@ -451,7 +451,6 @@ priv fn Bloody.dance(mut b: controls.Bloody, dt: f32) {
 priv fn Bloody.choose_way(mut b: controls.Bloody, world: controls.BloodyWorld, talks: bool) {
     let (t, r) = (b.t, BLOODY_RADIUS)
     if b.rest >= world.places.len() { b.rest = 0 }
-    let home = kept(world, world.places[b.rest])
     let .Some(p) = world.pointer else {
         b.rest = 0
         let home = kept(world, world.places[0])
