@@ -1,0 +1,556 @@
+/// A search with a filter of several values in several categories, for above a list: a bar with the
+/// search, a button that opens the filter, switches that are signs, and a button that starts
+/// choosing several rows; under it a chip for each chosen value. The panel has the categories at the
+/// left, their values with counts at the right and one search over all of them.
+///
+/// It only draws and says what the user wants. The app keeps the search, what is chosen and whether
+/// the panel is open, filters and counts its list and draws the panel over its window with
+/// `facet_panel`. Values of one category are meant as "or", the categories as "and".
+///
+/// ```blood
+/// controls.facet_bar(mut v, "filters", f, words, look, width) { move action => .Filter { action } }
+/// // In the `v.stack` that holds the whole window, after everything else:
+/// if f.open {
+///     controls.facet_panel(mut v, "panel", f, words, look, at, window) { move action => .Filter { action } }
+/// }
+/// ```
+namespace controls
+
+/// A category, such as "Status", with its values.
+pub struct Facet {
+    pub name: str
+    pub values: Vec<controls.FacetValue> = []
+}
+
+/// One value of a category.
+pub struct FacetValue {
+    pub label: str
+    pub chosen: bool = false
+    /// How many rows would be listed with this value alone in its category.
+    pub count: u64 = 0
+}
+
+/// A switch in the bar that is only a sign, such as a heart for "Liked only".
+pub struct FacetToggle {
+    /// What a screen reader says, and what an app shows as a tip.
+    pub name: str
+    pub sign: controls.Icon
+    pub on: bool = false
+}
+
+/// What the bar and the panel show.
+pub struct Facets {
+    /// The text in the search field of the bar.
+    pub search: str = ""
+    pub groups: Vec<controls.Facet> = []
+    pub toggles: Vec<controls.FacetToggle> = []
+    /// The button at the end of the bar that chooses several rows: `true` while that is on.
+    /// `.None`: there is no such button.
+    pub select: Option<bool> = .None
+    /// What stands before the chips, such as "3 found".
+    pub found: str = ""
+    /// What the button that closes the panel says, such as "Show 3 songs".
+    pub done: str = "Show"
+    /// Whether the panel is open.
+    pub open: bool = false
+    /// The category whose values the panel shows.
+    pub group: u64 = 0
+    /// The text in the search of the panel. With one, the values of all categories that fit show.
+    pub find: str = ""
+}
+
+/// What the user wants.
+@derive(Eq, Show)
+pub enum FacetAction {
+    /// The search field of the bar now holds `text`.
+    Search { text: str },
+    /// Open the panel, or close it when it is open.
+    Open,
+    /// Close the panel and keep what is chosen.
+    Close,
+    /// The search of the panel now holds `text`.
+    Find { text: str },
+    /// Show the values of this category.
+    Group { group: u64 },
+    /// Choose a value, or take it back. The app turns it round.
+    Choose { group: u64, value: u64 },
+    /// Turn a switch on or off.
+    Toggle { toggle: u64 },
+    /// Start choosing several rows, or stop.
+    Select,
+    /// Take back every chosen value, from the panel.
+    Clear,
+    /// Take back the search, the values and the switches, from the line of chips.
+    Reset,
+    /// Move the keyboard to the part after or before in the open panel: Down, Up, Tab or Shift+Tab.
+    Step { down: bool },
+}
+
+/// The words of the bar and the panel, for an app in another language.
+pub struct FacetWords {
+    pub search: str = "Search"
+    pub filter: str = "Filter"
+    pub find: str = "Search filters"
+    pub nothing: str = "No filter found"
+    pub clear: str = "Reset"
+    /// What a press on a chip does.
+    pub remove: str = "Remove"
+    pub select: str = "Select several"
+    pub end_select: str = "End selection"
+    /// What a screen reader hears after the number of chosen values.
+    pub chosen: str = "chosen"
+}
+
+// The widest the search of the bar gets in one line.
+priv const FACET_SEARCH: f32 = 360.0
+// The height of a chip.
+priv const FACET_CHIP: f32 = 28.0
+// The widest and highest the panel gets, and the widest its categories.
+priv const PANEL: (f32, f32) = (520.0, 440.0)
+priv const GROUPS: f32 = 170.0
+// The box of a value.
+priv const VALUE_BOX: f32 = 18.0
+
+/// Whether the search, a value or a switch narrows the list.
+pub fn facets_narrow(f: controls.Facets) -> bool {
+    !f.search.trim().is_empty() || !facet_chips(f).is_empty() || f.toggles.any({ t => t.on })
+}
+
+/// The chosen values, as (category, value), in the order of their chips.
+pub fn facet_chips(f: controls.Facets) -> Vec<(u64, u64)> {
+    let out: Vec<(u64, u64)> = []
+    for g in 0..f.groups.len() {
+        for i in 0..f.groups[g].values.len() { if f.groups[g].values[i].chosen { out.push((g, i)) } }
+    }
+    out
+}
+
+/// The values that the right side of the panel shows, as (category, value): those of the category
+/// at `Facets.group`, or with a search in the panel those of every category whose name and label
+/// hold it. Capital letters do not matter.
+pub fn facet_shown(f: controls.Facets) -> Vec<(u64, u64)> {
+    let find = std.text.lower(f.find.trim())
+    let out: Vec<(u64, u64)> = []
+    for g in 0..f.groups.len() {
+        let group = f.groups[g]
+        if find.is_empty() && g != f.group { continue }
+        for i in 0..group.values.len() {
+            if find.is_empty() || std.text.lower("${group.name} ${group.values[i].label}").contains(find) { out.push((g, i)) }
+        }
+    }
+    out
+}
+
+/// The `ui` id of the search field of the bar `key`. `scope` is `v.scope_id()` where the bar is drawn.
+pub fn facet_search_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("bar").child("line").child("top").child("find").child("search") }
+
+/// The `ui` id of the button that opens the panel, as `facet_search_id`. It also says where to open it.
+pub fn facet_button_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("bar").child("line").child("tools").child("filter").child("action") }
+
+/// The `ui` id of the switch at `ix`, as `facet_search_id`.
+pub fn facet_toggle_id(scope: ui.Id, key: str, ix: u64) -> ui.Id { scope.child(key).child("bar").child("line").child("tools").child("toggle$ix").child("action") }
+
+/// The `ui` id of the button that chooses several rows, as `facet_search_id`.
+pub fn facet_select_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("bar").child("line").child("tools").child("select").child("action") }
+
+/// The `ui` id of the chip at `ix` of `facet_chips`, as `facet_search_id`.
+pub fn facet_chip_id(scope: ui.Id, key: str, ix: u64) -> ui.Id { scope.child(key).child("bar").child("chips").child("chip$ix").child("action") }
+
+/// The `ui` id of the chip that resets everything, as `facet_search_id`.
+pub fn facet_reset_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("bar").child("chips").child("reset").child("action") }
+
+/// The `ui` id of the search of the open panel `key`. `scope` is `v.scope_id()` where the panel is
+/// drawn.
+pub fn facet_find_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("place").child("panel").child("find").child("search") }
+
+/// The `ui` id of the category at `ix` of the open panel, as `facet_find_id`. There are none while
+/// the panel searches.
+pub fn facet_group_id(scope: ui.Id, key: str, ix: u64) -> ui.Id { scope.child(key).child("place").child("panel").child("sides").child("groups").child("group$ix").child("action") }
+
+/// The `ui` id of the value at `ix` of `facet_shown`, as `facet_find_id`.
+pub fn facet_value_id(scope: ui.Id, key: str, ix: u64) -> ui.Id { facet_list_id(scope, key).child("lines").child("value$ix").child("action") }
+
+/// The `ui` id of the list of values, as `facet_find_id`. It scrolls where they do not all fit;
+/// `ui` does not scroll it to a value that gets the keyboard.
+pub fn facet_list_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("place").child("panel").child("sides").child("list") }
+
+/// The `ui` id of the button of the panel that takes back every value, as `facet_find_id`. It is
+/// there only while something is chosen.
+pub fn facet_clear_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("place").child("panel").child("foot").child("clear").child("action") }
+
+/// The `ui` id of the button that closes the panel, as `facet_find_id`.
+pub fn facet_done_id(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("place").child("panel").child("foot").child("done").child("action") }
+
+/// The bar, `width` points wide. Below `FILTER_NARROW` the search stands on a line of its own. The
+/// chips are there while something narrows the list, on as many lines as they need.
+pub fn facet_bar<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    key: str,
+    f: controls.Facets,
+    words: controls.FacetWords,
+    look: controls.Look,
+    width: f32,
+    send: |move controls.FacetAction| -> Msg,
+) {
+    let gap = look.d.space.s.to_f32()
+    let high = look.d.control_height.to_f32()
+    let button = filter_wide(mut v, f, words, look)
+    let signs = f.toggles.len().to_f32() * (high + gap) + (if f.select is .Some(_) { high + gap } else { 0.0 })
+    let narrow = width < FILTER_NARROW
+    v.col(key, ui.Box { w: .Fixed(width) }) { mut v =>
+        v.col("bar", ui.Box { gap }) { mut v =>
+            // The same parts in one line or in two, so that their ids stay.
+            if narrow {
+                v.col("line", ui.Box { gap }) { mut v =>
+                    v.row("top", ui.Box { w: .Fixed(width), h: .Fixed(high) }) { mut v =>
+                        search_field(mut v, f.search, words.search, look, width) { move text => send(.Search { text }) }
+                    }
+                    v.row("tools", ui.Box { w: .Fixed(width), h: .Fixed(high), gap, align: .Center }) { mut v =>
+                        facet_tools(mut v, f, words, look, button, send)
+                    }
+                }
+            } else {
+                // The search takes what is left, up to a width that still reads as one field.
+                let wide = std.f32.max(std.f32.min(FACET_SEARCH, width - button - signs - gap), 120.0)
+                v.row("line", ui.Box { w: .Fixed(width), h: .Fixed(high), gap, align: .Center }) { mut v =>
+                    v.row("top", ui.Box { w: .Fixed(wide), h: .Fixed(high) }) { mut v =>
+                        search_field(mut v, f.search, words.search, look, wide) { move text => send(.Search { text }) }
+                    }
+                    v.row("tools", ui.Box { w: .Fixed(std.f32.max(width - wide - gap, 1.0)), h: .Fixed(high), gap, align: .Center }) { mut v =>
+                        facet_tools(mut v, f, words, look, button, send)
+                    }
+                }
+            }
+            if facets_narrow(f) { chip_lines(mut v, f, words, look, width, send) }
+        }
+    }
+}
+
+// The button of the filter, the switches and, at the right, the button that chooses several.
+priv fn facet_tools<Msg: std.Clone>(mut v: ui.View<Msg>, f: controls.Facets, words: controls.FacetWords, look: controls.Look, button: f32, send: |move controls.FacetAction| -> Msg) {
+    let p = look.p
+    let high = look.d.control_height.to_f32()
+    let count = facet_chips(f).len()
+    let text = font(look.strong, look.d.text_size.body, 1.3)
+    v.stack("filter", ui.Box { w: .Fixed(button), h: .Fixed(high) }) { mut v =>
+        let style = tool_style(mut v, look, false)
+        v.button_box("action", "", .Fill, .Fill, style, send(.Open))
+        v.describe_label(if count == 0 { words.filter.clone() } else { "${words.filter}, $count ${words.chosen}" })
+        v.describe(if f.open { ui.EXPANDED } else { 0u8 }, "")
+        v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 8.0 }) { mut v =>
+            v.decorative()
+            icon(mut v, "sign", .Filter, 16.0, ink(p.text))
+            v.text("word", words.filter.clone(), v.style(ui.Style { font: text, color: .Some(ink(p.text)) }))
+            if count > 0 { count_tag(mut v, count, look) }
+        }
+    }
+    for i in 0..f.toggles.len() {
+        let t = f.toggles[i]
+        facet_sign(mut v, "toggle$i", t.sign, t.name, t.on, look, send(.Toggle { toggle: i }))
+    }
+    if f.select is .Some(on) {
+        v.spacer("room", .Fill, .Hug)
+        facet_sign(mut v, "select", .Boxes, if on { words.end_select.clone() } else { words.select.clone() }, on, look, send(.Select))
+    }
+}
+
+// The width of the button of the filter, with room for a count, so that choosing moves nothing.
+priv fn filter_wide<Msg>(mut v: ui.View<Msg>, f: controls.Facets, words: controls.FacetWords, look: controls.Look) -> f32 {
+    let text = font(look.strong, look.d.text_size.body, 1.3)
+    std.f32.ceil(v.measure_text(words.filter, text)) + look.d.space.m.to_f32() * 2.0 + 16.0 + 8.0 + 28.0
+}
+
+priv fn tool_style<Msg>(mut v: ui.View<Msg>, look: controls.Look, on: bool) -> ui.StyleId {
+    let p = look.p
+    let high = look.d.control_height.to_f32()
+    v.style(ui.Style {
+        bg: .Some(if on { ink(p.accent) } else { soft_fill(p) })
+        hover_bg: .Some(if on { accent_moved(p, 0.12) } else { soft_over(p) })
+        pressed_bg: .Some(if on { accent_moved(p, 0.24) } else { chosen_fill(p) })
+        radius: std.f32.min(look.d.corners.medium.to_f32(), high / 2.0)
+        pad: ui.Insets.zero()
+    })
+}
+
+// A square button with a sign, filled with the accent while it is on.
+priv fn facet_sign<Msg>(mut v: ui.View<Msg>, key: str, sign: controls.Icon, name: str, on: bool, look: controls.Look, move msg: Msg) {
+    let p = look.p
+    let high = look.d.control_height.to_f32()
+    v.stack(key, ui.Box { w: .Fixed(high), h: .Fixed(high) }) { mut v =>
+        let style = tool_style(mut v, look, on)
+        v.button_box("action", "", .Fill, .Fill, style, move msg)
+        v.describe_label(name)
+        v.describe_switch(on)
+        v.col("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            v.decorative()
+            icon(mut v, "sign", sign, 16.0, ink(if on { p.on_accent } else { p.text }))
+        }
+    }
+}
+
+// A small number in a filled circle.
+priv fn count_tag<Msg>(mut v: ui.View<Msg>, count: u64, look: controls.Look) {
+    let p = look.p
+    let digits = font(look.code, look.d.text_size.small, 1.3)
+    let wide = std.f32.max(std.f32.ceil(v.measure_text("$count", digits)) + 10.0, 20.0)
+    let style = v.style(ui.Style { bg: .Some(ink(p.accent)), radius: 10.0 })
+    v.row("tag", ui.Box { w: .Fixed(wide), h: .Fixed(20.0), align: .Center, justify: .Center, style }) { mut v =>
+        v.text("count", "$count", v.style(ui.Style { font: digits, color: .Some(ink(p.on_accent)) }))
+        v.decorative()
+    }
+}
+
+// What was found, a chip for every chosen value and one that resets. They stand in a grid of equal
+// places, as many to a line as fit, so that the id of a chip does not depend on its line.
+priv fn chip_lines<Msg: std.Clone>(mut v: ui.View<Msg>, f: controls.Facets, words: controls.FacetWords, look: controls.Look, width: f32, send: |move controls.FacetAction| -> Msg) {
+    let p = look.p
+    let gap = look.d.space.s.to_f32()
+    let small = font(look.text, look.d.text_size.small, 1.3)
+    let pad = look.d.space.m.to_f32()
+    let chosen = facet_chips(f)
+    let widest: f32 = std.f32.ceil(v.measure_text(words.clear, small)) + pad * 2.0
+    if !f.found.is_empty() { widest = std.f32.max(widest, std.f32.ceil(v.measure_text(f.found, small)) + gap) }
+    for (g, i) in chosen { widest = std.f32.max(widest, std.f32.ceil(v.measure_text(f.groups[g].values[i].label, small)) + pad * 2.0 + 18.0) }
+    widest = std.f32.min(widest + 1.0, std.f32.min(CHIP_MOST, width))
+    let count = std.num.clamp(((width + gap) / (widest + gap)).to_u64(), 1, 8)
+    let cell = std.f32.floor((width - gap * (count.to_f32() - 1.0)) / count.to_f32())
+    let cell_wide = std.f32.min(cell, widest)
+    let track = ui.GridTrack.fixed(cell_wide)
+    let cols: [ui.GridTrack; 8] = [track, track, track, track, track, track, track, track]
+    v.grid("chips", ui.Box { w: .Fixed(width), gap }, cols[0..count]) { mut v =>
+        if !f.found.is_empty() {
+            v.row("found", ui.Box { w: .Fixed(cell_wide), h: .Fixed(FACET_CHIP), align: .Center }) { mut v => write_cut(mut v, "text", f.found, small, p.quiet, cell_wide) }
+        }
+        for ix in 0..chosen.len() {
+            let (g, i) = chosen[ix]
+            let label = f.groups[g].values[i].label.clone()
+            let said = "${words.remove} ${f.groups[g].name}: $label"
+            facet_chip(mut v, "chip$ix", label, true, said, look, cell_wide, send(.Choose { group: g, value: i }))
+        }
+        facet_chip(mut v, "reset", words.clear, false, words.clear.clone(), look, cell_wide, send(.Reset))
+    }
+    v.describe_live_polite()
+}
+
+// A small pill that is a button; with `cross` it ends in a cross.
+priv fn facet_chip<Msg>(mut v: ui.View<Msg>, key: str, text: str, cross: bool, said: str, look: controls.Look, width: f32, move msg: Msg) {
+    let p = look.p
+    let small = font(look.text, look.d.text_size.small, 1.3)
+    let pad = look.d.space.m.to_f32()
+    let room = std.f32.max(width - pad * 2.0 - (if cross { 16.0 } else { 0.0 }), 1.0)
+    v.stack(key, ui.Box { w: .Fixed(width), h: .Fixed(FACET_CHIP) }) { mut v =>
+        let style = v.style(ui.Style {
+            bg: .Some(if cross { soft_fill(p) } else { ui.Color.clear() })
+            hover_bg: .Some(soft_over(p))
+            pressed_bg: .Some(chosen_fill(p))
+            radius: FACET_CHIP / 2.0
+            pad: ui.Insets.zero()
+        })
+        v.button_box("action", "", .Fill, .Fill, style, move msg)
+        v.describe_label(said)
+        v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 6.0 }) { mut v =>
+            v.decorative()
+            write_cut(mut v, "text", text, small, p.text, room)
+            if cross { icon(mut v, "cross", .Close, 10.0, ink(p.quiet)) }
+        }
+    }
+}
+
+/// The open panel of `f`, over the whole window. Draw it in the `v.stack` that holds the whole
+/// window, after everything else, so that it lies on top. `window` is the size of the window.
+///
+/// `at` is where the button of the filter is: `ui.Scene.rect_of` of `facet_button_id`, so the app
+/// needs a window loop of its own with a `ui.Scene`. While `at` has no width, because the place is
+/// not known yet, and while the panel is closed, nothing is drawn.
+///
+/// A press beside the panel closes it, as Escape does. The app moves the keyboard: it gives it to a
+/// part (`facet_find_id`, `facet_group_id`, `facet_value_id`, `facet_clear_id`, `facet_done_id`)
+/// when the panel opens and back to the button when it closes. Up, Down, Tab and Shift+Tab send
+/// `Step` with the direction; which part has the keyboard, `ui.Scene.focused` tells.
+pub fn facet_panel<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    key: str,
+    f: controls.Facets,
+    words: controls.FacetWords,
+    look: controls.Look,
+    at: ui.Rect,
+    window: ui.Size,
+    send: |move controls.FacetAction| -> Msg,
+) {
+    if !f.open || at.w <= 0.0 { return }
+    let p = look.p
+    let line = look.d.line_width.to_f32()
+    let around = look.d.space.s.to_f32()
+    let (most_wide, most_high) = PANEL
+    let wide = std.f32.max(std.f32.min(most_wide, window.w - 16.0), 1.0)
+    // Below the button, or over the window where there is not enough room under it.
+    let below = window.h - at.y - at.h - 12.0
+    let high = std.f32.max(std.f32.min(most_high, std.f32.max(below, window.h - 16.0)), 1.0)
+    let left = std.f32.max(std.f32.min(at.x, window.w - wide - 8.0), 8.0)
+    let top = std.f32.max(std.f32.min(at.y + at.h + 4.0, window.h - high - 8.0), 8.0)
+    v.stack(key, ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { overlay: true, blocks_input: true, ..movement_enter(.Open, -1.0, look) }) }) { mut v =>
+        v.key(.Escape, ui.Mods {}, send(.Close))
+        v.key(.Up, ui.Mods {}, send(.Step { down: false }))
+        v.key(.Down, ui.Mods {}, send(.Step { down: true }))
+        v.key(.Tab, ui.Mods {}, send(.Step { down: true }))
+        v.key(.Tab, ui.Mods { shift: true }, send(.Step { down: false }))
+        v.rect("behind", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { bg: .Some(ui.Color.clear()), pad: ui.Insets.zero() }) })
+        v.on_click(send(.Close))
+        v.decorative()
+        v.col("place", ui.Box { w: .Hug, h: .Hug, style: v.style(movement_leave(.Open, look)), pad: ui.Insets { left, top, right: 0.0, bottom: 0.0 } }) { mut v =>
+            let panel = v.style(ui.Style {
+                overlay: true
+                bg: .Some(ink(p.panel))
+                border: .Some(ink(p.line))
+                border_w: line
+                radius: look.d.corners.medium.to_f32()
+                shadow_blur: 14.0, shadow_dy: 6.0, shadow_alpha: 0.24
+            })
+            v.col("panel", ui.Box { w: .Fixed(wide), h: .Fixed(high), pad: ui.Insets.all(around), gap: around, style: panel }) { mut v =>
+                v.describe_label(words.filter)
+                let inside = wide - around * 2.0
+                let step = look.d.control_height.to_f32()
+                search_field(mut v, f.find, words.find, look, inside) { move text => send(.Find { text }) }
+                let sides_high = std.f32.max(high - around * 4.0 - step * 2.0, 1.0)
+                v.row("sides", ui.Box { w: .Fixed(inside), h: .Fixed(sides_high), gap: around }) { mut v =>
+                    panel_sides(mut v, f, words, look, inside, sides_high, send)
+                }
+                v.row("foot", ui.Box { w: .Fixed(inside), h: .Fixed(step), align: .Center, gap: around }) { mut v =>
+                    panel_foot(mut v, f, words, look, send)
+                }
+            }
+        }
+    }
+}
+
+// The categories at the left and the values at the right. While the panel searches, the values of
+// all categories fill the whole width, under the names of their categories.
+priv fn panel_sides<Msg: std.Clone>(mut v: ui.View<Msg>, f: controls.Facets, words: controls.FacetWords, look: controls.Look, width: f32, height: f32, send: |move controls.FacetAction| -> Msg) {
+    let p = look.p
+    let step = look.d.control_height.to_f32()
+    let searching = !f.find.trim().is_empty()
+    let gap = look.d.space.s.to_f32()
+    let groups = if searching { 0.0 } else { std.f32.min(GROUPS, std.f32.floor(width * 0.4)) }
+    if !searching {
+        v.col("groups", ui.Box { w: .Fixed(groups), h: .Fixed(height) }) { mut v =>
+            for g in 0..f.groups.len() { group_line(mut v, "group$g", f, g, words, look, groups, send(.Group { group: g })) }
+        }
+    }
+    let across = if searching { width } else { std.f32.max(width - groups - gap, 1.0) }
+    let shown = facet_shown(f)
+    v.scroll("list", ui.Box { w: .Fixed(across), h: .Fixed(height) }) { mut v =>
+        v.col("lines", ui.Box { w: .Fixed(across) }) { mut v =>
+            if shown.is_empty() && searching {
+                let small = font(look.text, look.d.text_size.small, 1.3)
+                v.row("nothing", ui.Box { w: .Fixed(across), h: .Fixed(step), align: .Center, pad: ui.Insets.xy(gap, 0.0) }) { mut v => write_cut(mut v, "text", words.nothing, small, p.quiet, across - gap * 2.0) }
+            }
+            for ix in 0..shown.len() {
+                let (g, i) = shown[ix]
+                if searching && (ix == 0 || shown[ix - 1].0 != g) {
+                    let name = font(look.strong, look.d.text_size.small, 1.3)
+                    v.row_at("head", g, ui.Box { w: .Fixed(across), h: .Fixed(FACET_CHIP), align: .Center, pad: ui.Insets.xy(gap, 0.0) }) { mut v => write_cut(mut v, "text", f.groups[g].name, name, p.quiet, across - gap * 2.0) }
+                }
+                value_line(mut v, "value$ix", f.groups[g].values[i], look, across, send(.Choose { group: g, value: i }))
+            }
+        }
+    }
+}
+
+// A category, filled while it is the one shown, with the number of its chosen values.
+priv fn group_line<Msg>(mut v: ui.View<Msg>, key: str, f: controls.Facets, g: u64, words: controls.FacetWords, look: controls.Look, width: f32, move msg: Msg) {
+    let p = look.p
+    let step = look.d.control_height.to_f32()
+    let text = font(look.text, look.d.text_size.body, 1.3)
+    let pad = look.d.space.s.to_f32()
+    let group = f.groups[g]
+    let count: u64 = 0
+    for one in group.values { if one.chosen { count += 1 } }
+    let shown = g == f.group
+    let room = std.f32.max(width - pad * 2.0 - (if count > 0 { 28.0 } else { 0.0 }), 1.0)
+    v.stack(key, ui.Box { w: .Fixed(width), h: .Fixed(step) }) { mut v =>
+        let style = v.style(ui.Style {
+            bg: .Some(if shown { soft_fill(p) } else { ui.Color.clear() })
+            hover_bg: .Some(soft_over(p))
+            pressed_bg: .Some(chosen_fill(p))
+            radius: look.d.corners.small.to_f32()
+            pad: ui.Insets.zero()
+        })
+        v.button_box("action", "", .Fill, .Fill, style, move msg)
+        v.describe_label(if count == 0 { group.name.clone() } else { "${group.name}, $count ${words.chosen}" })
+        v.describe_radio(shown)
+        v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, gap: pad, pad: ui.Insets.xy(pad, 0.0) }) { mut v =>
+            v.decorative()
+            v.row("name", ui.Box { w: .Fixed(room) }) { mut v => write_cut(mut v, "text", group.name, text, p.text, room) }
+            if count > 0 { count_tag(mut v, count, look) }
+        }
+    }
+}
+
+// A value with its box, its name and its count.
+priv fn value_line<Msg>(mut v: ui.View<Msg>, key: str, one: controls.FacetValue, look: controls.Look, width: f32, move msg: Msg) {
+    let p = look.p
+    let step = look.d.control_height.to_f32()
+    let text = font(look.text, look.d.text_size.body, 1.3)
+    let digits = font(look.code, look.d.text_size.small, 1.3)
+    let pad = look.d.space.s.to_f32()
+    let counted = std.f32.ceil(v.measure_text("${one.count}", digits)) + 1.0
+    let room = std.f32.max(width - pad * 4.0 - VALUE_BOX - counted, 1.0)
+    let faint = one.count == 0 && !one.chosen
+    v.stack(key, ui.Box { w: .Fixed(width), h: .Fixed(step) }) { mut v =>
+        let style = v.style(ui.Style {
+            bg: .Some(ui.Color.clear())
+            hover_bg: .Some(soft_over(p))
+            pressed_bg: .Some(chosen_fill(p))
+            radius: look.d.corners.small.to_f32()
+            pad: ui.Insets.zero()
+        })
+        v.button_box("action", "", .Fill, .Fill, style, move msg)
+        v.describe_label("${one.label}, ${one.count}")
+        v.describe(if one.chosen { ui.CHECKED } else { 0u8 }, "")
+        v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, gap: pad, pad: ui.Insets.xy(pad, 0.0) }) { mut v =>
+            v.decorative()
+            let frame = v.style(ui.Style { bg: .Some(if one.chosen { ink(p.accent) } else { empty_box(p) }), radius: look.d.corners.small.to_f32() })
+            v.col("box", ui.Box { w: .Fixed(VALUE_BOX), h: .Fixed(VALUE_BOX), align: .Center, justify: .Center, style: frame }) { mut v =>
+                if one.chosen { icon(mut v, "check", .Check, 12.0, ink(p.on_accent)) }
+            }
+            v.row("name", ui.Box { w: .Fixed(room) }) { mut v => write_cut(mut v, "text", one.label, text, if faint { p.quiet } else { p.text }, room) }
+            v.text("count", "${one.count}", v.style(ui.Style { font: digits, color: .Some(ink(p.quiet)) }))
+        }
+    }
+}
+
+// "Reset" at the left, grey while there is nothing to take back, and the button that closes.
+priv fn panel_foot<Msg: std.Clone>(mut v: ui.View<Msg>, f: controls.Facets, words: controls.FacetWords, look: controls.Look, send: |move controls.FacetAction| -> Msg) {
+    let p = look.p
+    let step = look.d.control_height.to_f32()
+    let text = font(look.strong, look.d.text_size.body, 1.3)
+    let pad = look.d.space.m.to_f32()
+    let clear = std.f32.ceil(v.measure_text(words.clear, text)) + pad * 2.0 + 1.0
+    let done = std.f32.ceil(v.measure_text(f.done, text)) + pad * 2.0 + 1.0
+    if facet_chips(f).is_empty() {
+        v.row("none", ui.Box { w: .Fixed(clear), h: .Fixed(step), align: .Center, justify: .Center }) { mut v =>
+            write_cut(mut v, "text", words.clear, text, p.quiet, clear)
+            v.decorative()
+        }
+    } else {
+        v.stack("clear", ui.Box { w: .Fixed(clear), h: .Fixed(step) }) { mut v =>
+            let style = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(soft_over(p)), pressed_bg: .Some(chosen_fill(p)), radius: look.d.corners.medium.to_f32(), pad: ui.Insets.zero() })
+            v.button_box("action", "", .Fill, .Fill, style, send(.Clear))
+            v.describe_label(words.clear)
+            v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                v.decorative()
+                write_cut(mut v, "text", words.clear, text, p.text, clear)
+            }
+        }
+    }
+    v.spacer("room", .Fill, .Hug)
+    v.stack("done", ui.Box { w: .Fixed(done), h: .Fixed(step) }) { mut v =>
+        let style = tool_style(mut v, look, true)
+        v.button_box("action", "", .Fill, .Fill, style, send(.Close))
+        v.describe_label(f.done)
+        v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            v.decorative()
+            write_cut(mut v, "text", f.done, text, p.on_accent, done)
+        }
+    }
+}

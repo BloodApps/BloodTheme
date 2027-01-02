@@ -6,6 +6,17 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Added
 
+- `controls.facet_bar` and `controls.facet_panel`: a search with a filter of several values in several categories,
+  with counts, one search over all of them, switches that are signs, a button to choose several rows and a chip
+  for each chosen value. `Icon.Filter` and `Icon.Boxes`; a `match` over `Icon` needs those cases.
+- `controls.media_head_sorted`: column heads that sort. `MediaRow.rating` shows five stars and `MediaRow.edit` a
+  pencil, so `RowAction` has `Rate` and `Edit` and a `match` over it needs those cases.
+- `RowSound.Silent`, a grey play sign for a row without sound; a `match` over `RowSound` needs that case.
+- `RowWords.lead_mark` puts the badges of versions in a column before the button of the sound, and
+  `RowWords.keep_final` shows the kept version as a mark instead of a button.
+- A narrow row with such a column keeps its name readable: the length goes first and the button of the
+  versions shows its number only.
+
 - `Bloody.energy`, `at_drop` and `surprise`: how much he dances, how wild he gets at a drop of the music and how
   much chance is in it. He goes wild at a drop by himself, and `Bloody.go_wild` shows what a drop does.
 - `SoundPulse.drops` counts the drops that it heard, and `SoundPulse.pace` sets how fast the waves run.
@@ -57,6 +68,8 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Changed
 
+- The button that chooses a version of a media row stands in the room of its title, so the columns of versions
+  line up with those of songs. The box that ticks a row has no fill behind it under the mouse.
 - The `Fine` waves are two thin lines close to the island, without rings.
 - No light frames at rest: buttons, chips, boxes to tick, the format of a row, tracks and discs have a soft fill
   instead of a grey line around them. Coloured edges and the quiet lines of panels stay.

@@ -1,0 +1,178 @@
+/// The filter of several values as it is used, without a window: keys, typing and a mouse from the
+/// test.
+namespace controls
+
+priv enum FacetMsg { Facet { action: controls.FacetAction } }
+
+/// What an app does with the bar and the panel.
+priv struct Sieve {
+    f: controls.Facets
+    look: controls.Look = controls.Look.of(theme.find("vein"), false)
+    got: Vec<controls.FacetAction> = []
+    at: ui.Rect = ui.Rect.zero()
+    wide: f32 = 900.0
+    high: f32 = 600.0
+}
+
+priv fn draw_sieve(s: Sieve, mut v: ui.View<FacetMsg>) {
+    v.stack("root", ui.Box { h: .Fill }) { mut v =>
+        v.col("page", ui.Box { h: .Fill }) { mut v =>
+            controls.facet_bar(mut v, "filters", s.f, controls.FacetWords {}, s.look, s.wide) { move action => .Facet { action } }
+        }
+        controls.facet_panel(mut v, "panel", s.f, controls.FacetWords {}, s.look, s.at, ui.Size { w: s.wide, h: s.high }) { move action => .Facet { action } }
+    }
+}
+
+priv fn on_sieve(mut s: Sieve, move msg: FacetMsg, move cmds: ui.Cmds<FacetMsg>) -> ui.Cmds<FacetMsg> {
+    match move msg {
+        .Facet { action } => {
+            match action {
+                .Search { text } => s.f.search = text.clone(),
+                .Open => s.f.open = !s.f.open,
+                .Close => s.f.open = false,
+                .Find { text } => s.f.find = text.clone(),
+                .Group { group } => s.f.group = group,
+                .Choose { group, value } => s.f.groups[group].values[value].chosen = !s.f.groups[group].values[value].chosen,
+                .Toggle { toggle } => s.f.toggles[toggle].on = !s.f.toggles[toggle].on,
+                .Select => s.f.select = .Some(s.f.select != .Some(true)),
+                .Clear => for g in 0..s.f.groups.len() { for i in 0..s.f.groups[g].values.len() { s.f.groups[g].values[i].chosen = false } },
+                .Reset => {
+                    s.f.search = ""
+                    for g in 0..s.f.groups.len() { for i in 0..s.f.groups[g].values.len() { s.f.groups[g].values[i].chosen = false } }
+                    for t in 0..s.f.toggles.len() { s.f.toggles[t].on = false }
+                }
+                .Step { .. } => {}
+            }
+            s.got.push(action)
+        }
+    }
+    move cmds
+}
+
+priv fn sieve() -> Sieve {
+    Sieve { f: controls.Facets {
+        groups: [
+            controls.Facet { name: "Source", values: [controls.FacetValue { label: "Generator", count: 3 }, controls.FacetValue { label: "File", count: 1 }] },
+            controls.Facet { name: "Format", values: [controls.FacetValue { label: "WAV", count: 2 }, controls.FacetValue { label: "MP3" }, controls.FacetValue { label: "FLAC", count: 1 }] },
+        ],
+        toggles: [controls.FacetToggle { name: "Liked only", sign: .Heart }],
+        select: .Some(false),
+        found: "4 found",
+        done: "Show 4",
+    } }
+}
+
+priv struct Board {
+    w: ui.Scene<FacetMsg>
+    sh: ui.FakeShell
+    now: u64 = 0
+}
+
+priv fn open_sieve(mut s: Sieve) -> Board {
+    let c = Board { w: ui.Scene.open<FacetMsg>(256, s.wide, s.high), sh: ui.FakeShell {} }
+    c.turn(mut s)
+    c
+}
+
+priv fn Board.turn(mut c: Board, mut s: Sieve) {
+    for _i in 0..3u64 {
+        c.now += 500_000_000
+        c.w.input_with(mut s, .Tick { now_ns: c.now }, draw_sieve, on_sieve)
+        c.w.invalidate()
+        let _ = c.w.step_with(s, mut c.sh, ui.OutlineText {}, draw_sieve)
+        if s.f.open && c.w.rect_of(controls.facet_button_id(sieve_page(), "filters")) is .Some(r) { s.at = r }
+    }
+}
+
+priv fn Board.send(mut c: Board, mut s: Sieve, move ev: ui.Input) {
+    c.w.input_with(mut s, ev, draw_sieve, on_sieve)
+    c.turn(mut s)
+}
+
+priv fn Board.click(mut c: Board, mut s: Sieve, id: ui.Id) {
+    let .Some(r) = c.w.rect_of(id) else { assert false; return }
+    let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    c.send(mut s, .Move { x, y })
+    c.send(mut s, .Down { x, y })
+    c.send(mut s, .Up { x, y })
+}
+
+priv fn Board.heard(c: Board, id: ui.Id) -> str { c.w.a11y.speak(id) }
+
+priv fn sieve_page() -> ui.Id { ui.Id.root().child("root").child("page") }
+priv fn sieve_root() -> ui.Id { ui.Id.root().child("root") }
+
+test "several values of several categories can be chosen, each chip takes its value back" {
+    let s = sieve()
+    let c = open_sieve(mut s)
+    c.click(mut s, controls.facet_button_id(sieve_page(), "filters"))
+    assert s.f.open
+    assert c.heard(controls.facet_value_id(sieve_root(), "panel", 0)).starts_with("Generator, 3")
+    c.click(mut s, controls.facet_value_id(sieve_root(), "panel", 0))
+    c.click(mut s, controls.facet_value_id(sieve_root(), "panel", 1))
+    c.click(mut s, controls.facet_group_id(sieve_root(), "panel", 1))
+    c.click(mut s, controls.facet_value_id(sieve_root(), "panel", 2))
+    assert facet_chips(s.f) == [(0u64, 0u64), (0, 1), (1, 2)]
+    assert c.heard(controls.facet_group_id(sieve_root(), "panel", 0)).starts_with("Source, 2 chosen")
+    c.click(mut s, controls.facet_done_id(sieve_root(), "panel"))
+    assert !s.f.open
+    assert c.heard(controls.facet_button_id(sieve_page(), "filters")).starts_with("Filter, 3 chosen")
+    c.click(mut s, controls.facet_chip_id(sieve_page(), "filters", 1))
+    assert facet_chips(s.f) == [(0u64, 0u64), (1, 2)]
+    c.click(mut s, controls.facet_reset_id(sieve_page(), "filters"))
+    assert !facets_narrow(s.f)
+    assert c.w.rect_of(controls.facet_reset_id(sieve_page(), "filters")) is .None
+}
+
+test "the search of the panel goes over all categories" {
+    let s = sieve()
+    s.f.open = true
+    let c = open_sieve(mut s)
+    c.click(mut s, controls.facet_find_id(sieve_root(), "panel"))
+    c.send(mut s, .Commit { text: "f" })
+    // "File" of the sources, and every value of "Format".
+    assert facet_shown(s.f) == [(0u64, 1u64), (1, 0), (1, 1), (1, 2)]
+    assert c.w.rect_of(controls.facet_group_id(sieve_root(), "panel", 0)) is .None
+    c.send(mut s, .Commit { text: "la" })
+    assert facet_shown(s.f) == [(1u64, 2u64)]
+    c.send(mut s, .Commit { text: "x" })
+    assert facet_shown(s.f).is_empty()
+    assert std.text.from_utf8_lossy(c.w.a11y.curr.name_bytes()).contains("No filter found")
+}
+
+test "a switch, the button that chooses several rows, Escape and a press beside the panel" {
+    let s = sieve()
+    let c = open_sieve(mut s)
+    c.click(mut s, controls.facet_toggle_id(sieve_page(), "filters", 0))
+    assert s.f.toggles[0].on && facets_narrow(s.f)
+    c.click(mut s, controls.facet_select_id(sieve_page(), "filters"))
+    assert s.f.select == .Some(true)
+    assert c.heard(controls.facet_select_id(sieve_page(), "filters")).starts_with("End selection")
+    c.click(mut s, controls.facet_button_id(sieve_page(), "filters"))
+    c.send(mut s, .Key { key: .Escape })
+    assert !s.f.open
+    c.click(mut s, controls.facet_button_id(sieve_page(), "filters"))
+    c.send(mut s, .Move { x: 880.0, y: 580.0 })
+    c.send(mut s, .Down { x: 880.0, y: 580.0 })
+    c.send(mut s, .Up { x: 880.0, y: 580.0 })
+    assert !s.f.open
+}
+
+test "the bar and the panel fit on a phone and in X-ray" {
+    for theme_name in ["vein", "xray"] {
+        for width in [320.0f32, 390.0, 900.0] {
+            let s = sieve()
+            s.wide = width
+            s.look = controls.Look.of(theme.find(theme_name), true)
+            s.f.groups[0].values[0].chosen = true
+            s.f.groups[1].values[0].chosen = true
+            s.f.toggles[0].on = true
+            s.f.open = true
+            let c = open_sieve(mut s)
+            let found = ui.lint_layout(c.w, ui.LayoutLintConfig {})
+            let report = ""
+            for f in found { report.push("$width ${f.rule.slug()}: ${f.detail}; ") }
+            assert report == ""
+        }
+    }
+}

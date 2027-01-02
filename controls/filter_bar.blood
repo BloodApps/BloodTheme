@@ -113,7 +113,7 @@ pub fn filter_bar<Msg>(
     if width < FILTER_NARROW {
         v.col(key, ui.Box { w: .Fixed(width) }) { mut v =>
             v.col("bar", ui.Box { gap }) { mut v =>
-                search_field(mut v, f.search, words, look, width, send)
+                search_field(mut v, f.search, words.search, look, width) { move text => send(.Search { text }) }
                 chip_grid(mut v, f, words, look, width, send)
             }
         }
@@ -137,12 +137,12 @@ pub fn filter_bar<Msg>(
     v.col(key, ui.Box { w: .Fixed(width) }) { mut v =>
         if one_line {
             v.row("bar", ui.Box { gap, align: .Center }) { mut v =>
-                search_field(mut v, f.search, words, look, FILTER_SEARCH_WIDE, send)
+                search_field(mut v, f.search, words.search, look, FILTER_SEARCH_WIDE) { move text => send(.Search { text }) }
                 chips(mut v, f, words, look, wants, shrink, inside, send)
             }
         } else {
             v.col("bar", ui.Box { gap }) { mut v =>
-                search_field(mut v, f.search, words, look, width, send)
+                search_field(mut v, f.search, words.search, look, width) { move text => send(.Search { text }) }
                 chips(mut v, f, words, look, wants, shrink, inside, send)
             }
         }
@@ -193,7 +193,8 @@ priv fn shown(m: controls.FilterMenu) -> str {
     m.label.clone()
 }
 
-priv fn search_field<Msg>(mut v: ui.View<Msg>, value: str, words: controls.FilterWords, look: controls.Look, width: f32, send: |move controls.FilterAction| -> Msg) {
+// Also the search of the bar and the panel of `facet_bar`.
+fn search_field<Msg>(mut v: ui.View<Msg>, value: str, hint: str, look: controls.Look, width: f32, send: |move str| -> Msg) {
     let p = look.p
     let high = look.d.control_height.to_f32()
     let line = look.d.line_width.to_f32()
@@ -212,13 +213,13 @@ priv fn search_field<Msg>(mut v: ui.View<Msg>, value: str, words: controls.Filte
             hover_bg: .Some(clear)
             pressed_bg: .Some(clear)
         })
-        v.field("search", words.search, value, ui.FieldSpec { w: .Fixed(width), h: .Fixed(high), font: .Some(text), style }, |move text| send(.Search { text }))
-        v.describe_label(words.search)
+        v.field("search", hint, value, ui.FieldSpec { w: .Fixed(width), h: .Fixed(high), font: .Some(text), style }, |move text| send(move text))
+        v.describe_label(hint)
         // What the empty field says.
         if value.is_empty() {
             let over = v.style(ui.Style { overlay: false })
             v.row("hint", ui.Box { w: .Fixed(width), h: .Fixed(high), align: .Center, pad: ui.Insets.xy(look.d.space.m.to_f32(), 0.0), style: over }) { mut v =>
-                write_cut(mut v, "text", words.search, text, p.quiet, width - look.d.space.m.to_f32() * 2.0)
+                write_cut(mut v, "text", hint, text, p.quiet, width - look.d.space.m.to_f32() * 2.0)
             }
             v.decorative()
         }
