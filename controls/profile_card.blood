@@ -28,6 +28,9 @@ pub struct ProfileCard {
     pub badge: Option<u32> = .None
     /// The words of the buttons, from the left.
     pub actions: Vec<str> = []
+    /// `.Some` puts a portrait on top of the card, `PROFILE_PORTRAIT` points high: the square picture
+    /// of the person, loaded by the app, or the sign of a person for `ui.ImageId.none()`.
+    pub portrait: Option<ui.ImageId> = .None
     /// The shadow under the card, such as `theme.find(id).dark_shadows.card`.
     pub shadow: Option<theme.Shadow> = .None
 }
@@ -36,6 +39,9 @@ pub struct ProfileCard {
 pub const PROFILE_CARD_MIN_WIDTH: f32 = 240.0
 /// The diameter of the badge.
 pub const PROFILE_BADGE: f32 = 44.0
+
+/// How high the portrait of a card is, and how wide its picture.
+pub const PROFILE_PORTRAIT: f32 = 180.0
 
 priv const PROFILE_LINES: u64 = 3
 // The room between the badge and the name.
@@ -105,8 +111,10 @@ pub fn profile_card<Msg: std.Clone>(
     for action in card.actions { needed += action_wide(mut v, action, look) + look.d.space.s.to_f32() }
     let stacked = card.actions.len() > 1 && needed - look.d.space.s.to_f32() > inner
     let more = if stacked { (look.d.control_height.to_f32() + look.d.space.s.to_f32()) * (card.actions.len() - 1).to_f32() } else { 0.0 }
-    let high: ui.Sizing = if card.actions.is_empty() { .Hug } else { .Fixed(profile_card_height(look) + more) }
+    let above = if card.portrait is .Some(_) { PROFILE_PORTRAIT + look.d.space.s.to_f32() } else { 0.0 }
+    let high: ui.Sizing = if card.actions.is_empty() { .Hug } else { .Fixed(profile_card_height(look) + more + above) }
     v.col(key, ui.Box { w: .Fixed(width), h: high, gap: look.d.space.s.to_f32(), pad: ui.Insets.all(pad + line), style }) { mut v =>
+        if card.portrait is .Some(picture) { portrait(mut v, picture, look, inner) }
         v.row("head", ui.Box { h: .Fixed(PROFILE_BADGE), gap: PROFILE_BESIDE, align: .Center }) { mut v =>
             let fill = card.badge ?? p.raised
             let letters = if card.badge is .Some(colour) { badge_letters(colour) } else { p.text }
@@ -142,6 +150,25 @@ pub fn profile_card<Msg: std.Clone>(
             v.row("buttons", apart) { mut v =>
                 for ix in 0..card.actions.len() { action_button(mut v, "button$ix", card.actions[ix], card.name, look, inner, send(ix)) }
             }
+        }
+    }
+}
+
+// The picture on top of a card, or the sign of a person while there is none.
+priv fn portrait<Msg>(mut v: ui.View<Msg>, picture: ui.ImageId, look: controls.Look, width: f32) {
+    let p = look.p
+    let back = v.style(ui.Style { bg: .Some(soft_over(p)), radius: look.d.corners.medium.to_f32() })
+    v.col("portrait", ui.Box { w: .Fixed(width), h: .Fixed(PROFILE_PORTRAIT), align: .Center, justify: .Center, style: back }) { mut v =>
+        v.decorative()
+        if picture != ui.ImageId.none() {
+            v.image("picture", ui.Size { w: PROFILE_PORTRAIT, h: PROFILE_PORTRAIT }, picture)
+            return
+        }
+        let colour = ink(p.quiet)
+        v.canvas("sign", ui.Size { w: 56.0, h: 56.0 }) { mut c, _t =>
+            let pen = ui.canvas.StrokeStyle { width: 4.0, ink: colour }
+            c.arc(ui.canvas.Pt.new(28.0, 16.0), 11.0, 0.0, 6.2832, pen)
+            c.arc(ui.canvas.Pt.new(28.0, 52.0), 20.0, 3.1416, 6.2832, pen)
         }
     }
 }
