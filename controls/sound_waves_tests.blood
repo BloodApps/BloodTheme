@@ -151,3 +151,71 @@ test "half solid looks half way between the page and the colour" {
         assert thinned(c, luminance(page), 0.0).a == 0.0 && thinned(c, luminance(page), 1.0).a > 0.999
     }
 }
+
+// A kick on every half second for `beats` frames, with the highs of `highs`.
+priv fn play(mut p: controls.SoundPulse, mut frame: u64, frames: u64, kicks: bool, highs: f32) {
+    for _i in 0..frames {
+        frame += 1
+        let bands = if kicks && frame % 30 < 4 { kick() } else { QUIET }
+        for b in 8..PULSE_BANDS { bands[b] = highs }
+        p.hear(bands, true, frame * 16_666_667)
+    }
+}
+
+test "the low tones that come back after a break are a drop, the first ones are none" {
+    let p = controls.SoundPulse {}
+    let frame: u64 = 0
+    play(mut p, mut frame, 120, false, 0.3)
+    play(mut p, mut frame, 900, true, 0.3)
+    assert p.drops() == 0
+    play(mut p, mut frame, 180, false, 0.3)
+    play(mut p, mut frame, 60, true, 0.3)
+    assert p.drops() == 1
+    // A short gap is none.
+    play(mut p, mut frame, 600, true, 0.3)
+    play(mut p, mut frame, 40, false, 0.3)
+    play(mut p, mut frame, 60, true, 0.3)
+    assert p.drops() == 1
+}
+
+test "a build-up with climbing highs ends in a drop" {
+    let p = controls.SoundPulse {}
+    let frame: u64 = 0
+    play(mut p, mut frame, 900, true, 0.05)
+    // The bass goes and the highs climb, for less than a break takes.
+    for i in 0..100u64 { play(mut p, mut frame, 1, false, 0.05 + i.to_f32() * 0.009) }
+    play(mut p, mut frame, 60, true, 0.5)
+    assert p.drops() == 1
+}
+
+test "the waves run at their pace, and stand at none" {
+    for (pace, want) in [(1.0f32, 1.0f32), (2.0, 2.0), (0.0, 0.0), (99.0, 4.0)] {
+        let p = controls.SoundPulse { pace }
+        for i in 1..=61u64 { p.hear(kick(), true, i * 16_000_000) }
+        assert (p.at - 0.96).abs() < 0.01 && (p.flow - 0.96 * want).abs() < 0.05
+    }
+}
+
+test "own colours are used by every kind" {
+    let look = controls.Look.of(theme.find("vein"), false)
+    for kind in controls.WAVE_KINDS {
+        let own = inks_of(controls.SoundWaves { kind, colours: [0xffb454] }, look)
+        assert own.len() == 1 && own[0] == ink(0xffb454)
+    }
+}
+
+priv fn draw_preview(s: controls.SoundPulse, mut v: ui.View<bool>) {
+    v.stack("preview", ui.Box { w: .Fixed(300.0), h: .Fixed(60.0) }) { mut v =>
+        controls.waves_around(mut v, "waves", controls.SoundWaves {}, s, controls.Look.of(theme.find("vein"), false), 300.0, 60.0, 30.0)
+    }
+}
+
+test "the waves go around any box and take no room of it" {
+    let w = ui.Scene.open<bool>(256, 600.0, 200.0)
+    let sh = ui.FakeShell {}
+    let p = after_beat(3)
+    for _i in 0..3u64 { w.invalidate(); let _ = w.step_with(p, mut sh, ui.OutlineText {}, draw_preview) }
+    let box = ui.Id.root().child("preview")
+    let (.Some(waves), .Some(around)) = (w.rect_of(box.child("waves")), w.rect_of(box)) else { assert false; return }
+    assert waves.h == 0.0 && waves.w == 300.0 && waves.x == around.x && waves.y == around.y
+}

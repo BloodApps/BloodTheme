@@ -6,6 +6,8 @@
 /// // In the picture:
 /// let song = controls.MusicPlayer { waves: .Some(controls.SoundWaves { kind: .Fine }), pulse: s.pulse, ..song }
 /// ```
+///
+/// `controls.waves_around` draws the same waves around any other box, such as the preview of a choice.
 namespace controls
 
 /// How the waves look.
@@ -21,8 +23,7 @@ pub enum WaveKind {
     Glow
     /// Areas with a fine edge, in colours that flow around the island.
     Aurora
-    /// Lines in `SoundWaves.colours`, such as those of a cover. One that cannot be seen on the page is
-    /// made lighter or darker. Without any it looks like `Glow`.
+    /// Lines in `SoundWaves.colours`, such as those of a cover. Without any it looks like `Glow`.
     Tinted
 }
 
@@ -37,7 +38,8 @@ pub struct SoundWaves {
     pub opacity: f32 = 1.0
     /// How far they swing: 0.5 is calm, 1 is normal, and 1.7 is strong.
     pub strength: f32 = 1.0
-    /// The colours of `.Tinted`, as 0xRRGGBB.
+    /// Colours of the app in place of those of the kind, as 0xRRGGBB, such as the accent or those of a
+    /// cover. One that cannot be seen on the page is made lighter or darker.
     pub colours: Vec<u32> = []
 }
 
@@ -55,28 +57,57 @@ priv const BEAT_GAP: f32 = 0.2
 priv struct Ring { since: f32, alpha: f32 }
 
 /// The music as the waves see it: smoothed, each range of tones as strong as it usually is in this
-/// song, and with the beats. The app keeps one and lets it `hear` in every tick.
+/// song, with the beats and with the drops. The app keeps one and lets it `hear` in every tick.
 @derive(Copy, Eq, Show)
 pub struct SoundPulse {
+    /// How fast the waves run: 1 is normal, 0 stands still, and 4 is the most. The beats keep their time.
+    pub pace: f32 = 1.0
     priv bands: [f32; 16] = [0.0; 16]
     priv peaks: [f32; 16] = [0.08; 16]
     // How much of the waves is there: 0 while nothing plays.
     priv there: f32 = 0.0
-    // The seconds that they have moved so far.
+    // The seconds that they have heard so far, and how far the waves have run, which goes by `pace`.
     priv at: f32 = 0.0
+    priv flow: f32 = 0.0
     priv last_ns: Option<u64> = .None
     priv low: f32 = 0.0
     priv usual: f32 = 0.0
     priv beat_at: f32 = -1.0
     priv rings: [Option<Ring>; 6] = [.None; 6]
     priv next: u64 = 0
+    // What a drop is heard by: how strong the low tones have been at their most, and smoothed; the high
+    // tones, fast and slow; all tones at their most; how long the low tones have been there in all, how
+    // long ago they were last strong and for how long it has been silent; how sure it is that something is
+    // coming; and when the last drop was.
+    priv low_top: f32 = 0.45
+    priv low_soft: f32 = 0.0
+    priv high: f32 = 0.0
+    priv high_slow: f32 = 0.0
+    priv all_top: f32 = 0.3
+    priv heavy: f32 = 0.0
+    priv gone: f32 = 99.0
+    priv hush: f32 = 0.0
+    priv rising: f32 = 0.0
+    priv drop_at: f32 = -99.0
+    priv dropped: u64 = 0
 }
+
+// A drop needs this much of strong low tones before it, and this long after the one before, in seconds.
+priv const DROP_AFTER_LOWS: f32 = 4.0
+priv const DROP_APART: f32 = 8.0
+// A pause of the low tones this long makes their return a drop, also without a build-up.
+priv const DROP_PAUSE: f32 = 2.0
 
 /// One that has heard nothing yet.
 pub fn SoundPulse.new() -> controls.SoundPulse { controls.SoundPulse {} }
 
 /// Whether the waves are seen, so that the next picture has to come even if nothing plays any more.
 pub fn SoundPulse.moves(p: controls.SoundPulse) -> bool { p.there > 0.0 }
+
+/// How many drops it has heard. A drop is where the low tones come back strong after a break of two
+/// seconds, or after a build-up in which they are away and the high tones keep climbing. The first entry
+/// of the low tones in a song is none.
+pub fn SoundPulse.drops(p: controls.SoundPulse) -> u64 { p.dropped }
 
 /// Takes over what is heard at `now_ns`. `bands` are the strengths from low to high tones, where a full
 /// sine gives about 1. While nothing `plays` the waves sink back into the island.
@@ -86,12 +117,15 @@ pub fn SoundPulse.hear(mut p: controls.SoundPulse, bands: [f32; 16], plays: bool
     p.last_ns = .Some(now_ns)
     if !plays && p.there == 0.0 { return }
     p.at += passed
+    p.flow += passed * std.f32.max(std.f32.min(p.pace, 4.0), 0.0)
     p.there = ui.clamp01(p.there + if plays { passed * 4.0 } else { 0.0 - passed * 3.0 })
     if p.there == 0.0 { p.rings = [.None; 6]; p.bands = [0.0; 16]; p.low = 0.0; p.usual = 0.0; return }
-    let low: f32 = 0.0
+    let (low, high, all): (f32, f32, f32) = (0.0, 0.0, 0.0)
     for b in 0..PULSE_BANDS {
         let raw = if plays { heard(bands[b]) } else { 0.0f32 }
         if b < 3 { low += raw / 3.0 }
+        if b >= PULSE_BANDS / 2 { high += raw / (PULSE_BANDS / 2).to_f32() }
+        all += raw / PULSE_BANDS.to_f32()
         // A band that is always quiet still moves, and silence stays flat.
         p.peaks[b] = std.f32.max(std.f32.max(p.peaks[b] * (1.0 - passed * 0.1), raw), 0.08)
         let want = raw / p.peaks[b] * std.f32.min(1.0, raw * 3.0)
@@ -105,6 +139,35 @@ pub fn SoundPulse.hear(mut p: controls.SoundPulse, bands: [f32; 16], plays: bool
     }
     p.low = low
     p.usual += (low - p.usual) * nearer(passed, 5.0)
+    if plays { p.listen_for_drop(low, high, all, passed) }
+}
+
+// Bass gone while the highs keep climbing, or simply gone for a while: something is coming. It has come
+// once the bass is strong again.
+priv fn SoundPulse.listen_for_drop(mut p: controls.SoundPulse, low: f32, high: f32, all: f32, passed: f32) {
+    p.low_top = std.f32.max(p.low_top * (1.0 - passed * 0.01), low)
+    p.all_top = std.f32.max(p.all_top * (1.0 - passed * 0.01), all)
+    p.low_soft += (low - p.low_soft) * nearer(passed, 5.0)
+    p.high += (high - p.high) * nearer(passed, 3.0)
+    p.high_slow += (high - p.high_slow) * nearer(passed, 0.25)
+    let climbs = p.low_soft < p.low_top * 0.3 && p.high > p.high_slow * 1.06 + 0.015 && p.heavy > 0.3
+    p.rising = ui.clamp01(p.rising + passed * if climbs { 0.36 } else if p.low_soft > p.low_top * 0.42 { -1.5 } else { -0.1 })
+    // After a long silence a new song begins, whose first bass is no drop.
+    p.hush = if all < 0.01 { p.hush + passed } else { 0.0 }
+    if p.hush > 4.0 { p.heavy = 0.0; p.gone = 99.0; p.rising = 0.0 }
+    if low > p.low_top * 0.6 {
+        let came_back = p.rising > 0.5 || p.gone >= DROP_PAUSE
+        if came_back && p.heavy > DROP_AFTER_LOWS && all > p.all_top * 0.6 && p.at - p.drop_at > DROP_APART {
+            p.dropped += 1
+            p.drop_at = p.at
+        }
+        p.gone = 0.0
+        p.rising = 0.0
+    } else {
+        p.gone += passed
+    }
+    // Between the hits of a drum the low tones count as there.
+    if p.gone < 1.0 { p.heavy += passed }
 }
 
 // The strength of a band as an ear hears it: 0 from -66 dB down, 1 from -6 dB up.
@@ -192,8 +255,8 @@ priv fn wave_corner(x: f32, y: f32, r: f32, turn: f32) -> (f32, f32, f32, f32) {
 // How far the line `i` is from the edge at `u`.
 priv fn swing_at(p: controls.SoundPulse, d: Drawn, strength: f32, u: f32, i: u64) -> f32 {
     let (n, turn) = (i.to_f32(), u * std.f32.TAU)
-    let wave = p.at_place(u) * (d.swing + n * d.grow) * strength * (0.72 + 0.28 * std.f32.sin(turn * (d.waves + n * 2.0) - p.at * (3.0 + n)))
-    (2.0 + n * WAVE_STEP + wave + std.f32.sin(turn * (3.0 + n) + p.at * 1.6) * 1.1) * p.there
+    let wave = p.at_place(u) * (d.swing + n * d.grow) * strength * (0.72 + 0.28 * std.f32.sin(turn * (d.waves + n * 2.0) - p.flow * (3.0 + n)))
+    (2.0 + n * WAVE_STEP + wave + std.f32.sin(turn * (3.0 + n) + p.flow * 1.6) * 1.1) * p.there
 }
 
 // How far the ring that set off at `since` is from the edge at `u`.
@@ -204,16 +267,15 @@ priv fn ring_at(p: controls.SoundPulse, strength: f32, u: f32, gone: f32) -> f32
 // The colours of a kind.
 priv fn inks_of(w: controls.SoundWaves, look: controls.Look) -> Vec<ui.Color> {
     let p = look.p
-    let glow: Vec<ui.Color> = [ink(p.accent), ink(p.accent_text), mix(p.accent_text, p.text, 0.35), mix(p.accent, p.accent_text, 0.4)]
+    if !w.colours.is_empty() {
+        let own: Vec<ui.Color> = []
+        for c in w.colours { own.push(seen_on(p, c)) }
+        return own
+    }
     match w.kind {
         .Fine | .Breath | .Mist => [ink(p.text)],
-        .Glow => glow,
+        .Glow | .Tinted => [ink(p.accent), ink(p.accent_text), mix(p.accent_text, p.text, 0.35), mix(p.accent, p.accent_text, 0.4)],
         .Aurora => [seen_on(p, 0xff5f7e), seen_on(p, 0xa06bff), seen_on(p, 0x4aa8ff), seen_on(p, 0x3fe0b8)],
-        .Tinted => if w.colours.is_empty() { glow } else {
-            let own: Vec<ui.Color> = []
-            for c in w.colours { own.push(seen_on(p, c)) }
-            own
-        },
     }
 }
 
@@ -250,6 +312,15 @@ priv fn flowing(inks: Vec<ui.Color>, x: f32, at: f32) -> ui.Color {
     inks[i].mix_srgb(inks[(i + 1) % inks.len()], place - std.f32.floor(place))
 }
 
+/// The waves of `w` around a box `wide` by `high` points with corners of `radius`, as around
+/// `controls.player_island`, such as around the preview of a choice. Place it at the top left corner of
+/// that box, for example as the first part of a `v.stack` with the box below it. It takes no room, paints
+/// up to some 70 points beyond the box and lets every press through. Nothing is drawn with less motion,
+/// in a theme that does not move, or while `pulse` hears nothing.
+pub fn waves_around<Msg>(mut v: ui.View<Msg>, key: str, w: controls.SoundWaves, pulse: controls.SoundPulse, look: controls.Look, wide: f32, high: f32, radius: f32) {
+    sound_waves(mut v, key, w, pulse, look, Around { wide, high, round: std.f32.max(std.f32.min(radius, std.f32.min(wide, high) / 2.0), 0.0) }, 1.0)
+}
+
 // Draws the waves of `w` around an island. The box of it takes no room: it paints beyond itself, with
 // its place as the top left corner of the island. Nothing is drawn with less motion, in a theme that
 // does not move, or while nothing is heard.
@@ -263,7 +334,8 @@ fn sound_waves<Msg>(mut v: ui.View<Msg>, key: str, w: controls.SoundWaves, pulse
     v.stack(key, ui.Box { w: .Fixed(around.wide), h: .Fixed(0.0), style: v.style(ui.Style { blocks_input: false, transition: .Snap }) }) { mut v =>
         v.decorative()
         match w.kind {
-            .Fine => lines(mut v, line, pulse, strength, inks, around, solid, 3),
+            // Two thin lines close to the island and no rings, so that what lies around it stays readable.
+            .Fine => lines(mut v, Drawn { swing: 5.0, grow: 4.0, pen: 1.1, ring: 0.0, alpha: [0.6, 0.3, 0.0], ..line }, pulse, strength, inks, around, solid, 2),
             .Breath => lines(mut v, Drawn { waves: 3.0, pen: 1.3, ring: 0.14, alpha: [0.3, 0.16, 0.08], ..line }, pulse, strength, inks, around, solid, 3),
             .Mist => areas(mut v, Drawn { page, ..MIST }, pulse, strength, inks, around, solid),
             .Glow => lines(mut v, Drawn { ring: 0.5, alpha: [0.9, 0.55, 0.3], ..line }, pulse, strength, inks, around, solid, 3),
@@ -280,18 +352,19 @@ fn sound_waves<Msg>(mut v: ui.View<Msg>, key: str, w: controls.SoundWaves, pulse
 priv fn lines<Msg>(mut v: ui.View<Msg>, d: Drawn, p: controls.SoundPulse, strength: f32, inks: Vec<ui.Color>, a: Around, solid: f32, count: u64) {
     let box = ui.Size { w: a.wide, h: a.high }
     for r in 0..RINGS {
+        if d.ring <= 0.0 { break }
         let .Some(ring) = p.rings[r] else { continue }
         let gone = (p.at - ring.since) / RING_LASTS
         if gone >= 1.0 { continue }
         v.canvas("ring$r", box) { mut c, _t =>
-            around_line(mut c, a, inks, d.page, p.at, 1.5, (1.0 - gone) * (1.0 - gone) * d.ring * ring.alpha * solid) { u => ring_at(p, strength, u, gone) }
+            around_line(mut c, a, inks, d.page, p.flow, 1.5, (1.0 - gone) * (1.0 - gone) * d.ring * ring.alpha * solid) { u => ring_at(p, strength, u, gone) }
         }
         v.decorative()
     }
     for n in 0..count {
         let i = count - 1 - n
         v.canvas("line$i", box) { mut c, _t =>
-            around_line(mut c, a, inks, d.page, p.at + i.to_f32() * 1.3, d.pen * (1.0 - i.to_f32() * 0.2), d.alpha[i] * solid) { u => swing_at(p, d, strength, u, i) }
+            around_line(mut c, a, inks, d.page, p.flow + i.to_f32() * 1.3, d.pen * (1.0 - i.to_f32() * 0.2), d.alpha[i] * solid) { u => swing_at(p, d, strength, u, i) }
         }
         v.decorative()
     }
@@ -330,7 +403,7 @@ priv fn areas<Msg>(mut v: ui.View<Msg>, d: Drawn, p: controls.SoundPulse, streng
                     let (from, to) = ((part * AREA_PARTS + k).to_f32() / all, (part * AREA_PARTS + k + 1).to_f32() / all)
                     let (in_a, in_b) = (out_from(a, from, 0.0), out_from(a, to, 0.0))
                     let (out_a, out_b) = (out_from(a, from, swing_at(p, d, strength, from, i)), out_from(a, to, swing_at(p, d, strength, to, i)))
-                    let at = p.at + i.to_f32() * 1.3
+                    let at = p.flow + i.to_f32() * 1.3
                     let (one, two) = (thinned(flowing(inks, in_a.x / a.wide, at), d.page, d.alpha[i] * solid), thinned(flowing(inks, in_b.x / a.wide, at), d.page, d.alpha[i] * solid))
                     c.tri(in_a, out_a, out_b, one, one, two, 0u32)
                     c.tri(in_a, out_b, in_b, one, two, two, 0u32)

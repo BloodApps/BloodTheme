@@ -13,6 +13,10 @@ namespace controls
 priv const SEGMENTED_HIGH: f32 = 32.0
 priv const SEGMENTED_EDGE: f32 = 2.0
 
+/// The `ui` id of the segment at `ix` of the `segmented` that was drawn with `key`, for an app that moves
+/// the keyboard itself. `scope` is `v.scope_id()` where it was drawn.
+pub fn segmented_id(scope: ui.Id, key: str, ix: u64) -> ui.Id { scope.child(key).child("segments").child("segment").index(ix).child("action") }
+
 /// Segments of equal width in a track `width` points wide. `chosen` counts from 0; past the last
 /// one, none is chosen. A press sends what `send` makes of the place of the segment.
 pub fn segmented<Msg>(mut v: ui.View<Msg>, key: str, labels: Vec<str>, chosen: u64, look: controls.Look, width: f32, send: |u64| -> Msg) {

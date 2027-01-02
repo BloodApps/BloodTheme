@@ -6,6 +6,10 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Added
 
+- `SoundPulse.drops` counts the drops that it heard, and `SoundPulse.pace` sets how fast the waves run.
+- `controls.waves_around` draws the waves around any box, such as the preview of a choice.
+- `SoundWaves.colours` colours every kind, not only `Tinted`.
+- `controls.segmented_id`.
 - `MusicPlayer.steps`: buttons for the one before and the one after on `controls.player_island`. A wide island puts
   them above the progress, with one for a random order. `PlayerAction` has `Previous`, `Next` and `Shuffle`, so a
   `match` over it needs those cases.
@@ -51,6 +55,7 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Changed
 
+- The `Fine` waves are two thin lines close to the island, without rings.
 - No light frames at rest: buttons, chips, boxes to tick, the format of a row, tracks and discs have a soft fill
   instead of a grey line around them. Coloured edges and the quiet lines of panels stay.
 - `controls.player_island` has its progress in the middle, to the sides and in height, with more room to the two
