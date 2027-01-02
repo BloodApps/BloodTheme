@@ -6,6 +6,10 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Added
 
+- `RowWords.keep_text` and `kept_text`: a wide row of a version has a button with this text, and
+  `controls.media_choose_id` is its id. `RowFold.text` says the number of versions in words. `RowFold`
+  is no longer `Copy`.
+- A row of a version is a card of its own, and the button of the versions is a filled pill.
 - `ProfileCard.portrait`: a picture of the person on top of a profile card, with the sign of a person while
   there is none.
 - `Icon.Copy` and `Icon.Leave`. A `match` over `Icon` needs those cases.
