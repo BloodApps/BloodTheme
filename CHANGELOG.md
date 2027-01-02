@@ -24,6 +24,8 @@ All notable changes to BloodTheme are listed here. The format follows [Keep a Ch
 
 ### Changed
 
+- No light frames at rest: buttons, chips, boxes to tick, the format of a row, tracks and discs have a soft fill
+  instead of a grey line around them. Coloured edges and the quiet lines of panels stay.
 - `controls.player_island` has its progress in the middle, to the sides and in height, with more room to the two
   times. A long name gives way to the progress. An island with marks is 4 points higher for that. A small island has
   the same room on all sides of its names.

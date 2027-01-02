@@ -68,13 +68,11 @@ priv const DIFF_PAD: f32 = 6.0
 @derive(Copy, Eq, Show)
 enum TickState { Off, On, Mixed }
 
-// A box 18 points wide: empty with an edge, or filled with `fill` and a check or a dash in `mark`.
+// A box 18 points wide: empty on a soft ground, or filled with `fill` and a check or a dash in `mark`.
 fn tick_box<Msg>(mut v: ui.View<Msg>, key: str, state: controls.TickState, fill: u32, mark: u32, look: controls.Look) {
     let p = look.p
     let style = v.style(ui.Style {
-        bg: .Some(ink(if state == .Off { p.raised } else { fill }))
-        border: .Some(ink(if state == .Off { p.quiet } else { fill }))
-        border_w: look.d.line_width.to_f32()
+        bg: .Some(if state == .Off { empty_box(p) } else { ink(fill) })
         radius: std.f32.min(look.d.corners.small.to_f32(), 5.0)
     })
     v.stack(key, ui.Box { w: .Fixed(DIFF_TICK), h: .Fixed(DIFF_TICK), style }) { mut v =>

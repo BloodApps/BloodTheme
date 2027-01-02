@@ -110,7 +110,7 @@ pub fn profile_card<Msg: std.Clone>(
         v.row("head", ui.Box { h: .Fixed(PROFILE_BADGE), gap: PROFILE_BESIDE, align: .Center }) { mut v =>
             let fill = card.badge ?? p.raised
             let letters = if card.badge is .Some(colour) { badge_letters(colour) } else { p.text }
-            v.row("badge", ui.Box { w: .Fixed(PROFILE_BADGE), h: .Fixed(PROFILE_BADGE), align: .Center, justify: .Center, style: v.style(ui.Style { bg: .Some(ink(fill)), border: .Some(ink(p.quiet)), border_w: line, corners: .Circle }) }) { mut v =>
+            v.row("badge", ui.Box { w: .Fixed(PROFILE_BADGE), h: .Fixed(PROFILE_BADGE), align: .Center, justify: .Center, style: v.style(ui.Style { bg: .Some(if card.badge is .Some(_) { ink(fill) } else { soft_over(p) }), corners: .Circle }) }) { mut v =>
                 v.text("text", profile_initials(card.name), v.style(ui.Style { font: name, color: .Some(ink(letters)) }))
             }
             v.decorative()
@@ -159,11 +159,9 @@ priv fn action_button<Msg>(mut v: ui.View<Msg>, key: str, label: str, name: str,
     let wide = std.f32.min(action_wide(mut v, label, look), most)
     v.stack(key, ui.Box { w: .Fixed(wide), h: .Fixed(high) }) { mut v =>
         let style = v.style(ui.Style {
-            bg: .Some(ink(p.panel))
-            hover_bg: .Some(ink(p.raised))
+            bg: .Some(soft_fill(p))
+            hover_bg: .Some(soft_over(p))
             pressed_bg: .Some(chosen_fill(p))
-            border_w: look.d.line_width.to_f32()
-            border: .Some(ink(p.quiet))
             radius: std.f32.min(look.d.corners.medium.to_f32(), high / 2.0)
             pad: ui.Insets.zero()
         })

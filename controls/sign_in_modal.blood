@@ -301,11 +301,11 @@ priv fn sign_button<Msg>(mut v: ui.View<Msg>, key: str, label: str, look: contro
     let shown = std.f32.min(std.f32.ceil(v.measure_text(label, text)) + 1.0, room)
     v.stack(key, ui.Box { w: .Fixed(width), h: .Fixed(high) }) { mut v =>
         let style = v.style(ui.Style {
-            bg: .Some(ink(if main { p.accent } else { p.panel }))
-            hover_bg: .Some(if main { accent_moved(p, 0.12) } else { ink(p.raised) })
+            bg: .Some(if main { ink(p.accent) } else { soft_fill(p) })
+            hover_bg: .Some(if main { accent_moved(p, 0.12) } else { soft_over(p) })
             pressed_bg: .Some(if main { accent_moved(p, 0.24) } else { chosen_fill(p) })
             border_w: look.d.line_width.to_f32()
-            border: .Some(ink(if main { p.accent_text } else { p.quiet }))
+            border: .Some(if main { ink(p.accent_text) } else { ui.Color.clear() })
             radius: std.f32.min(look.d.corners.medium.to_f32(), high / 2.0)
             pad: ui.Insets.zero()
         })

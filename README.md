@@ -204,7 +204,7 @@ let song = controls.MediaRow { sound: .Ready, title: s.title.clone(), fold: .Som
 let second = controls.MediaRow { sound: .Elsewhere, title: s.title.clone(), child: true, mark: .Some(controls.RowMark { text: "B", kind: 1 }), keep: .Some(false), fetch: true }
 ```
 
-- `mark` is a badge with one or two letters before the title. `kind` picks one of four looks: filled with the accent, filled with the colour of text, an edge in the accent, a quiet edge. The letters tell the badges apart also without colour.
+- `mark` is a badge with one or two letters before the title. `kind` picks one of four looks: filled with the accent, filled with the colour of text, an edge in the accent, a quiet fill. The letters tell the badges apart also without colour.
 - `fold` shows the number of versions and sends `.Fold`. `keep` is a box that is ticked for the version to keep and sends `.Keep`. The app keeps what is open and what is kept.
 - A row with `like` has a heart, filled for `.Some(true)`, and sends `.Like`; the app keeps what is liked. It works with and without versions.
 - A row with `comments` has a speech bubble with their number and sends `.Comments`; the app shows and keeps them.

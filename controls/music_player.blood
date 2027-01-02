@@ -571,9 +571,7 @@ fn track<Msg: std.Clone>(mut v: ui.View<Msg>, m: controls.MusicPlayer, words: co
             v.decorative()
             let round = look.d.corners.round.to_f32()
             let style = v.style(ui.Style {
-                bg: .Some(ink(p.panel))
-                border: .Some(ink(p.quiet))
-                border_w: look.d.line_width.to_f32()
+                bg: .Some(soft_over(p))
                 corners: if round * 2.0 >= TRACK_HIGH { .Capsule } else { .Rounded }
                 radius: std.f32.min(round, TRACK_HIGH / 2.0)
                 clip_children: true

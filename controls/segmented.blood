@@ -36,8 +36,6 @@ pub fn segmented<Msg>(mut v: ui.View<Msg>, key: str, labels: Vec<str>, chosen: u
                 let lighter = contrast(p.panel, 0x000000) > contrast(p.raised, 0x000000)
                 let thumb = v.style(ui.Style {
                     bg: .Some(if lighter { ink(p.panel) } else { mix(p.raised, p.text, 0.08) })
-                    border: .Some(ink(p.quiet).with_alpha(0.4))
-                    border_w: look.d.line_width.to_f32()
                     radius
                     shadow_blur: 3.0
                     shadow_dy: 1.0

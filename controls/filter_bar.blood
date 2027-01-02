@@ -230,11 +230,11 @@ priv fn chip_style<Msg>(mut v: ui.View<Msg>, look: controls.Look, on: bool) -> u
     let p = look.p
     let high = look.d.control_height.to_f32()
     v.style(ui.Style {
-        bg: .Some(ink(if on { p.accent } else { p.panel }))
-        hover_bg: .Some(if on { accent_moved(p, 0.12) } else { ink(p.raised) })
+        bg: .Some(if on { ink(p.accent) } else { soft_fill(p) })
+        hover_bg: .Some(if on { accent_moved(p, 0.12) } else { soft_over(p) })
         pressed_bg: .Some(if on { accent_moved(p, 0.24) } else { chosen_fill(p) })
         border_w: look.d.line_width.to_f32()
-        border: .Some(ink(if on { p.accent_text } else { p.quiet }))
+        border: .Some(if on { ink(p.accent_text) } else { ui.Color.clear() })
         radius: std.f32.min(look.d.corners.medium.to_f32(), high / 2.0)
         pad: ui.Insets.zero()
     })
